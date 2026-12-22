@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FrostGauge Preview</title>
+    <script src="./theme-init.js"></script>
+    <link rel="stylesheet" href="./hover.css" />
+  </head>
+  <body>
+    <main class="hover-shell" id="hover-shell" role="button" tabindex="0">
+      <header class="hp-header">
+        <div class="hp-brand">
+          <span class="hp-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 100 100" width="17" height="17" fill="none">
+              <g fill="currentColor">
+                <path d="M 46.2,11.53 L 10.16,32.34 L 10.16,78.34 L 27.69,88.46 L 35.94,76.22 L 24.89,69.84 L 24.89,40.84 L 46.2,28.53 Z" />
+                <path d="M 53.8,11.53 L 82.24,27.95 L 67.51,36.45 L 53.8,28.53 Z" />
+                <path d="M 89.84,41.11 L 89.84,78.34 L 72.31,88.46 L 64.06,76.22 L 75.11,69.84 L 75.11,49.62 Z" />
+                <polygon points="40.82,60.64 44,50.95 89.14,32.74 50.8,62.73" />
+              </g>
+            </svg>
+          </span>
+          <span class="hp-brand-name">FrostGauge</span>
+        </div>
+        <span class="hp-updated" id="hp-updated">
+          <span class="hp-updated-dot" id="hp-updated-dot" aria-hidden="true"></span>
+          <span id="hp-updated-text">--</span>
+        </span>
+      </header>
+
+      <section class="hp-hero" id="hp-hero">
+        <div class="hp-prov-row">
+          <div class="hp-prov-left">
+            <span class="hp-prov-well">
+              <img class="hp-prov-icon" id="hp-prov-icon" src="./icons/antigravity-color.svg" width="17" height="17" alt="" />
+            </span>
+            <div class="hp-prov-copy">
+              <div class="hp-prov-title-line">
+                <span class="hp-prov-name" id="hp-prov-name">Antigravity</span>
+                <span class="hp-plan-chip hidden" id="hp-plan-chip"></span>
+              </div>
+              <span class="hp-group-sub" id="hp-group-sub"></span>
+            </div>
+          </div>
+          <div class="hp-primary-stat" id="hp-primary-stat">
+            <span class="hp-primary-val" id="hp-primary-val">--</span>
+            <span class="hp-primary-unit" id="hp-primary-unit"></span>
+          </div>
+        </div>
+
+        <div class="hp-metrics" id="hp-metrics"></div>
+      </section>
+
+      <section class="hp-today-strip" id="hp-today-strip" aria-label="Today's Usage">
+        <div class="hp-kpi-tile">
+          <div class="hp-kpi-head">
+            <span class="hp-kpi-label" id="hp-today-tok-label"></span>
+            <span class="hp-kpi-sub" id="hp-today-turns"></span>
+          </div>
+          <span class="hp-kpi-val" id="hp-today-tok-val">--</span>
+        </div>
+        <div class="hp-kpi-tile">
+          <div class="hp-kpi-head">
+            <span class="hp-kpi-label" id="hp-cache-hit-label"></span>
+          </div>
+          <span class="hp-kpi-val" id="hp-cache-hit-val">--</span>
+          <div class="hp-kpi-track" aria-hidden="true">
+            <div class="hp-kpi-fill" id="hp-cache-hit-bar" style="width:0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="hp-others hidden" id="hp-others" aria-label="Other CLIs"></section>
+
+      <footer class="hp-footer">
+        <div class="hp-footer-left">
+          <span class="hp-footer-dot" aria-hidden="true"></span>
+          <span class="hp-footer-stat" id="hp-footer-stat"></span>
+        </div>
+        <span class="hp-footer-cta" id="hp-footer-cta">
+          <span id="hp-footer-cta-text"></span>
+          <svg viewBox="0 0 12 12" width="10" height="10" fill="none" aria-hidden="true">
+            <path d="M3.2 8.8 8.8 3.2M4.3 3.2h4.5v4.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+      </footer>
+    </main>
+    <script src="./wallets.js"></script>
+    <script src="./hover.js"></script>
+  </body>
+</html>

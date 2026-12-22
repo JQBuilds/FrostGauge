@@ -1,0 +1,26 @@
+# Rust / Cargo
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/dist/
+/.toolchain/
+**/*.rs.bk
+
+# Lightweight E2E harness
+/tests/e2e/node_modules/
+/tests/e2e/test-results/
+
+# Local QA / runtime artifacts (never commit personal data or local captures)
+/.qa-data/
+/qa-artifacts/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.log

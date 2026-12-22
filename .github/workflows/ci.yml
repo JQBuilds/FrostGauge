@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rust-test:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS (ARM64)
+          - os: windows-latest
+            name: Windows (x64)
+          - os: ubuntu-22.04
+            name: Linux (x64)
+
+    name: Rust Test · ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Run Rust unit tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Check build compiles cleanly
+        working-directory: src-tauri
+        run: cargo check --locked --all-targets
+
+  rust-lint:
+    name: Rust Clippy · Linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Run Clippy (correctness, suspicious & unused checks)
+        working-directory: src-tauri
+        run: |
+          cargo clippy --locked --all-targets -- \
+            -D clippy::correctness \
+            -D clippy::suspicious \
+            -D unused_imports \
+            -D unused_variables \
+            -D dead_code
+
+  ui-e2e:
+    name: UI Checks & Headless E2E
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+
+      - name: Static UI, I18N, DOM & Tauri IPC contract checks
+        run: node scripts/ci-ui-check.mjs
+
+      - name: Install isolated E2E test runner
+        run: npm --prefix tests/e2e ci
+
+      - name: Install Playwright Chromium
+        run: npx --prefix tests/e2e playwright install chromium --with-deps
+
+      - name: Run headless UI E2E suite
+        run: npm --prefix tests/e2e test
