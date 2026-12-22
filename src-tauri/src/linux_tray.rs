@@ -5,6 +5,14 @@ use crate::{provider_display_name, tray_render::TrayRenderPlan};
 pub(super) fn summary(plan: &TrayRenderPlan, zh: bool) -> Vec<String> {
     let mut lines = Vec::new();
     for item in &plan.quota_items {
+        if item.label.is_empty() {
+            lines.push(format!(
+                "{} · {}",
+                provider_display_name(item.provider),
+                item.value
+            ));
+            continue;
+        }
         let metric = match (zh, item.label.as_str()) {
             (true, "Weekly") => "周额度",
             (true, "Session") => "5 小时",
@@ -133,5 +141,28 @@ mod tests {
         assert_eq!(summary(&plan(&settings), false), ["Today · 18K Tokens"]);
         settings.show_tray_tokens = false;
         assert!(summary(&plan(&settings), true).is_empty());
+    }
+
+    #[test]
+    fn linux_tray_formats_dsh_balance_without_empty_metric_label() {
+        let plan = TrayRenderPlan {
+            quota_items: vec![tray_render::TrayQuotaItem {
+                provider: crate::storage::PROVIDER_DSH,
+                label: String::new(),
+                value: "¥12.34".to_string(),
+            }],
+            tokens: Some(tray_render::TrayTokensItem {
+                label: "Tokens".to_string(),
+                value: "217万".to_string(),
+            }),
+        };
+        assert_eq!(
+            summary(&plan, true),
+            ["DeepSeek Harness · ¥12.34", "今日 · 217万 Tokens"]
+        );
+        assert_eq!(
+            summary(&plan, false),
+            ["DeepSeek Harness · ¥12.34", "Today · 217万 Tokens"]
+        );
     }
 }

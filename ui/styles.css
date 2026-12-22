@@ -3552,6 +3552,22 @@ html[data-theme="dark"] .tray-preview-strip {
   opacity: 0.52;
 }
 
+.tray-preview-item-single {
+  gap: 3.5px;
+}
+
+.tray-preview-value-only {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.tray-preview-value-only.is-placeholder {
+  opacity: 0.52;
+}
+
 .tray-preview-divider {
   width: 1px;
   height: 14px;

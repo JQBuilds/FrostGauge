@@ -862,6 +862,19 @@ fn format_snapshot_parts(snapshot: &QuotaSnapshot) -> (Option<String>, Vec<Strin
     let provider = storage::normalize_provider(&snapshot.provider);
     let mut parts: Vec<String> = Vec::new();
 
+    if provider == PROVIDER_DSH {
+        if let Some(formatted) = snapshot
+            .balance
+            .as_ref()
+            .and_then(tray_render::format_balance_total_for_tray)
+        {
+            let short = format!(" {formatted}");
+            parts.push(format!("DSH {formatted}"));
+            return (Some(short), parts);
+        }
+        return (None, parts);
+    }
+
     for g in &snapshot.groups {
         let tag = compact_group_tag(provider, &g.name);
         match (g.weekly.as_ref(), g.five_hour.as_ref()) {

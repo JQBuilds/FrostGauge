@@ -246,7 +246,7 @@ function installMockTauriInitScript(mockOptions = {}) {
         cached: false,
         groups: [],
       },
-      refreshing: false,
+      refreshing: !!opts.dshRefreshing,
       last_error: null,
       cooldown_remaining_secs: null,
       detected_path: "/usr/local/bin/dsh",
@@ -461,6 +461,7 @@ function installMockTauriInitScript(mockOptions = {}) {
     update_proxy_mode: "system",
     update_custom_proxy: null,
     skipped_update_version: null,
+    ...(opts.initialSettings || {}),
   };
 
   let launchAtLogin = false;
@@ -3455,6 +3456,205 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
+    }
+  });
+
+  it("supports DeepSeek balance in menu bar custom/follow modes with exact decimal totals and safe states", async () => {
+    const inspectTray = async (page) =>
+      page.evaluate(() => {
+        const strip = document.getElementById("tray-preview-strip");
+        const items = [...strip.querySelectorAll("[data-preview-provider]")].map((el) => ({
+          provider: el.dataset.previewProvider,
+          singleLine: el.classList.contains("tray-preview-item-single"),
+          hasLabel: Boolean(el.querySelector(".tray-preview-k")),
+          value: (el.querySelector(".tray-preview-value-only, .tray-preview-v")?.textContent || "").trim(),
+          placeholder: Boolean(el.querySelector(".is-placeholder")),
+          iconFill: el.querySelector(".tray-preview-icon svg path")?.getAttribute("fill") || "",
+        }));
+        return {
+          items,
+          hasTokens: Boolean(strip.querySelector("[data-preview-tokens]")),
+          hasFrostGaugeFallback: Boolean(strip.querySelector('.tray-preview-icon svg[viewBox="0 0 100 100"]')),
+          metricHidden: Boolean(document.getElementById("tray-metric-row")?.classList.contains("hidden")),
+          chipVisible: !document.querySelector('[data-tray-provider="dsh"]')?.classList.contains("hidden"),
+          chipPressed: document.querySelector('[data-tray-provider="dsh"]')?.getAttribute("aria-pressed"),
+        };
+      });
+
+    // 1. Standard recharge + bonus = ¥12.34: custom mixed, dsh-only, tokens, and off
+    const c1 = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      dshBalance: {
+        recharge: [{ currency: "CNY", balance: "10.00" }],
+        bonus: [{ currency: "CNY", balance: "2.34" }],
+      },
+      initialSettings: {
+        active_provider: "dsh",
+        hidden_providers: [],
+        show_tray_title: true,
+        show_tray_tokens: true,
+        tray_quota_providers: ["antigravity", "claude", "dsh"],
+      },
+    });
+    try {
+      await c1.page.waitForSelector("#view-overview:not(.hidden)");
+
+      // Exact decimal math parity checks (recharge + bonus per currency)
+      const calc = await c1.page.evaluate(() => ({
+        sum: window.formatWalletTotal({ recharge: [{ currency: "CNY", balance: "10.00" }], bonus: [{ currency: "CNY", balance: "2.34" }] }),
+        trunc: window.formatWalletTotal({ recharge: [{ currency: "CNY", balance: "12.349" }], bonus: [] }),
+        zero: window.formatWalletTotal({ recharge: [{ currency: "CNY", balance: "0E-16" }], bonus: [{ currency: "CNY", balance: "0.00" }] }),
+        subCent: window.formatWalletTotal({ recharge: [{ currency: "CNY", balance: "0.004" }], bonus: [{ currency: "CNY", balance: "0.004" }] }),
+        debt: window.formatWalletTotal({ recharge: [{ currency: "CNY", balance: "-0.004" }], bonus: [] }),
+        usd: window.formatWalletTotal({ recharge: [{ currency: "USD", balance: "10.00" }], bonus: [{ currency: "USD", balance: "2.34" }] }),
+        dual: window.formatWalletTotal({ recharge: [{ currency: "USD", balance: "1.20" }, { currency: "CNY", balance: "10.00" }], bonus: [{ currency: "CNY", balance: "2.34" }] }),
+        empty: window.formatWalletTotal({ recharge: [], bonus: [] }),
+      }));
+      assert.deepEqual(calc, {
+        sum: "¥12.34",
+        trunc: "¥12.34",
+        zero: "¥0.00",
+        subCent: "<¥0.01",
+        debt: "-¥0.01",
+        usd: "$12.34",
+        dual: "¥12.34 · $1.20",
+        empty: null,
+      });
+
+      await c1.page.click("#nav-settings");
+      await c1.page.click("#tab-settings-menubar");
+      await c1.page.waitForSelector("#settings-panel-menubar:not(.hidden)");
+
+      const mixed = await inspectTray(c1.page);
+      assert.equal(mixed.chipVisible, true);
+      assert.equal(mixed.chipPressed, "true");
+      assert.equal(mixed.hasTokens, true);
+      assert.equal(mixed.metricHidden, false, "mixed mode must keep metric selector visible for % providers");
+      const dshMixed = mixed.items.find((i) => i.provider === "dsh");
+      assert.deepEqual(dshMixed, {
+        provider: "dsh",
+        singleLine: true,
+        hasLabel: false,
+        value: "¥12.34",
+        placeholder: false,
+        iconFill: "currentColor",
+      });
+      assert.ok(mixed.items.find((i) => i.provider === "antigravity")?.value.endsWith("%"));
+      assert.ok(mixed.items.find((i) => i.provider === "claude")?.value.endsWith("%"));
+
+      // Unpin Agy and Claude -> DSH-only hides metric selector and shows single-line whale + ¥12.34
+      await c1.page.click('[data-tray-provider="antigravity"]');
+      await c1.page.click('[data-tray-provider="claude"]');
+      await c1.page.waitForTimeout(80);
+      const dshOnly = await inspectTray(c1.page);
+      assert.equal(dshOnly.items.length, 1);
+      assert.equal(dshOnly.items[0].provider, "dsh");
+      assert.equal(dshOnly.items[0].singleLine, true);
+      assert.equal(dshOnly.items[0].hasLabel, false);
+      assert.equal(dshOnly.items[0].value, "¥12.34");
+      assert.equal(dshOnly.metricHidden, true, "DSH-only mode must hide percentage metric selector");
+
+      // Follow-active DSH keeps ¥12.34
+      await c1.page.click("#btn-tray-mode-follow");
+      await c1.page.waitForTimeout(80);
+      const follow = await inspectTray(c1.page);
+      assert.equal(follow.items.length, 1);
+      assert.equal(follow.items[0].value, "¥12.34");
+      assert.equal(follow.metricHidden, true);
+
+      // Quota off hides DSH balance cleanly
+      await c1.page.click("#btn-tray-mode-off");
+      await c1.page.waitForTimeout(80);
+      const off = await inspectTray(c1.page);
+      assert.equal(off.items.length, 0);
+      assert.equal(off.hasFrostGaugeFallback, true);
+
+      assert.deepEqual(c1.errors, []);
+    } finally {
+      await c1.context.close();
+    }
+
+    // 2. Signed-out / unknown DSH must NEVER show fake ¥0.00
+    const c2 = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      dshSignedOut: true,
+      initialSettings: {
+        active_provider: "dsh",
+        hidden_providers: [],
+        show_tray_title: true,
+        show_tray_tokens: false,
+        tray_quota_providers: ["dsh"],
+      },
+    });
+    try {
+      await c2.page.click("#nav-settings");
+      await c2.page.click("#tab-settings-menubar");
+      await c2.page.waitForSelector("#settings-panel-menubar:not(.hidden)");
+      const pinnedEmpty = await inspectTray(c2.page);
+      assert.equal(pinnedEmpty.items.length, 1);
+      assert.equal(pinnedEmpty.items[0].value, "—");
+      assert.equal(pinnedEmpty.items[0].placeholder, true);
+
+      await c2.page.click("#btn-tray-mode-follow");
+      await c2.page.waitForTimeout(80);
+      const followEmpty = await inspectTray(c2.page);
+      assert.equal(followEmpty.items.length, 0);
+      assert.equal(followEmpty.hasFrostGaugeFallback, true);
+      assert.deepEqual(c2.errors, []);
+    } finally {
+      await c2.context.close();
+    }
+
+    // 3. Real zero balance displays ¥0.00 explicitly (not placeholder)
+    const c3 = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      dshBalance: {
+        recharge: [{ currency: "CNY", balance: "0E-16" }],
+        bonus: [{ currency: "CNY", balance: "0.00" }],
+      },
+      initialSettings: {
+        active_provider: "dsh",
+        hidden_providers: [],
+        show_tray_title: true,
+        show_tray_tokens: false,
+        tray_quota_providers: ["dsh"],
+      },
+    });
+    try {
+      await c3.page.click("#nav-settings");
+      await c3.page.click("#tab-settings-menubar");
+      await c3.page.waitForSelector("#settings-panel-menubar:not(.hidden)");
+      const zeroState = await inspectTray(c3.page);
+      assert.equal(zeroState.items[0].value, "¥0.00");
+      assert.equal(zeroState.items[0].placeholder, false);
+      assert.deepEqual(c3.errors, []);
+    } finally {
+      await c3.context.close();
+    }
+
+    // 4. Refreshing DSH shows "…" placeholder (never fake ¥0.00)
+    const c4 = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      dshSignedOut: true,
+      dshRefreshing: true,
+      initialSettings: {
+        active_provider: "dsh",
+        hidden_providers: [],
+        show_tray_title: true,
+        show_tray_tokens: false,
+        tray_quota_providers: ["dsh"],
+      },
+    });
+    try {
+      await c4.page.click("#nav-settings");
+      await c4.page.click("#tab-settings-menubar");
+      await c4.page.waitForSelector("#settings-panel-menubar:not(.hidden)");
+      const refreshingState = await inspectTray(c4.page);
+      assert.equal(refreshingState.items[0].value, "…");
+      assert.equal(refreshingState.items[0].placeholder, true);
+      assert.deepEqual(c4.errors, []);
+    } finally {
+      await c4.context.close();
     }
   });
 });

@@ -11,7 +11,7 @@ use chrono::TimeZone;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use crate::pty_quota::{QuotaGroup, QuotaSnapshot, QuotaWindow};
+use crate::pty_quota::{AccountBalance, QuotaGroup, QuotaSnapshot, QuotaWindow, Wallet};
 use crate::request_metrics::{
     ModelSpeedSummary, RequestLogRow, RequestMetricsQuery, RequestMetricsReport,
     RequestMetricsSummary, RequestSpeedBucket, PRECISION_ESTIMATED, PRECISION_EXACT,
@@ -20,7 +20,7 @@ use crate::request_metrics::{
 use crate::retention_audit::CliRetentionStatus;
 use crate::storage::{
     self, AppSettings, ALL_PROVIDERS, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE, PROVIDER_CODEX,
-    PROVIDER_GROK, PROVIDER_KIMI, PROVIDER_OPENCODE,
+    PROVIDER_DSH, PROVIDER_GROK, PROVIDER_KIMI, PROVIDER_OPENCODE,
 };
 use crate::token_usage::{
     DailyUsagePoint, HeatmapDayPoint, HeatmapUsageReport, LocalTokenRangeReport,
@@ -32,6 +32,7 @@ const DEMO_PROVIDERS: &[&str] = &[
     PROVIDER_ANTIGRAVITY,
     PROVIDER_CODEX,
     PROVIDER_CLAUDE,
+    PROVIDER_DSH,
     PROVIDER_GROK,
     PROVIDER_KIMI,
     PROVIDER_OPENCODE,
@@ -117,6 +118,36 @@ pub fn build_demo_settings() -> AppSettings {
             _ => {}
         }
     }
+    if let Ok(tray_preset) = std::env::var("FROSTGAUGE_DEMO_TRAY") {
+        match tray_preset.trim().to_ascii_lowercase().as_str() {
+            "dsh-only" => {
+                settings.show_tray_title = true;
+                settings.show_tray_tokens = false;
+                settings.tray_quota_providers = vec![PROVIDER_DSH.to_string()];
+            }
+            "dsh-tokens" => {
+                settings.show_tray_title = true;
+                settings.show_tray_tokens = true;
+                settings.tray_quota_providers = vec![PROVIDER_DSH.to_string()];
+            }
+            "mixed" => {
+                settings.show_tray_title = true;
+                settings.show_tray_tokens = true;
+                settings.tray_quota_providers = vec![
+                    PROVIDER_ANTIGRAVITY.to_string(),
+                    PROVIDER_CLAUDE.to_string(),
+                    PROVIDER_DSH.to_string(),
+                ];
+            }
+            "dsh-follow" => {
+                settings.active_provider = PROVIDER_DSH.to_string();
+                settings.show_tray_title = true;
+                settings.show_tray_tokens = false;
+                settings.tray_quota_providers = vec![];
+            }
+            _ => {}
+        }
+    }
 
     settings.sanitize()
 }
@@ -126,6 +157,7 @@ pub fn demo_detected_path(provider: &str) -> Option<String> {
         PROVIDER_ANTIGRAVITY => Some("/usr/local/bin/agy".to_string()),
         PROVIDER_CODEX => Some("/usr/local/bin/codex".to_string()),
         PROVIDER_CLAUDE => Some("/usr/local/bin/claude".to_string()),
+        PROVIDER_DSH => Some("/usr/local/bin/dsh".to_string()),
         PROVIDER_GROK => Some("/usr/local/bin/grok".to_string()),
         PROVIDER_KIMI => Some("/usr/local/bin/kimi".to_string()),
         PROVIDER_OPENCODE => Some("/usr/local/bin/opencode".to_string()),
@@ -292,7 +324,7 @@ pub fn build_demo_snapshots() -> BTreeMap<String, QuotaSnapshot> {
             account: Some("demo@frostgauge.local".to_string()),
             plan: Some("Zen".to_string()),
             balance: None,
-            fetched_at,
+            fetched_at: fetched_at.clone(),
             cached: false,
             groups: vec![QuotaGroup {
                 name: "OpenCode Zen".to_string(),
@@ -300,6 +332,31 @@ pub fn build_demo_snapshots() -> BTreeMap<String, QuotaSnapshot> {
                 weekly: Some(make_window(94.0, "6d 2h", "Healthy · Weekly")),
                 five_hour: Some(make_window(100.0, "5h 00m", "Ready · 5h")),
             }],
+        },
+    );
+
+    map.insert(
+        PROVIDER_DSH.to_string(),
+        QuotaSnapshot {
+            provider: PROVIDER_DSH.to_string(),
+            source: "official_dsh_cli_local".to_string(),
+            agy_binary: "/usr/local/bin/dsh".to_string(),
+            cli_version: Some("0.3.0".to_string()),
+            account: None,
+            plan: None,
+            balance: Some(AccountBalance {
+                recharge: vec![Wallet {
+                    currency: "CNY".to_string(),
+                    balance: "10.00".to_string(),
+                }],
+                bonus: vec![Wallet {
+                    currency: "CNY".to_string(),
+                    balance: "2.34".to_string(),
+                }],
+            }),
+            fetched_at,
+            cached: false,
+            groups: vec![],
         },
     );
 
@@ -1130,7 +1187,7 @@ mod tests {
                     "unexpected non-synthetic demo account: {acct}"
                 );
             }
-            assert!(!snap.groups.is_empty());
+            assert!(!snap.groups.is_empty() || snap.balance.is_some());
         }
     }
 

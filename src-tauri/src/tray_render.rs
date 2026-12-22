@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::pty_quota::{QuotaGroup, QuotaSnapshot};
+use crate::pty_quota::{AccountBalance, QuotaGroup, QuotaSnapshot, Wallet};
 use crate::storage::{
-    self, AppSettings, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE, PROVIDER_CODEX, PROVIDER_GROK,
-    PROVIDER_KIMI, PROVIDER_MINIMAX, PROVIDER_OPENCODE, PROVIDER_QODER, QUOTA_TRAY_PROVIDERS,
-    TRAY_METRIC_LOWEST, TRAY_METRIC_SESSION,
+    self, AppSettings, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE, PROVIDER_CODEX, PROVIDER_DSH,
+    PROVIDER_GROK, PROVIDER_KIMI, PROVIDER_MINIMAX, PROVIDER_OPENCODE, PROVIDER_QODER,
+    QUOTA_TRAY_PROVIDERS, TRAY_METRIC_LOWEST, TRAY_METRIC_SESSION,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,6 +178,284 @@ pub fn select_quota_metric_for_snapshot(
     chosen.map(|(label, pct)| (label, pct.clamp(0.0, 100.0).round() as i64))
 }
 
+// Exact base-10 arithmetic for DeepSeek Harness wallet totals (1:1 parity with `ui/wallets.js`).
+// Never converts through binary floats so rounding/truncation cannot drift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ExactDecimal {
+    neg: bool,
+    digits: Vec<u8>, // decimal digits without leading zeros (empty == 0)
+    exp: i32,        // value = (-1)^neg * int(digits) * 10^exp
+}
+
+impl ExactDecimal {
+    fn zero() -> Self {
+        Self {
+            neg: false,
+            digits: Vec::new(),
+            exp: 0,
+        }
+    }
+
+    fn parse(raw: &str) -> Option<Self> {
+        let s = raw.trim();
+        if s.is_empty() || s.len() > 80 {
+            return None;
+        }
+        let (neg, rest) = if let Some(r) = s.strip_prefix('-') {
+            (true, r)
+        } else if let Some(r) = s.strip_prefix('+') {
+            (false, r)
+        } else {
+            (false, s)
+        };
+        let (mantissa, exp_part) = match rest.find(['e', 'E']) {
+            Some(i) => (&rest[..i], Some(&rest[i + 1..])),
+            None => (rest, None),
+        };
+        let explicit_exp: i32 = match exp_part {
+            Some(e) => {
+                if e.is_empty() {
+                    return None;
+                }
+                e.parse().ok()?
+            }
+            None => 0,
+        };
+        if explicit_exp.abs() > 400 {
+            return None;
+        }
+        let (whole, frac) = match mantissa.split_once('.') {
+            Some((w, f)) => (w, f),
+            None => (mantissa, ""),
+        };
+        if (whole.is_empty() && frac.is_empty())
+            || !whole.bytes().all(|b| b.is_ascii_digit())
+            || !frac.bytes().all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let mut digits: Vec<u8> = whole
+            .bytes()
+            .chain(frac.bytes())
+            .map(|b| b - b'0')
+            .collect();
+        while digits.first() == Some(&0) {
+            digits.remove(0);
+        }
+        if digits.is_empty() {
+            return Some(Self::zero());
+        }
+        let exp = explicit_exp.checked_sub(frac.len() as i32)?;
+        Some(Self { neg, digits, exp })
+    }
+
+    fn cmp_abs(a: &[u8], a_exp: i32, b: &[u8], b_exp: i32) -> std::cmp::Ordering {
+        match (a.is_empty(), b.is_empty()) {
+            (true, true) => return std::cmp::Ordering::Equal,
+            (true, false) => return std::cmp::Ordering::Less,
+            (false, true) => return std::cmp::Ordering::Greater,
+            (false, false) => {}
+        }
+        let a_top = a_exp + a.len() as i32;
+        let b_top = b_exp + b.len() as i32;
+        if a_top != b_top {
+            return a_top.cmp(&b_top);
+        }
+        let min_exp = a_exp.min(b_exp);
+        let max_len = a.len().max(b.len()) + (a_exp - min_exp).unsigned_abs() as usize + 1;
+        for pos in 0..max_len {
+            let da = a.get(pos).copied().unwrap_or(0);
+            let db = b.get(pos).copied().unwrap_or(0);
+            if da != db {
+                return da.cmp(&db);
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+
+    fn align(a: &[u8], a_exp: i32, b: &[u8], b_exp: i32) -> (Vec<u8>, Vec<u8>, i32) {
+        let min_exp = a_exp.min(b_exp);
+        let mut av = a.to_vec();
+        let mut bv = b.to_vec();
+        av.resize(av.len() + (a_exp - min_exp) as usize, 0);
+        bv.resize(bv.len() + (b_exp - min_exp) as usize, 0);
+        let width = av.len().max(bv.len());
+        let mut ap = vec![0u8; width - av.len()];
+        ap.extend(av);
+        let mut bp = vec![0u8; width - bv.len()];
+        bp.extend(bv);
+        (ap, bp, min_exp)
+    }
+
+    fn add_mag(a: &[u8], a_exp: i32, b: &[u8], b_exp: i32) -> (Vec<u8>, i32) {
+        let (ap, bp, exp) = Self::align(a, a_exp, b, b_exp);
+        let mut out = vec![0u8; ap.len()];
+        let mut carry = 0u8;
+        for i in (0..ap.len()).rev() {
+            let sum = ap[i] + bp[i] + carry;
+            out[i] = sum % 10;
+            carry = sum / 10;
+        }
+        if carry > 0 {
+            out.insert(0, carry);
+        }
+        while out.first() == Some(&0) {
+            out.remove(0);
+        }
+        (out, exp)
+    }
+
+    fn sub_mag(big: &[u8], big_exp: i32, small: &[u8], small_exp: i32) -> (Vec<u8>, i32) {
+        let (ap, bp, exp) = Self::align(big, big_exp, small, small_exp);
+        let mut out = vec![0u8; ap.len()];
+        let mut borrow = 0i8;
+        for i in (0..ap.len()).rev() {
+            let mut diff = ap[i] as i8 - bp[i] as i8 - borrow;
+            if diff < 0 {
+                diff += 10;
+                borrow = 1;
+            } else {
+                borrow = 0;
+            }
+            out[i] = diff as u8;
+        }
+        while out.first() == Some(&0) {
+            out.remove(0);
+        }
+        (out, exp)
+    }
+
+    fn add(self, other: Self) -> Self {
+        if self.digits.is_empty() {
+            return other;
+        }
+        if other.digits.is_empty() {
+            return self;
+        }
+        if self.neg == other.neg {
+            let (digits, exp) = Self::add_mag(&self.digits, self.exp, &other.digits, other.exp);
+            Self {
+                neg: self.neg,
+                digits,
+                exp,
+            }
+        } else {
+            match Self::cmp_abs(&self.digits, self.exp, &other.digits, other.exp) {
+                std::cmp::Ordering::Equal => Self::zero(),
+                std::cmp::Ordering::Greater => {
+                    let (digits, exp) =
+                        Self::sub_mag(&self.digits, self.exp, &other.digits, other.exp);
+                    Self {
+                        neg: self.neg,
+                        digits,
+                        exp,
+                    }
+                }
+                std::cmp::Ordering::Less => {
+                    let (digits, exp) =
+                        Self::sub_mag(&other.digits, other.exp, &self.digits, self.exp);
+                    Self {
+                        neg: other.neg,
+                        digits,
+                        exp,
+                    }
+                }
+            }
+        }
+    }
+
+    fn format_currency(&self, currency: &str) -> String {
+        let symbol = if currency == "CNY" { "¥" } else { "$" };
+        if self.digits.is_empty() {
+            return format!("{symbol}0.00");
+        }
+        // Shift to cents (exponent -2): value_in_cents = digits * 10^(exp + 2)
+        let shift = self.exp + 2;
+        let top_cent_pos = shift + self.digits.len() as i32;
+        if top_cent_pos <= 0 {
+            return if self.neg {
+                format!("-{symbol}0.01")
+            } else {
+                format!("<{symbol}0.01")
+            };
+        }
+        if top_cent_pos > 400 {
+            return "—".to_string();
+        }
+        let cut = top_cent_pos as usize;
+        let mut cents = Vec::with_capacity(cut + 1);
+        for i in 0..cut {
+            cents.push(self.digits.get(i).copied().unwrap_or(0));
+        }
+        // Positive amounts truncate; debts round half up (matching ui/wallets.js).
+        if self.neg && self.digits.get(cut).copied().unwrap_or(0) >= 5 {
+            let mut carry = 1u8;
+            for d in cents.iter_mut().rev() {
+                let s = *d + carry;
+                *d = s % 10;
+                carry = s / 10;
+                if carry == 0 {
+                    break;
+                }
+            }
+            if carry > 0 {
+                cents.insert(0, carry);
+            }
+        }
+        while cents.len() < 3 {
+            cents.insert(0, 0);
+        }
+        let split = cents.len() - 2;
+        let mut int_part = String::new();
+        for (idx, d) in cents[..split].iter().enumerate() {
+            if idx > 0 && (split - idx) % 3 == 0 {
+                int_part.push(',');
+            }
+            int_part.push((b'0' + *d) as char);
+        }
+        let frac0 = (b'0' + cents[split]) as char;
+        let frac1 = (b'0' + cents[split + 1]) as char;
+        let sign = if self.neg { "-" } else { "" };
+        format!("{sign}{symbol}{int_part}.{frac0}{frac1}")
+    }
+}
+
+/// Sum DeepSeek Harness `recharge + bonus` wallets separately per currency (`CNY`, then `USD`).
+/// Returns `None` when no valid wallet entries exist so the UI never displays a fake zero.
+pub fn format_balance_total_for_tray(balance: &AccountBalance) -> Option<String> {
+    let mut totals: BTreeMap<&'static str, ExactDecimal> = BTreeMap::new();
+    let add_wallet = |w: &Wallet, totals: &mut BTreeMap<&'static str, ExactDecimal>| {
+        let currency = match w.currency.as_str() {
+            "CNY" => "CNY",
+            "USD" => "USD",
+            _ => return,
+        };
+        let Some(val) = ExactDecimal::parse(&w.balance) else {
+            return;
+        };
+        let entry = totals.entry(currency).or_insert_with(ExactDecimal::zero);
+        let prev = std::mem::replace(entry, ExactDecimal::zero());
+        *entry = prev.add(val);
+    };
+    for w in balance.recharge.iter().chain(balance.bonus.iter()) {
+        add_wallet(w, &mut totals);
+    }
+    if totals.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::with_capacity(totals.len());
+    for cur in ["CNY", "USD"] {
+        if let Some(total) = totals.get(cur) {
+            parts.push(total.format_currency(cur));
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" · "))
+    }
+}
+
 fn placeholder_metric_label(metric: &str) -> &'static str {
     match storage::normalize_tray_quota_metric(metric) {
         TRAY_METRIC_SESSION => "Session",
@@ -200,6 +478,37 @@ pub fn build_tray_render_plan(
     for provider in providers {
         let is_refreshing = refreshing.get(provider).copied().unwrap_or(false);
         let snap = snapshots.get(provider).and_then(|s| s.as_ref());
+
+        // DeepSeek Harness uses a single-line currency balance (icon + amount, no label/%).
+        if provider == PROVIDER_DSH {
+            if is_refreshing {
+                quota_items.push(TrayQuotaItem {
+                    provider,
+                    label: String::new(),
+                    value: "…".to_string(),
+                });
+                continue;
+            }
+            if let Some(formatted) = snap
+                .and_then(|s| s.balance.as_ref())
+                .and_then(format_balance_total_for_tray)
+            {
+                quota_items.push(TrayQuotaItem {
+                    provider,
+                    label: String::new(),
+                    value: formatted,
+                });
+                continue;
+            }
+            if is_pinned_mode {
+                quota_items.push(TrayQuotaItem {
+                    provider,
+                    label: String::new(),
+                    value: "—".to_string(),
+                });
+            }
+            continue;
+        }
 
         if is_refreshing {
             let label = snap
@@ -282,6 +591,8 @@ mod macos_render {
 
     const LABEL_FONT_SIZE: f64 = 8.5;
     const VALUE_FONT_SIZE: f64 = 11.0;
+    const SINGLE_VALUE_FONT_SIZE: f64 = 13.0;
+    const SINGLE_ICON_TEXT_GAP_PT: f64 = 3.5;
     const LABEL_ALPHA: f64 = 0.68;
     const VALUE_ALPHA: f64 = 1.0;
     const DIVIDER_ALPHA: f64 = 0.28;
@@ -295,6 +606,7 @@ mod macos_render {
     const ICON_MINIMAX: &[u8] = include_bytes!("../icons/tray-minimax.png");
     const ICON_QODER: &[u8] = include_bytes!("../icons/tray-qoder.png");
     const ICON_OPENCODE: &[u8] = include_bytes!("../icons/tray-opencode.png");
+    const ICON_DSH: &[u8] = include_bytes!("../icons/tray-dsh.png");
 
     fn provider_icon_bytes(provider: &str) -> &'static [u8] {
         match provider {
@@ -306,6 +618,7 @@ mod macos_render {
             PROVIDER_MINIMAX => ICON_MINIMAX,
             PROVIDER_QODER => ICON_QODER,
             PROVIDER_OPENCODE => ICON_OPENCODE,
+            PROVIDER_DSH => ICON_DSH,
             _ => ICON_FROSTGAUGE,
         }
     }
@@ -353,29 +666,53 @@ mod macos_render {
         let value_font = unsafe {
             NSFont::monospacedDigitSystemFontOfSize_weight(VALUE_FONT_SIZE, NSFontWeightSemibold)
         };
+        let single_value_font = unsafe {
+            NSFont::monospacedDigitSystemFontOfSize_weight(
+                SINGLE_VALUE_FONT_SIZE,
+                NSFontWeightMedium,
+            )
+        };
         let label_color = NSColor::colorWithCalibratedWhite_alpha(0.0, LABEL_ALPHA);
         let value_color = NSColor::colorWithCalibratedWhite_alpha(0.0, VALUE_ALPHA);
         let divider_color = NSColor::colorWithCalibratedWhite_alpha(0.0, DIVIDER_ALPHA);
 
         struct MeasuredItem {
             icon_bytes: &'static [u8],
-            label_attr: Retained<NSAttributedString>,
+            label_attr: Option<Retained<NSAttributedString>>,
             value_attr: Retained<NSAttributedString>,
             text_width: f64,
+            value_height: f64,
+            gap_pt: f64,
         }
 
         let mut measured_quota: Vec<MeasuredItem> = Vec::with_capacity(plan.quota_items.len());
         for item in &plan.quota_items {
-            let label_attr = make_attributed(&item.label, &label_font, &label_color);
-            let value_attr = make_attributed(&item.value, &value_font, &value_color);
-            let lw = label_attr.size().width;
-            let vw = value_attr.size().width;
-            measured_quota.push(MeasuredItem {
-                icon_bytes: provider_icon_bytes(item.provider),
-                label_attr,
-                value_attr,
-                text_width: lw.max(vw).ceil(),
-            });
+            if item.label.is_empty() {
+                // Single-line compact style (e.g. DeepSeek whale + `¥12.34`) matching macOS menu bar.
+                let value_attr = make_attributed(&item.value, &single_value_font, &value_color);
+                let sz = value_attr.size();
+                measured_quota.push(MeasuredItem {
+                    icon_bytes: provider_icon_bytes(item.provider),
+                    label_attr: None,
+                    value_attr,
+                    text_width: sz.width.ceil(),
+                    value_height: sz.height,
+                    gap_pt: SINGLE_ICON_TEXT_GAP_PT,
+                });
+            } else {
+                let label_attr = make_attributed(&item.label, &label_font, &label_color);
+                let value_attr = make_attributed(&item.value, &value_font, &value_color);
+                let lw = label_attr.size().width;
+                let vw = value_attr.size().width;
+                measured_quota.push(MeasuredItem {
+                    icon_bytes: provider_icon_bytes(item.provider),
+                    label_attr: Some(label_attr),
+                    value_attr,
+                    text_width: lw.max(vw).ceil(),
+                    value_height: 0.0,
+                    gap_pt: ICON_TEXT_GAP_PT,
+                });
+            }
         }
 
         let measured_tokens = plan.tokens.as_ref().map(|tok| {
@@ -391,7 +728,7 @@ mod macos_render {
             if idx > 0 {
                 total_width_pt += ITEM_GAP_PT;
             }
-            total_width_pt += ICON_SIZE_PT + ICON_TEXT_GAP_PT + item.text_width;
+            total_width_pt += ICON_SIZE_PT + item.gap_pt + item.text_width;
         }
         if let Some((_, _, tok_w)) = &measured_tokens {
             if measured_quota.is_empty() {
@@ -449,11 +786,16 @@ mod macos_render {
                     1.0,
                 );
             }
-            cursor_x += ICON_SIZE_PT + ICON_TEXT_GAP_PT;
-            item.label_attr
-                .drawAtPoint(NSPoint::new(cursor_x, label_y));
-            item.value_attr
-                .drawAtPoint(NSPoint::new(cursor_x, value_y));
+            cursor_x += ICON_SIZE_PT + item.gap_pt;
+            if let Some(label_attr) = &item.label_attr {
+                label_attr.drawAtPoint(NSPoint::new(cursor_x, label_y));
+                item.value_attr
+                    .drawAtPoint(NSPoint::new(cursor_x, value_y));
+            } else {
+                let centered_y = ((BAR_HEIGHT_PT - item.value_height) / 2.0 + 0.5).max(0.0);
+                item.value_attr
+                    .drawAtPoint(NSPoint::new(cursor_x, centered_y));
+            }
             cursor_x += item.text_width;
         }
 
@@ -865,6 +1207,259 @@ mod tests {
             };
             let rendered = macos_render::render_macos_tray_rgba(&plan);
             assert!(rendered.is_some());
+        }
+    }
+
+    fn dsh_snap(recharge: Vec<(&str, &str)>, bonus: Vec<(&str, &str)>) -> QuotaSnapshot {
+        QuotaSnapshot {
+            provider: PROVIDER_DSH.to_string(),
+            source: crate::dsh_quota::LOCAL_SOURCE.to_string(),
+            agy_binary: "/usr/local/bin/dsh".to_string(),
+            cli_version: Some("0.3.0".to_string()),
+            account: None,
+            plan: None,
+            balance: Some(AccountBalance {
+                recharge: recharge
+                    .into_iter()
+                    .map(|(c, b)| Wallet {
+                        currency: c.to_string(),
+                        balance: b.to_string(),
+                    })
+                    .collect(),
+                bonus: bonus
+                    .into_iter()
+                    .map(|(c, b)| Wallet {
+                        currency: c.to_string(),
+                        balance: b.to_string(),
+                    })
+                    .collect(),
+            }),
+            fetched_at: "2026-12-22T00:00:00Z".to_string(),
+            cached: false,
+            groups: vec![],
+        }
+    }
+
+    #[test]
+    fn dsh_balance_sums_recharge_and_bonus_exactly_per_currency() {
+        let b = |r: Vec<(&str, &str)>, g: Vec<(&str, &str)>| {
+            format_balance_total_for_tray(dsh_snap(r, g).balance.as_ref().unwrap())
+        };
+        // Standard CNY recharge + bonus = ¥12.34
+        assert_eq!(
+            b(vec![("CNY", "10.00")], vec![("CNY", "2.34")]),
+            Some("¥12.34".to_string())
+        );
+        // Positive amounts truncate (never float-round up)
+        assert_eq!(
+            b(vec![("CNY", "12.349")], vec![("CNY", "0")]),
+            Some("¥12.34".to_string())
+        );
+        // Large amount with comma grouping
+        assert_eq!(
+            b(vec![("CNY", "1000.00")], vec![("CNY", "234.56")]),
+            Some("¥1,234.56".to_string())
+        );
+        // Scientific zero & real zero
+        assert_eq!(
+            b(vec![("CNY", "0E-16")], vec![("CNY", "0.00")]),
+            Some("¥0.00".to_string())
+        );
+        // Sub-cent positive
+        assert_eq!(
+            b(vec![("CNY", "0.004")], vec![("CNY", "0.004")]),
+            Some("<¥0.01".to_string())
+        );
+        // Negative debt rounds half-up with -0.01 min
+        assert_eq!(
+            b(vec![("CNY", "-0.004")], vec![]),
+            Some("-¥0.01".to_string())
+        );
+        assert_eq!(
+            b(vec![("CNY", "-1.235")], vec![]),
+            Some("-¥1.24".to_string())
+        );
+        // Recharge + debt offsets cleanly
+        assert_eq!(
+            b(vec![("CNY", "-1.00")], vec![("CNY", "3.50")]),
+            Some("¥2.50".to_string())
+        );
+        // USD formatting
+        assert_eq!(
+            b(vec![("USD", "10.00")], vec![("USD", "2.34")]),
+            Some("$12.34".to_string())
+        );
+        // Dual currency stays separate (never sums CNY + USD)
+        assert_eq!(
+            b(
+                vec![("USD", "1.20"), ("CNY", "10.00")],
+                vec![("CNY", "2.34")]
+            ),
+            Some("¥12.34 · $1.20".to_string())
+        );
+        // Empty wallets & invalid entries return None (never fake zero)
+        assert_eq!(b(vec![], vec![]), None);
+        assert_eq!(b(vec![("EUR", "10.00")], vec![]), None);
+        assert_eq!(b(vec![("CNY", "not-a-number")], vec![]), None);
+    }
+
+    #[test]
+    fn dsh_tray_plan_handles_pinned_follow_mixed_hidden_off_refreshing_and_empty() {
+        let mut settings = AppSettings {
+            active_provider: PROVIDER_DSH.to_string(),
+            show_tray_title: true,
+            show_tray_tokens: true,
+            tray_quota_providers: vec![],
+            ..Default::default()
+        };
+        let mut snaps = BTreeMap::new();
+        snaps.insert(
+            PROVIDER_DSH.to_string(),
+            Some(dsh_snap(vec![("CNY", "10.00")], vec![("CNY", "2.34")])),
+        );
+        snaps.insert(
+            PROVIDER_ANTIGRAVITY.to_string(),
+            Some(make_snap(PROVIDER_ANTIGRAVITY, "GEMINI", Some(86.0), Some(78.0))),
+        );
+        snaps.insert(
+            PROVIDER_CLAUDE.to_string(),
+            Some(make_snap(PROVIDER_CLAUDE, "CLAUDE ALL MODELS", Some(55.0), Some(41.0))),
+        );
+
+        // Follow-active mode shows single-line DeepSeek balance (empty label, no %)
+        let plan = build_tray_render_plan(&settings, &snaps, &BTreeMap::new(), Some("217万".into()));
+        assert_eq!(
+            plan.quota_items,
+            vec![TrayQuotaItem {
+                provider: PROVIDER_DSH,
+                label: String::new(),
+                value: "¥12.34".to_string(),
+            }]
+        );
+        assert_eq!(plan.tokens.as_ref().map(|t| t.value.as_str()), Some("217万"));
+
+        // Follow-active with empty/unknown snapshot omits DSH instead of showing fake ¥0.00
+        let empty_snaps = BTreeMap::from([(PROVIDER_DSH.to_string(), Some(dsh_snap(vec![], vec![])))]);
+        let follow_empty = build_tray_render_plan(&settings, &empty_snaps, &BTreeMap::new(), None);
+        assert!(follow_empty.is_icon_only());
+
+        // Pinned mixed mode: Agy %, Claude %, DSH ¥12.34 + Tokens
+        settings.tray_quota_providers = vec![
+            PROVIDER_DSH.to_string(),
+            PROVIDER_CLAUDE.to_string(),
+            PROVIDER_ANTIGRAVITY.to_string(),
+        ];
+        let mixed = build_tray_render_plan(&settings, &snaps, &BTreeMap::new(), Some("217万".into()));
+        assert_eq!(
+            mixed.quota_items,
+            vec![
+                TrayQuotaItem {
+                    provider: PROVIDER_ANTIGRAVITY,
+                    label: "Weekly".to_string(),
+                    value: "78%".to_string(),
+                },
+                TrayQuotaItem {
+                    provider: PROVIDER_CLAUDE,
+                    label: "Weekly".to_string(),
+                    value: "41%".to_string(),
+                },
+                TrayQuotaItem {
+                    provider: PROVIDER_DSH,
+                    label: String::new(),
+                    value: "¥12.34".to_string(),
+                },
+            ]
+        );
+
+        // Pinned DSH refreshing shows "…", missing/failed snapshot shows "—" (never fake zero)
+        let ref_map = BTreeMap::from([(PROVIDER_DSH.to_string(), true)]);
+        let refreshing_plan = build_tray_render_plan(&settings, &empty_snaps, &ref_map, None);
+        assert_eq!(
+            refreshing_plan.quota_items.last().unwrap(),
+            &TrayQuotaItem {
+                provider: PROVIDER_DSH,
+                label: String::new(),
+                value: "…".to_string(),
+            }
+        );
+        let missing_plan = build_tray_render_plan(&settings, &BTreeMap::new(), &BTreeMap::new(), None);
+        assert_eq!(
+            missing_plan.quota_items.last().unwrap(),
+            &TrayQuotaItem {
+                provider: PROVIDER_DSH,
+                label: String::new(),
+                value: "—".to_string(),
+            }
+        );
+
+        // Hidden DSH is excluded
+        settings.hidden_providers = vec![PROVIDER_DSH.to_string()];
+        let hidden_plan = build_tray_render_plan(&settings, &snaps, &BTreeMap::new(), None);
+        assert!(!hidden_plan.quota_items.iter().any(|i| i.provider == PROVIDER_DSH));
+
+        // Quota display off hides DSH balance even when pinned
+        settings.hidden_providers.clear();
+        settings.show_tray_title = false;
+        let off_plan = build_tray_render_plan(&settings, &snaps, &BTreeMap::new(), None);
+        assert!(off_plan.is_icon_only());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_renderer_renders_dsh_whale_and_balance_template_rgba() {
+        let dsh_only = TrayRenderPlan {
+            quota_items: vec![TrayQuotaItem {
+                provider: PROVIDER_DSH,
+                label: String::new(),
+                value: "¥12.34".to_string(),
+            }],
+            tokens: None,
+        };
+        let (rgba, w, h) =
+            macos_render::render_macos_tray_rgba(&dsh_only).expect("should render DSH strip");
+        assert_eq!(h, 44);
+        assert!(w >= 100, "expected compact width for whale + ¥12.34, got {w}px");
+        assert!(rgba
+            .chunks_exact(4)
+            .all(|px| px[0] == 0 && px[1] == 0 && px[2] == 0));
+        assert!(rgba.chunks_exact(4).filter(|px| px[3] > 0).count() > 150);
+
+        let mixed = TrayRenderPlan {
+            quota_items: vec![
+                TrayQuotaItem {
+                    provider: PROVIDER_ANTIGRAVITY,
+                    label: "Weekly".to_string(),
+                    value: "78%".to_string(),
+                },
+                TrayQuotaItem {
+                    provider: PROVIDER_CLAUDE,
+                    label: "Weekly".to_string(),
+                    value: "41%".to_string(),
+                },
+                TrayQuotaItem {
+                    provider: PROVIDER_DSH,
+                    label: String::new(),
+                    value: "¥12.34".to_string(),
+                },
+            ],
+            tokens: Some(TrayTokensItem {
+                label: "Tokens".to_string(),
+                value: "217万".to_string(),
+            }),
+        };
+        let (mrgba, mw, mh) =
+            macos_render::render_macos_tray_rgba(&mixed).expect("should render mixed strip");
+        assert_eq!(mh, 44);
+        assert!(mw > w);
+        assert!(mrgba
+            .chunks_exact(4)
+            .all(|px| px[0] == 0 && px[1] == 0 && px[2] == 0));
+
+        if let Ok(out_dir) = std::env::var("FROSTGAUGE_DUMP_TRAY_PREVIEW") {
+            let dir = std::path::Path::new(&out_dir);
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(dir.join(format!("dsh_only_{w}x{h}.rgba")), &rgba);
+            let _ = std::fs::write(dir.join(format!("mixed_dsh_{mw}x{mh}.rgba")), &mrgba);
         }
     }
 }

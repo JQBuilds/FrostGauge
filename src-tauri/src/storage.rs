@@ -53,7 +53,9 @@ pub const DEFAULT_VISIBLE_PROVIDERS: &[&str] = &[
     PROVIDER_CLAUDE,
 ];
 
-/// Providers that expose percentage-based quota windows and can appear in the menu bar quota strip.
+/// Providers that can appear in the menu bar quota/balance strip.
+/// Percentage-based providers show their selected window; DeepSeek Harness (`dsh`) shows its
+/// exact combined recharge + bonus balance per currency.
 pub const QUOTA_TRAY_PROVIDERS: &[&str] = &[
     PROVIDER_ANTIGRAVITY,
     PROVIDER_CODEX,
@@ -63,6 +65,7 @@ pub const QUOTA_TRAY_PROVIDERS: &[&str] = &[
     PROVIDER_MINIMAX,
     PROVIDER_QODER,
     PROVIDER_OPENCODE,
+    PROVIDER_DSH,
 ];
 
 pub const TRAY_METRIC_WEEKLY: &str = "weekly";
@@ -119,6 +122,7 @@ pub fn sanitize_tray_quota_providers(raw: &[String], hidden_providers: &[String]
             "opencode" | "open-code" | "opencode-desktop" | "opencode-cli" => {
                 Some(PROVIDER_OPENCODE)
             }
+            "dsh" | "deepseek" | "deepseek-harness" => Some(PROVIDER_DSH),
             _ => None,
         };
         if let Some(p) = canonical {
@@ -1155,6 +1159,24 @@ mod tests {
         );
         assert_eq!(multi.tray_quota_metric, TRAY_METRIC_LOWEST);
         assert!(multi.show_tray_tokens);
+
+        // DeepSeek Harness aliases normalize cleanly and respect hidden_providers
+        let dsh_san = AppSettings {
+            tray_quota_providers: vec!["deepseek".to_string(), "codex".to_string(), "dsh".to_string()],
+            ..AppSettings::default()
+        }
+        .sanitize();
+        assert_eq!(
+            dsh_san.tray_quota_providers,
+            vec![PROVIDER_CODEX.to_string(), PROVIDER_DSH.to_string()]
+        );
+        let dsh_hidden = AppSettings {
+            tray_quota_providers: vec!["deepseek-harness".to_string()],
+            hidden_providers: vec![PROVIDER_DSH.to_string()],
+            ..AppSettings::default()
+        }
+        .sanitize();
+        assert!(dsh_hidden.tray_quota_providers.is_empty());
     }
 
     #[test]
