@@ -8750,3 +8750,22 @@ html {
   flex: 1 1 180px;
   min-width: 0;
 }
+
+/* WebKit occasionally paints a square backdrop outside border-radius on rounded cards
+   (fractional sizes / compositing paths), leaving a grey corner block. clip-path enforces
+   the rounded outline on every render path; the outer card shadow is clipped as a trade-off. */
+.sidebar {
+  clip-path: inset(0 round 22px);
+}
+
+.bento-card {
+  clip-path: inset(0 round 20px);
+}
+
+.settings-group {
+  clip-path: inset(0 round 18px);
+}
+
+.tray-preview-bar {
+  clip-path: inset(0 round 15px);
+}
