@@ -2477,7 +2477,10 @@
     const w = window.innerWidth || UI_BASE_W;
     const h = window.innerHeight || UI_BASE_H;
     const raw = Math.min(w / UI_BASE_W, h / UI_BASE_H);
-    const scale = Math.max(0.78, Math.min(1.12, raw));
+    // Never scale above 1.0: large / fullscreen windows keep the 1040×640 typography and icon
+    // sizes (the layout simply gets more room) instead of blowing controls up. Only smaller
+    // windows shrink, down to 0.78×, so content never overflows.
+    const scale = Math.max(0.78, Math.min(1.0, raw));
     const root = document.documentElement;
     root.style.setProperty("--ui-scale", scale.toFixed(4));
     root.dataset.uiSize = scale < 0.9 ? "compact" : "regular";
