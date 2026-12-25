@@ -8533,18 +8533,24 @@ html[data-theme="dark"][data-reduce-transparency="true"] {
   --track-subtle-strong: rgba(255, 255, 255, 0.13);
 }
 
-/* ==================== RESPONSIVE UI SCALE (window-size adaptation) ==================== */
+/* ==================== RESPONSIVE LAYOUT (no whole-page zoom) ==================== */
+/* Whole-page transform/zoom scaling made WebKit mis-clip rounded cards and overflow the
+   viewport on fullscreen. Layout now adapts with media queries; --ui-scale stays 1.0 so
+   typography and icon sizes are identical in windowed and fullscreen modes. */
 html {
   --ui-scale: 1;
 }
 
-/* Use CSS zoom instead of transform: scale() so WKWebView keeps border-radius and
-   box-shadow clipping intact (a transform on a composited ancestor makes WebKit clip
-   rounded cards with square corners, leaking the card backdrop outside the radius). */
-.shell {
-  width: 100%;
-  height: 100%;
-  zoom: var(--ui-scale);
+/* Small windows scroll inside the active view instead of clipping cards; large windows keep
+   charts at a bounded size so they never look oversized on fullscreen displays. */
+.view-pane {
+  overflow-y: auto;
+}
+
+.capsule-chart-svg {
+  max-width: 760px;
+  max-height: 320px;
+  margin: 0 auto;
 }
 
 /* ==================== MULTI-ACCOUNT ==================== */
@@ -8743,23 +8749,4 @@ html {
 #accounts-add-row .cli-path-input {
   flex: 1 1 180px;
   min-width: 0;
-}
-
-/* WebKit's zoom scaling breaks border-radius clipping on rounded cards (a square backdrop
-   leaks outside the corners when the window scale is not exactly 1.0). clip-path restores
-   the rounded outline for scaled windows; the outer box-shadow is clipped as a trade-off. */
-html[data-ui-scaled="true"] .sidebar {
-  clip-path: inset(0 round 22px);
-}
-
-html[data-ui-scaled="true"] .bento-card {
-  clip-path: inset(0 round 20px);
-}
-
-html[data-ui-scaled="true"] .settings-group {
-  clip-path: inset(0 round 18px);
-}
-
-html[data-ui-scaled="true"] .tray-preview-bar {
-  clip-path: inset(0 round 15px);
 }

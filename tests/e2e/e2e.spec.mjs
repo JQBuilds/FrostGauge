@@ -3947,4 +3947,29 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await context.close();
     }
   });
+
+  it("adds an account and starts in-app sign-in from the add row", async () => {
+    const { context, page, errors } = await openPage("index.html", undefined, { platform: "MacIntel" });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#settings-panel-clis:not(.hidden)");
+      await page.waitForSelector("#btn-account-add-login");
+      assert.equal(await page.isVisible("#btn-account-add-login"), true);
+      await page.selectOption("#opt-account-provider", "codex");
+      await page.fill("#opt-account-dir", "~/.codex-work");
+      await page.click("#btn-account-add-login");
+      await page.waitForSelector("#accounts-list .account-row");
+      await page.waitForFunction(() => window.__VIBEBAR_E2E_LOG__.some((event) => event.cmd === "login_account"));
+      const label = await page.$eval("#accounts-list .account-label-input", (el) => el.value);
+      assert.equal(label, ".codex-work");
+      const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
+      assert.ok(calls.includes("login_account"));
+      assert.ok(calls.includes("refresh_account"));
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
 });

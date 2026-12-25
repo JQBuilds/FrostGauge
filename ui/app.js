@@ -748,8 +748,9 @@
       accountsSub: "Monitor extra Claude Code / Codex / Antigravity accounts by pointing the official CLI at another config folder (read-only, credentials are never read).",
       accountsDiscoverBtn: "Scan Local Folders",
       accountsAddBtn: "Add",
+      accountsAddLogin: "Add & Sign in",
       accountsAddPlaceholder: "~/.claude-work, ~/.codex-personal or ~/.gemini-work",
-      accountsEmpty: "No extra accounts yet. Scan local folders or add a config folder above.",
+      accountsEmpty: "No extra accounts yet. Scan local folders, or enter a config folder above and click Add & Sign in.",
       accountsRefresh: "Refresh",
       accountsLogin: "Sign in",
       accountsLoggingIn: "Signing in…",
@@ -1321,8 +1322,9 @@
       accountsSub: "为 Claude Code / Codex / Antigravity 的额外账号分别监控额度：把官方 CLI 指向另一个配置目录（只读，不读取凭证）。",
       accountsDiscoverBtn: "扫描本地目录",
       accountsAddBtn: "添加",
+      accountsAddLogin: "添加并登录",
       accountsAddPlaceholder: "~/.claude-work、~/.codex-personal 或 ~/.gemini-work",
-      accountsEmpty: "暂无额外账号。可扫描本地目录或在上方添加配置目录。",
+      accountsEmpty: "暂无额外账号。可扫描本地目录，或在上方填写配置目录后点击「添加并登录」。",
       accountsRefresh: "刷新",
       accountsLogin: "登录",
       accountsLoggingIn: "登录中…",
@@ -2483,16 +2485,13 @@
   function applyUiScale() {
     uiScaleRaf = 0;
     const w = window.innerWidth || UI_BASE_W;
-    const h = window.innerHeight || UI_BASE_H;
-    const raw = Math.min(w / UI_BASE_W, h / UI_BASE_H);
-    // Never scale above 1.0: large / fullscreen windows keep the 1040×640 typography and icon
-    // sizes (the layout simply gets more room) instead of blowing controls up. Only smaller
-    // windows shrink, down to 0.78×, so content never overflows.
-    const scale = Math.max(0.78, Math.min(1.0, raw));
     const root = document.documentElement;
-    root.style.setProperty("--ui-scale", scale.toFixed(4));
-    root.dataset.uiSize = scale < 0.9 ? "compact" : "regular";
-    root.dataset.uiScaled = Math.abs(scale - 1) > 0.001 ? "true" : "false";
+    // No whole-page zoom: scaling the app layer made WebKit mis-clip rounded cards and
+    // overflow the viewport on fullscreen. Layout adapts with CSS media queries instead, so
+    // typography and icon sizes stay identical in windowed and fullscreen modes.
+    root.style.setProperty("--ui-scale", "1.0000");
+    root.dataset.uiSize = w < 900 ? "compact" : "regular";
+    root.dataset.uiScaled = "false";
   }
 
   function setupUiScale() {
@@ -2517,6 +2516,7 @@
     setLabel("sub-accounts", dict.accountsSub);
     setLabel("btn-accounts-discover", dict.accountsDiscoverBtn);
     setLabel("btn-account-add", dict.accountsAddBtn);
+    setLabel("btn-account-add-login", dict.accountsAddLogin);
     const dirInput = $("opt-account-dir");
     if (dirInput && !dirInput.placeholder) dirInput.placeholder = dict.accountsAddPlaceholder;
     const live = getAccountsMap(view);
@@ -10970,39 +10970,75 @@
       });
     }
 
-    const addAccountBtn = $("btn-account-add");
-    if (addAccountBtn && !addAccountBtn.dataset.bound) {
-      addAccountBtn.dataset.bound = "1";
-      addAccountBtn.addEventListener("click", async () => {
-        if (!state.view) return;
-        const providerSel = $("opt-account-provider");
-        const dirInput = $("opt-account-dir");
-        const provider = providerSel ? providerSel.value : "claude";
-        const dir = dirInput ? String(dirInput.value || "").trim() : "";
-        if (!dir) {
-          setAccountsNotice(t().accountsInvalidDir);
-          return;
-        }
-        const accounts = Array.isArray(state.view.settings?.accounts)
-          ? [...state.view.settings.accounts]
-          : [];
-        if (
-          accounts.some(
-            (a) =>
-              String(a.config_dir || "").toLowerCase() === dir.toLowerCase() && a.provider === provider
-          )
-        ) {
-          return;
-        }
-        const id = makeAccountId(provider, dir, accounts);
+    const submitNewAccount = async ({ signIn = false } = {}) => {
+      if (!state.view) return;
+      const providerSel = $("opt-account-provider");
+      const dirInput = $("opt-account-dir");
+      const provider = providerSel ? providerSel.value : "claude";
+      const dir = dirInput ? String(dirInput.value || "").trim() : "";
+      if (!dir) {
+        setAccountsNotice(t().accountsInvalidDir);
+        return;
+      }
+      const accounts = Array.isArray(state.view.settings?.accounts)
+        ? [...state.view.settings.accounts]
+        : [];
+      const existing = accounts.find(
+        (a) =>
+          String(a.config_dir || "").toLowerCase() === dir.toLowerCase() && a.provider === provider
+      );
+      let id;
+      if (existing) {
+        id = existing.id;
+      } else {
+        id = makeAccountId(provider, dir, accounts);
         const base = dir.split(/[\\/]/).filter(Boolean).pop() || "Account";
         accounts.push({ id, provider, label: base, config_dir: dir, enabled: true, main: false });
         if (dirInput) dirInput.value = "";
         await saveSettingsPatch({ accounts });
+      }
+      if (signIn) {
+        const loginBtn = $("btn-account-add-login");
+        const originalLabel = loginBtn ? loginBtn.textContent : "";
+        if (loginBtn) {
+          loginBtn.disabled = true;
+          loginBtn.textContent = t().accountsLoggingIn;
+        }
+        setAccountsNotice(t().accountsLoginHint);
         try {
+          await invoke("login_account", { accountId: id });
           state.view = await invoke("refresh_account", { accountId: id });
-        } catch (_) {}
+          setAccountsNotice("");
+        } catch (err) {
+          setAccountsNotice(t().accountsLoginFailed(String(err)));
+        } finally {
+          if (loginBtn) {
+            loginBtn.disabled = false;
+            loginBtn.textContent = originalLabel;
+          }
+        }
         renderAll(state.view);
+        return;
+      }
+      try {
+        state.view = await invoke("refresh_account", { accountId: id });
+      } catch (_) {}
+      renderAll(state.view);
+    };
+
+    const addAccountBtn = $("btn-account-add");
+    if (addAccountBtn && !addAccountBtn.dataset.bound) {
+      addAccountBtn.dataset.bound = "1";
+      addAccountBtn.addEventListener("click", () => {
+        void submitNewAccount({ signIn: false });
+      });
+    }
+
+    const addAccountLoginBtn = $("btn-account-add-login");
+    if (addAccountLoginBtn && !addAccountLoginBtn.dataset.bound) {
+      addAccountLoginBtn.dataset.bound = "1";
+      addAccountLoginBtn.addEventListener("click", () => {
+        void submitNewAccount({ signIn: true });
       });
     }
 
