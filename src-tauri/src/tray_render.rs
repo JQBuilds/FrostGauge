@@ -582,6 +582,10 @@ mod macos_render {
     const BAR_HEIGHT_PT: f64 = 22.0;
     const SCALE: usize = 2;
     const ICON_SIZE_PT: f64 = 15.0;
+    // The DeepSeek whale glyph is wide and low (it fills ~72% of its square canvas height
+    // versus ~90% for other provider icons), so draw it slightly larger to match their
+    // visual weight in the menu bar.
+    const DSH_ICON_SIZE_PT: f64 = 18.5;
     const OUTER_PAD_PT: f64 = 2.0;
     const ICON_TEXT_GAP_PT: f64 = 4.0;
     const ITEM_GAP_PT: f64 = 10.0;
@@ -621,6 +625,14 @@ mod macos_render {
             PROVIDER_OPENCODE => ICON_OPENCODE,
             PROVIDER_DSH => ICON_DSH,
             _ => ICON_FROSTGAUGE,
+        }
+    }
+
+    pub(super) fn provider_icon_size_pt(provider: &str) -> f64 {
+        if provider == PROVIDER_DSH {
+            DSH_ICON_SIZE_PT
+        } else {
+            ICON_SIZE_PT
         }
     }
 
@@ -679,6 +691,7 @@ mod macos_render {
 
         struct MeasuredItem {
             icon_bytes: &'static [u8],
+            icon_size_pt: f64,
             label_attr: Option<Retained<NSAttributedString>>,
             value_attr: Retained<NSAttributedString>,
             text_width: f64,
@@ -694,6 +707,7 @@ mod macos_render {
                 let sz = value_attr.size();
                 measured_quota.push(MeasuredItem {
                     icon_bytes: provider_icon_bytes(item.provider),
+                    icon_size_pt: provider_icon_size_pt(item.provider),
                     label_attr: None,
                     value_attr,
                     text_width: sz.width.ceil(),
@@ -707,6 +721,7 @@ mod macos_render {
                 let vw = value_attr.size().width;
                 measured_quota.push(MeasuredItem {
                     icon_bytes: provider_icon_bytes(item.provider),
+                    icon_size_pt: provider_icon_size_pt(item.provider),
                     label_attr: Some(label_attr),
                     value_attr,
                     text_width: lw.max(vw).ceil(),
@@ -729,7 +744,7 @@ mod macos_render {
             if idx > 0 {
                 total_width_pt += ITEM_GAP_PT;
             }
-            total_width_pt += ICON_SIZE_PT + item.gap_pt + item.text_width;
+            total_width_pt += item.icon_size_pt + item.gap_pt + item.text_width;
         }
         if let Some((_, _, tok_w)) = &measured_tokens {
             if measured_quota.is_empty() {
@@ -776,18 +791,19 @@ mod macos_render {
             if idx > 0 {
                 cursor_x += ITEM_GAP_PT;
             }
+            let item_icon_y = (BAR_HEIGHT_PT - item.icon_size_pt) / 2.0;
             if let Some(icon_img) = load_nsimage(item.icon_bytes) {
                 icon_img.drawInRect_fromRect_operation_fraction(
                     NSRect::new(
-                        NSPoint::new(cursor_x, icon_y),
-                        NSSize::new(ICON_SIZE_PT, ICON_SIZE_PT),
+                        NSPoint::new(cursor_x, item_icon_y),
+                        NSSize::new(item.icon_size_pt, item.icon_size_pt),
                     ),
                     NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)),
                     NSCompositingOperation::SourceOver,
                     1.0,
                 );
             }
-            cursor_x += ICON_SIZE_PT + item.gap_pt;
+            cursor_x += item.icon_size_pt + item.gap_pt;
             if let Some(label_attr) = &item.label_attr {
                 label_attr.drawAtPoint(NSPoint::new(cursor_x, label_y));
                 item.value_attr
@@ -1433,6 +1449,18 @@ mod tests {
         settings.show_tray_title = false;
         let off_plan = build_tray_render_plan(&settings, &snaps, &BTreeMap::new(), None);
         assert!(off_plan.is_icon_only());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn dsh_icon_draws_larger_to_match_other_provider_icons() {
+        assert_eq!(macos_render::provider_icon_size_pt(PROVIDER_CLAUDE), 15.0);
+        assert_eq!(macos_render::provider_icon_size_pt(PROVIDER_CODEX), 15.0);
+        assert_eq!(macos_render::provider_icon_size_pt(PROVIDER_DSH), 18.5);
+        assert!(
+            macos_render::provider_icon_size_pt(PROVIDER_DSH)
+                > macos_render::provider_icon_size_pt(PROVIDER_CLAUDE)
+        );
     }
 
     #[cfg(target_os = "macos")]
