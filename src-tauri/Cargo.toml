@@ -1,6 +1,6 @@
 [package]
 name = "frostgauge"
-version = "0.1.3"
+version = "0.2.0"
 description = "FrostGauge (霜仪) — Frosted-glass macOS/cross-platform desktop & menu bar monitor for AI coding CLI quotas and offline local token usage (derived from VibeBar)"
 edition = "2021"
 license = "MIT"

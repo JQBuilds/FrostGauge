@@ -13,6 +13,7 @@
 /.qa-data/
 /qa-artifacts/
 /.workbuddy-ai/
+*.miora
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
