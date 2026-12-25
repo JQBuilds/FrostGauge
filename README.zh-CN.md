@@ -23,7 +23,7 @@ FrostGauge 拥有独立的 Bundle ID、独立的数据目录（`frostgauge`）�
 - **原创黑白几何品牌标志**：简约纯黑白六角冰晶截面与负形刻度分割、切面指针（零蓝色、零渐变、界面内无外框/底壳，透明底直出），由统一矢量母版（`assets/brand/frostgauge-mark-master.svg`）导出至应用图标、左上角标志、悬停浮窗、分享卡片印记、年度回顾头图、README 图标与 44×44 `@2x` macOS 菜单栏模板图标；各 AI 厂商图标保持原样。
 - **macOS 原生真磨砂 + 实色回退**：基于原生 `NSVisualEffectView`（`UnderWindowBackground` / `Popover`）与低饱和冷灰配冰蓝强调色，浅色/深色模式下均清晰易读；设置中提供 **磨砂玻璃 / 实色标准** 切换，并在系统开启「减少透明度」时自动回退实色。
 - **舒适排版与窄窗适配**：参考 macOS 原生与 VS Code 读感，正文 14–15 CSS px、辅助字 12–13 CSS px，提高对比度、行高与点击区域；优化顶部状态栏设置中的双语分段控件；缩窄窗口时自动折行并可滚动，不截断内容。
-- **零 OAuth 与更新隔离**：不读取系统钥匙串、API 密钥或私有 OAuth，不调用厂商 HTTP API（已从依赖树移除 `reqwest` 与 `tauri-plugin-updater`）；禁用上游自动发布 Actions 与自动覆盖更新，仅提供手动打开 [JQBuilds/FrostGauge Releases](https://github.com/JQBuilds/FrostGauge/releases) 的入口。
+- **零 OAuth 与仅限 GitHub 的软件内更新**：不读取系统钥匙串、API 密钥或私有 OAuth，不调用厂商 HTTP API（`reqwest` 与 `tauri-plugin-updater` 仍未引入）；软件内更新仅通过系统 `curl` 访问 [JQBuilds/FrostGauge Releases](https://github.com/JQBuilds/FrostGauge/releases)：检查最新版本 → 下载 macOS 更新包 → 校验 SHA-256 → 替换 `FrostGauge.app` 并重启；仍禁用上游自动发布 Actions 与签名自替换机制。
 - **确定性 Demo / QA 模式**：通过 `FROSTGAUGE_DEMO=1` 或 `--demo` 启动完全脱离真实账号与本地日志的合成数据模式，用于桌面验收与截图。
 
 ## 合成数据 Demo / QA 启动方式

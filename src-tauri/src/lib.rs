@@ -1153,15 +1153,21 @@ fn compose_tray_title(
     today_tokens: Option<u64>,
     is_zh: bool,
 ) -> String {
+    // Keep the last known value while a refresh is in flight so the menu bar does not
+    // flicker to "…" on every auto/manual refresh; only an initial refresh with no
+    // quota value yet falls back to the ellipsis placeholder.
+    let known_quota = quota_title
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let quota_part = if !show_quota {
         None
+    } else if known_quota.is_some() {
+        known_quota
     } else if primary_refreshing {
         Some("…".to_string())
     } else {
-        quota_title
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
+        None
     };
 
     let token_part = if show_tokens {
@@ -5162,7 +5168,7 @@ pub fn run() {
         autostart::is_enabled_or_false()
     };
 
-    let (shared, _update_check_rx) = AppStateHandle::new(SharedState {
+    let (shared, update_check_rx) = AppStateHandle::new(SharedState {
         providers: initial_providers,
         settings: initial_settings,
         // Leave None so `resolve_scheduler_anchor` naturally picks the stalest cached provider.
@@ -5499,6 +5505,51 @@ pub fn run() {
                     thread::sleep(Duration::from_secs(3));
                     warm_metrics.warm_sync();
                 });
+
+                // Background GitHub Releases update checker (opt-in via `auto_check_updates`):
+                // runs shortly after launch and whenever the setting or update proxy changes.
+                {
+                    let app_handle = app.handle().clone();
+                    let updater = app.state::<UpdateManager>().inner().clone();
+                    let state_handle = shared.clone();
+                    let mut rx = update_check_rx;
+                    tauri::async_runtime::spawn(async move {
+                        let collect = || {
+                            let guard = state_handle.inner.0.lock().unwrap();
+                            (
+                                guard.settings.auto_check_updates,
+                                guard.settings.update_proxy_mode.clone(),
+                                guard.settings.update_custom_proxy.clone(),
+                                guard.settings.skipped_update_version.clone(),
+                            )
+                        };
+                        let (auto, proxy_mode, custom_proxy, skipped) = collect();
+                        if auto {
+                            tokio::time::sleep(Duration::from_secs(3)).await;
+                            updater
+                                .check_for_updates(
+                                    &app_handle,
+                                    &proxy_mode,
+                                    custom_proxy.as_deref(),
+                                    skipped.as_deref(),
+                                )
+                                .await;
+                        }
+                        while rx.recv().await.is_some() {
+                            let (auto, proxy_mode, custom_proxy, skipped) = collect();
+                            if auto {
+                                updater
+                                    .check_for_updates(
+                                        &app_handle,
+                                        &proxy_mode,
+                                        custom_proxy.as_deref(),
+                                        skipped.as_deref(),
+                                    )
+                                    .await;
+                            }
+                        }
+                    });
+                }
             }
 
             Ok(())
@@ -6026,9 +6077,14 @@ mod tests {
             compose_tray_title(true, true, false, Some(" 93%"), Some(1_234_567), false),
             " 93% · 1.23M"
         );
-        // Both enabled, quota refreshing keeps today's token total visible
+        // Both enabled, quota refreshing keeps the last known quota value and today's token total
         assert_eq!(
             compose_tray_title(true, true, true, Some(" 93%"), Some(1_234_567), true),
+            " 93% · 123万"
+        );
+        // Refreshing with no previous quota value yet still shows the ellipsis placeholder
+        assert_eq!(
+            compose_tray_title(true, true, true, None, Some(1_234_567), true),
             " … · 123万"
         );
         // Both enabled, API Key / Team / unchecked (no quota) still displays tokens cleanly

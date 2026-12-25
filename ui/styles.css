@@ -3710,9 +3710,15 @@ details[open] > .settings-disclosure-summary .disclosure-chevron {
 }
 
 .provider-vis-chips {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.provider-vis-chips .prov-vis-chip {
+  flex: 1 1 auto;
+  min-width: 126px;
+  max-width: 100%;
 }
 
 .prov-vis-chip {
@@ -3740,8 +3746,16 @@ details[open] > .settings-disclosure-summary .disclosure-chevron {
 }
 
 .prov-vis-chip .cli-mini-logo {
+  flex-shrink: 0;
   filter: grayscale(0.65);
   transition: filter 140ms ease;
+}
+
+.prov-vis-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .prov-vis-chip .chip-check {
@@ -5656,8 +5670,8 @@ html[data-theme="dark"] .prov-vis-chip.active {
   .tray-provider-chips {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .provider-vis-chips {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .provider-vis-chips .prov-vis-chip {
+    min-width: 136px;
   }
   .cli-path-item {
     grid-template-columns: 96px minmax(0, 1fr) minmax(70px, 120px);
@@ -7804,7 +7818,6 @@ body {
 }
 
 .provider-vis-chips {
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   gap: 7px;
 }
 

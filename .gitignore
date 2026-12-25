@@ -12,6 +12,7 @@
 # Local QA / runtime artifacts (never commit personal data or local captures)
 /.qa-data/
 /qa-artifacts/
+/.workbuddy-ai/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

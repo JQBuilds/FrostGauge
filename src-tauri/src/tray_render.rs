@@ -481,14 +481,9 @@ pub fn build_tray_render_plan(
 
         // DeepSeek Harness uses a single-line currency balance (icon + amount, no label/%).
         if provider == PROVIDER_DSH {
-            if is_refreshing {
-                quota_items.push(TrayQuotaItem {
-                    provider,
-                    label: String::new(),
-                    value: "…".to_string(),
-                });
-                continue;
-            }
+            // Keep showing the last known balance while a refresh is in flight so the menu
+            // bar does not flicker to "…" on every auto/manual refresh. Only an initial
+            // refresh with no balance yet falls back to the ellipsis placeholder.
             if let Some(formatted) = snap
                 .and_then(|s| s.balance.as_ref())
                 .and_then(format_balance_total_for_tray)
@@ -497,6 +492,14 @@ pub fn build_tray_render_plan(
                     provider,
                     label: String::new(),
                     value: formatted,
+                });
+                continue;
+            }
+            if is_refreshing {
+                quota_items.push(TrayQuotaItem {
+                    provider,
+                    label: String::new(),
+                    value: "…".to_string(),
                 });
                 continue;
             }
@@ -510,19 +513,8 @@ pub fn build_tray_render_plan(
             continue;
         }
 
-        if is_refreshing {
-            let label = snap
-                .and_then(|s| select_quota_metric_for_snapshot(provider, s, metric))
-                .map(|(l, _)| l)
-                .unwrap_or_else(|| placeholder_metric_label(metric));
-            quota_items.push(TrayQuotaItem {
-                provider,
-                label: label.to_string(),
-                value: "…".to_string(),
-            });
-            continue;
-        }
-
+        // Keep showing the last known percentage while a refresh is in flight so the menu
+        // bar does not flicker to "…" on every auto/manual refresh.
         if let Some(s) = snap {
             if let Some((label, pct)) = select_quota_metric_for_snapshot(provider, s, metric) {
                 quota_items.push(TrayQuotaItem {
@@ -532,6 +524,15 @@ pub fn build_tray_render_plan(
                 });
                 continue;
             }
+        }
+
+        if is_refreshing {
+            quota_items.push(TrayQuotaItem {
+                provider,
+                label: placeholder_metric_label(metric).to_string(),
+                value: "…".to_string(),
+            });
+            continue;
         }
 
         // In explicit pinned mode, keep the slot visible with an em-dash placeholder so the
@@ -1005,10 +1006,12 @@ mod tests {
                     label: "Session".to_string(),
                     value: "18%".to_string(),
                 },
+                // Refreshing with an existing snapshot keeps the last known percentage
+                // instead of flickering to "…" while the refresh is in flight.
                 TrayQuotaItem {
                     provider: PROVIDER_MINIMAX,
                     label: "Weekly".to_string(),
-                    value: "…".to_string(),
+                    value: "78%".to_string(),
                 },
             ]
         );
@@ -1018,6 +1021,22 @@ mod tests {
                 label: "Tokens".to_string(),
                 value: "12.3M".to_string(),
             })
+        );
+
+        // A refreshing provider with no snapshot yet still shows the ellipsis placeholder.
+        let first_plan = build_tray_render_plan(
+            &s,
+            &BTreeMap::new(),
+            &refreshing,
+            Some("12.3M".to_string()),
+        );
+        assert_eq!(
+            first_plan.quota_items.last().unwrap(),
+            &TrayQuotaItem {
+                provider: PROVIDER_MINIMAX,
+                label: "Quota".to_string(),
+                value: "…".to_string(),
+            }
         );
 
         // Both off -> icon-only plan.
@@ -1371,8 +1390,20 @@ mod tests {
             ]
         );
 
-        // Pinned DSH refreshing shows "…", missing/failed snapshot shows "—" (never fake zero)
+        // Pinned DSH refreshing keeps the last known balance instead of flickering to "…"
         let ref_map = BTreeMap::from([(PROVIDER_DSH.to_string(), true)]);
+        let refreshing_known = build_tray_render_plan(&settings, &snaps, &ref_map, None);
+        assert_eq!(
+            refreshing_known.quota_items.last().unwrap(),
+            &TrayQuotaItem {
+                provider: PROVIDER_DSH,
+                label: String::new(),
+                value: "¥12.34".to_string(),
+            }
+        );
+
+        // Pinned DSH refreshing shows "…" only when no balance has been fetched yet;
+        // missing/failed snapshot shows "—" (never fake zero)
         let refreshing_plan = build_tray_render_plan(&settings, &empty_snaps, &ref_map, None);
         assert_eq!(
             refreshing_plan.quota_items.last().unwrap(),

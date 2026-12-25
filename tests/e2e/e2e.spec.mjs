@@ -404,6 +404,13 @@ function installMockTauriInitScript(mockOptions = {}) {
     }
   }
 
+  const refreshingSet = new Set(Array.isArray(opts.refreshingProviders) ? opts.refreshingProviders : []);
+  for (const pid of refreshingSet) {
+    if (providers[pid]) {
+      providers[pid].refreshing = true;
+    }
+  }
+
   const staleOverrides = opts.staleProviders && typeof opts.staleProviders === "object"
     ? opts.staleProviders
     : {};
@@ -426,6 +433,24 @@ function installMockTauriInitScript(mockOptions = {}) {
       providers[pid].snapshot.groups = cfg.groups;
     }
   }
+
+  const makeUpdateStatus = (overrides = {}) => ({
+    current_version: "0.1.2",
+    status: "idle",
+    available_version: null,
+    notes: null,
+    pub_date: null,
+    can_auto_install: true,
+    downloaded_bytes: 0,
+    total_bytes: null,
+    last_checked_at: null,
+    last_error: null,
+    detected_system_proxy: null,
+    effective_proxy: null,
+    skipped: false,
+    pubkey_configured: false,
+    ...overrides,
+  });
 
   const settings = {
     language: opts.language || "zh",
@@ -1281,17 +1306,25 @@ function installMockTauriInitScript(mockOptions = {}) {
             return buildRequestMetricsReport(args.query || {}, false);
           case "get_update_status":
             if (opts.updateStatus) return opts.updateStatus;
-            return {
-              current_version: "0.1.19",
-              status: "idle",
-              latest_version: null,
-              release_notes: null,
-              checked_at: nowIso,
-              error: null,
-              progress_percent: null,
-              can_install_in_app: true,
-              install_block_reason: null,
-            };
+            return makeUpdateStatus();
+          case "check_for_updates":
+            if (opts.updateCheckResult) return opts.updateCheckResult;
+            return makeUpdateStatus({
+              status: "available",
+              available_version: "0.1.3",
+              notes: "Test release notes",
+              pub_date: nowIso,
+              last_checked_at: nowIso,
+            });
+          case "download_and_install_update":
+            if (opts.updateInstallResult) return opts.updateInstallResult;
+            return makeUpdateStatus({
+              status: "installing",
+              available_version: "0.1.3",
+              downloaded_bytes: 4975584,
+              total_bytes: 4975584,
+              last_checked_at: nowIso,
+            });
           case "refresh_quota":
           case "refresh_all_quotas":
             return getAppState();
@@ -1359,8 +1392,6 @@ function installMockTauriInitScript(mockOptions = {}) {
           case "open_github_repo":
           case "open_release_page":
           case "open_provider_install_page":
-          case "check_for_updates":
-          case "download_and_install_update":
           case "copy_png_to_clipboard":
           case "save_share_png":
           case "test_quota_alert":
@@ -2144,12 +2175,49 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
   });
 
-  it("opens manual JQBuilds/FrostGauge Releases without auto-install", async () => {
+  it("checks GitHub Releases in-app and installs updates without leaving Settings", async () => {
+    const { context, page, errors } = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+    });
+    try {
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#btn-check-update");
+      assert.equal(await page.isVisible("#btn-check-update"), true);
+      assert.equal(await page.isVisible("#btn-install-update"), false);
+      assert.match(await page.textContent("#update-status-text"), /JQBuilds\/FrostGauge Releases/);
+
+      await page.click("#btn-check-update");
+      await page.waitForFunction(() =>
+        document.getElementById("update-status-text")?.textContent?.includes("v0.1.3")
+      );
+      assert.equal(await page.isVisible("#btn-install-update"), true);
+      assert.match(await page.textContent("#btn-install-update"), /0\.1\.3/);
+      assert.equal(await page.isVisible("#settings-tab-update-dot"), true);
+
+      await page.click("#btn-install-update");
+      await page.waitForFunction(() =>
+        document.getElementById("update-status-text")?.textContent?.includes("正在安装")
+      );
+      const progressVisible = await page.isVisible("#update-progress-wrap");
+      assert.equal(progressVisible, true);
+      const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
+      assert.ok(calls.includes("check_for_updates"));
+      assert.ok(calls.includes("download_and_install_update"));
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("falls back to the Releases page when in-app install is unavailable", async () => {
     const { context, page, errors } = await openPage("index.html", undefined, {
       platform: "Linux x86_64",
       updateStatus: {
-        current_version: "0.1.0", status: "manual_only",
-        available_version: null, can_auto_install: false,
+        current_version: "0.1.2",
+        status: "available",
+        available_version: "0.1.3",
+        can_auto_install: false,
       },
     });
     try {
@@ -2157,8 +2225,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await page.click("#tab-settings-clis");
       await page.waitForSelector("#btn-open-release");
       assert.equal(await page.isVisible("#btn-install-update"), false);
-      assert.equal(await page.isVisible("#btn-check-update"), false);
-      assert.match(await page.textContent("#update-status-text"), /JQBuilds\/FrostGauge\/releases/);
+      assert.match(await page.textContent("#update-status-text"), /v0\.1\.3/);
       await page.click("#btn-open-release");
       const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
       assert.ok(calls.includes("open_release_page"));
@@ -3655,6 +3722,89 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.deepEqual(c4.errors, []);
     } finally {
       await c4.context.close();
+    }
+  });
+
+  it("keeps the last known tray preview value while providers refresh instead of flickering to an ellipsis", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 984, height: 584 }, {
+      platform: "MacIntel",
+      refreshingProviders: ["antigravity", "dsh"],
+      dshBalance: {
+        recharge: [{ currency: "CNY", balance: "42.1875" }],
+        bonus: [{ currency: "CNY", balance: "7.50" }],
+      },
+      initialSettings: {
+        active_provider: "antigravity",
+        hidden_providers: [],
+        show_tray_title: true,
+        show_tray_tokens: false,
+        tray_quota_providers: ["antigravity", "dsh"],
+        tray_quota_metric: "weekly",
+      },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-menubar");
+      await page.waitForSelector("#settings-panel-menubar:not(.hidden)");
+      const state = await page.evaluate(() => {
+        const strip = document.getElementById("tray-preview-strip");
+        return [...strip.querySelectorAll("[data-preview-provider]")].map((el) => ({
+          provider: el.dataset.previewProvider,
+          value: (el.querySelector(".tray-preview-value-only, .tray-preview-v")?.textContent || "").trim(),
+          placeholder: Boolean(el.querySelector(".is-placeholder")),
+        }));
+      });
+      assert.deepEqual(state.find((i) => i.provider === "antigravity"), {
+        provider: "antigravity",
+        value: "78%",
+        placeholder: false,
+      });
+      assert.deepEqual(state.find((i) => i.provider === "dsh"), {
+        provider: "dsh",
+        value: "¥49.68",
+        placeholder: false,
+      });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("keeps long provider names inside their visibility chips without overflow", async () => {
+    for (const viewport of [{ width: 984, height: 584 }, { width: 720, height: 560 }]) {
+      const { context, page, errors } = await openPage("index.html", viewport);
+      try {
+        await page.waitForSelector("#view-overview:not(.hidden)");
+        await page.click("#nav-settings");
+        await page.click("#tab-settings-clis");
+        await page.waitForSelector("#settings-panel-clis:not(.hidden)");
+        const metrics = await page.evaluate(() => {
+          const chips = [...document.querySelectorAll("#provider-vis-chips .prov-vis-chip")];
+          return chips.map((btn) => {
+            const label = btn.querySelector("span");
+            const check = btn.querySelector(".chip-check");
+            const btnR = btn.getBoundingClientRect();
+            const labelR = label.getBoundingClientRect();
+            const checkR = check.getBoundingClientRect();
+            return {
+              provider: btn.dataset.visProvider,
+              overflow: btn.scrollWidth - btn.clientWidth,
+              labelInside: labelR.left >= btnR.left - 1 && labelR.right <= btnR.right + 1,
+              checkInside: checkR.width === 0 || checkR.right <= btnR.right + 1,
+            };
+          });
+        });
+        assert.ok(metrics.some((m) => m.provider === "dsh"), "dsh chip should exist");
+        for (const m of metrics) {
+          assert.ok(m.overflow <= 1, `${viewport.width}px ${m.provider}: chip content overflows by ${m.overflow}px`);
+          assert.equal(m.labelInside, true, `${viewport.width}px ${m.provider}: label escapes chip bounds`);
+          assert.equal(m.checkInside, true, `${viewport.width}px ${m.provider}: check mark escapes chip bounds`);
+        }
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
     }
   });
 });

@@ -406,22 +406,22 @@
       hideUninstalledBtn: "Hide Undetected",
       showAllProvidersBtn: "Show All",
       settingsUpdates: "Releases & Updates",
-      autoUpdateTitle: "Manual releases only",
-      updateCheckBtn: "Check Releases",
+      autoUpdateTitle: "Automatic updates via GitHub Releases",
+      updateCheckBtn: "Check for Updates",
       updateCheckingBtn: "Checking…",
-      updateInstallBtn: (v) => `Update v${v}`,
+      updateInstallBtn: (v) => `Update to v${v}`,
       updateRetryInstallBtn: (v) => `Retry v${v}`,
-      updateDownloadingBtn: "Updating…",
+      updateDownloadingBtn: "Downloading…",
       updateReleaseBtn: "Open Releases",
-      updateStatusIdle: "Manual download via github.com/JQBuilds/FrostGauge · No auto-replace",
+      updateStatusIdle: "Updates are checked from github.com/JQBuilds/FrostGauge Releases",
       updateStatusChecking: "Checking GitHub Releases…",
       updateStatusUpToDate: (v) => `Up to date (v${v})`,
       updateStatusAvailable: (v) => `v${v} available`,
-      updateStatusManualOnly: (v) => `v${v} available (open Release)`,
-      updateStatusDownloading: "Downloading package…",
-      updateStatusInstalling: "Installing…",
-      updateStatusError: (e) => `Check failed: ${e}`,
-      updateManualDesc: "Manual download via github.com/JQBuilds/FrostGauge/releases · Auto-replace disabled",
+      updateStatusManualOnly: (v) => `v${v} available (open Releases to download)`,
+      updateStatusDownloading: "Downloading update package…",
+      updateStatusInstalling: "Installing… FrostGauge will restart automatically",
+      updateStatusError: (e) => `Update failed: ${e}`,
+      updateManualDesc: "Downloads from github.com/JQBuilds/FrostGauge/releases · SHA-256 verified before install",
       brandSub: "",
       settingsSurface: "Window Surface",
       surfaceSub: "Native macOS frosted glass (auto-solid when Reduce Transparency is on)",
@@ -964,22 +964,22 @@
       hideUninstalledBtn: "隐藏未检测到的来源",
       showAllProvidersBtn: "全部显示",
       settingsUpdates: "发布与更新",
-      autoUpdateTitle: "仅手动前往 GitHub Releases 更新",
-      updateCheckBtn: "检查发布",
+      autoUpdateTitle: "通过 GitHub Releases 自动更新",
+      updateCheckBtn: "检查更新",
       updateCheckingBtn: "检查中…",
-      updateInstallBtn: (v) => `更新 v${v}`,
+      updateInstallBtn: (v) => `更新到 v${v}`,
       updateRetryInstallBtn: (v) => `重试 v${v}`,
-      updateDownloadingBtn: "更新中…",
+      updateDownloadingBtn: "正在下载…",
       updateReleaseBtn: "打开 Releases",
-      updateStatusIdle: "手动前往 github.com/JQBuilds/FrostGauge 下载 · 不自动覆盖",
-      updateStatusChecking: "正在连接 GitHub Releases…",
+      updateStatusIdle: "更新来源：github.com/JQBuilds/FrostGauge Releases",
+      updateStatusChecking: "正在检查 GitHub Releases…",
       updateStatusUpToDate: (v) => `已是最新版本 (v${v})`,
       updateStatusAvailable: (v) => `发现新版本 v${v}`,
       updateStatusManualOnly: (v) => `发现 v${v}（请前往 Release 下载）`,
       updateStatusDownloading: "正在下载更新包…",
-      updateStatusInstalling: "正在安装…",
-      updateStatusError: (e) => `检查失败：${e}`,
-      updateManualDesc: "仅手动打开 github.com/JQBuilds/FrostGauge/releases · 已禁用上游自动覆盖",
+      updateStatusInstalling: "正在安装… FrostGauge 将自动重启",
+      updateStatusError: (e) => `更新失败：${e}`,
+      updateManualDesc: "从 github.com/JQBuilds/FrostGauge/releases 下载 · 安装前校验 SHA-256",
       brandSub: "霜仪",
       settingsSurface: "窗口材质",
       surfaceSub: "macOS 原生磨砂玻璃（系统开启减少透明度时自动回退实色）",
@@ -6187,15 +6187,17 @@
     const pState = getProviderState(view, pid);
     const snap = pState?.snapshot || null;
     if (pid === "dsh") {
-      if (pState?.refreshing) {
-        return { label: "", value: "…", placeholder: true, singleLine: true };
-      }
+      // Keep showing the last known balance while refreshing so the menu bar preview
+      // does not flicker to "…"; only an initial refresh with no balance uses "…".
       const total =
         typeof window.formatWalletTotal === "function"
           ? window.formatWalletTotal(snap?.balance)
           : null;
       if (total) {
         return { label: "", value: total, placeholder: false, singleLine: true };
+      }
+      if (pState?.refreshing) {
+        return { label: "", value: "…", placeholder: true, singleLine: true };
       }
       return { label: "", value: "—", placeholder: true, singleLine: true };
     }
@@ -6235,18 +6237,20 @@
       else if (w5) chosen = { label: "Session", pct: w5.remaining_percent };
     }
 
-    if (pState?.refreshing) {
-      return {
-        label: chosen ? chosen.label : placeholderLabel,
-        value: "…",
-        placeholder: true,
-      };
-    }
+    // Keep showing the last known percentage while refreshing so the menu bar preview
+    // does not flicker to "…"; only an initial refresh with no snapshot uses "…".
     if (chosen) {
       return {
         label: chosen.label,
         value: `${Math.round(clampPct(chosen.pct))}%`,
         placeholder: false,
+      };
+    }
+    if (pState?.refreshing) {
+      return {
+        label: placeholderLabel,
+        value: "…",
+        placeholder: true,
       };
     }
     return {
@@ -7601,48 +7605,145 @@
     const u = state.updateStatus;
 
     const curVer = u?.current_version || "0.1.0";
+    const status = u?.status || "idle";
+    const availableVersion = u?.available_version || null;
+    const hasUpdate = Boolean(availableVersion);
+    const isChecking = status === "checking";
+    const isDownloading = status === "downloading";
+    const isInstalling = status === "installing";
+    const isError = status === "error";
+    const isBusy = isChecking || isDownloading || isInstalling;
+    const canAutoInstall = u?.can_auto_install !== false;
+
     const versionBadge = $("badge-update-version");
     const footerMeta = $("settings-footer-meta");
     if (footerMeta) {
       const suffix = view?.demo_mode ? " · Demo" : "";
       footerMeta.textContent = `v${curVer} · Zero-OAuth · FrostGauge${suffix}`;
     }
-
     if (versionBadge) {
-      versionBadge.textContent = `v${curVer}`;
+      versionBadge.textContent =
+        hasUpdate && !isInstalling ? `v${curVer} → v${availableVersion}` : `v${curVer}`;
       versionBadge.className = "chip-muted";
     }
 
+    // Update indicator dots: show while a newer release is available and not skipped.
+    const showDot = hasUpdate && !u?.skipped && !isInstalling;
     const sidebarDot = $("settings-update-dot");
-    if (sidebarDot) sidebarDot.classList.add("hidden");
+    if (sidebarDot) sidebarDot.classList.toggle("hidden", !showDot);
     const tabUpdateDot = $("settings-tab-update-dot");
-    if (tabUpdateDot) tabUpdateDot.classList.add("hidden");
+    if (tabUpdateDot) tabUpdateDot.classList.toggle("hidden", !showDot);
 
+    const autoRow = $("opt-auto-updates")?.closest("label");
+    if (autoRow) autoRow.classList.remove("hidden");
     const autoSwitch = $("opt-auto-updates");
     if (autoSwitch) {
-      autoSwitch.checked = false;
+      autoSwitch.checked = s.auto_check_updates === true;
+    }
+
+    const proxyDisclosure = $("update-proxy-disclosure");
+    if (proxyDisclosure) proxyDisclosure.classList.remove("hidden");
+    const proxyMode = s.update_proxy_mode || "system";
+    const proxySummary = $("update-proxy-summary");
+    if (proxySummary) {
+      proxySummary.textContent =
+        proxyMode === "custom"
+          ? dict.updateProxyCustom
+          : proxyMode === "direct"
+            ? dict.updateProxyDirect
+            : dict.updateProxySystem;
+    }
+    document.querySelectorAll("#update-proxy-segmented .seg-item").forEach((btn) => {
+      const active = btn.dataset.proxyMode === proxyMode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+    const customRow = $("update-custom-proxy-row");
+    if (customRow) customRow.classList.toggle("hidden", proxyMode !== "custom");
+    const customInput = $("opt-update-proxy");
+    if (customInput && document.activeElement !== customInput && !state.dirtyUpdateProxy) {
+      customInput.value = s.update_custom_proxy || "";
+    }
+    const helpEl = $("help-updates");
+    if (helpEl) {
+      if (proxyMode === "custom") {
+        helpEl.textContent = dict.updateHelpCustom;
+      } else if (proxyMode === "direct") {
+        helpEl.textContent = dict.updateHelpDirect;
+      } else {
+        helpEl.textContent = dict.updateHelpSystem(u?.detected_system_proxy || null);
+      }
     }
 
     const statusEl = $("update-status-text");
     if (statusEl) {
       statusEl.classList.remove("has-update", "is-error");
-      statusEl.textContent = dict.updateManualDesc;
-      statusEl.title = dict.updateManualDesc;
+      let text;
+      if (isChecking) {
+        text = dict.updateStatusChecking;
+      } else if (isDownloading) {
+        text = dict.updateStatusDownloading;
+      } else if (isInstalling) {
+        text = dict.updateStatusInstalling;
+      } else if (isError) {
+        text = dict.updateStatusError(u?.last_error || "Unknown error");
+        statusEl.classList.add("is-error");
+      } else if (hasUpdate && !canAutoInstall) {
+        text = dict.updateStatusManualOnly(availableVersion);
+        statusEl.classList.add("has-update");
+      } else if (hasUpdate) {
+        text = dict.updateStatusAvailable(availableVersion);
+        statusEl.classList.add("has-update");
+      } else if (status === "up_to_date") {
+        text = dict.updateStatusUpToDate(curVer);
+      } else {
+        text = dict.updateStatusIdle;
+      }
+      statusEl.textContent = text;
+      statusEl.title = text;
     }
 
     const checkBtn = $("btn-check-update");
+    if (checkBtn) {
+      checkBtn.classList.remove("hidden");
+      checkBtn.textContent = isChecking ? dict.updateCheckingBtn : dict.updateCheckBtn;
+      checkBtn.disabled = isBusy;
+    }
     const installBtn = $("btn-install-update");
+    if (installBtn) {
+      const showInstall = hasUpdate && canAutoInstall && !isInstalling;
+      installBtn.classList.toggle("hidden", !showInstall);
+      installBtn.disabled = isBusy;
+      installBtn.textContent = isDownloading
+        ? dict.updateDownloadingBtn
+        : isError
+          ? dict.updateRetryInstallBtn(availableVersion)
+          : dict.updateInstallBtn(availableVersion);
+    }
     const releaseBtn = $("btn-open-release");
-    if (checkBtn) checkBtn.classList.add("hidden");
-    if (installBtn) installBtn.classList.add("hidden");
     if (releaseBtn) {
       releaseBtn.classList.remove("hidden");
       releaseBtn.textContent = dict.updateReleaseBtn;
     }
 
     const progressWrap = $("update-progress-wrap");
-    if (progressWrap) progressWrap.classList.add("hidden");
-    return;
+    if (progressWrap) {
+      const showProgress = isDownloading || isInstalling;
+      progressWrap.classList.toggle("hidden", !showProgress);
+      if (showProgress) {
+        const total = Number(u?.total_bytes) || 0;
+        const done = Number(u?.downloaded_bytes) || 0;
+        const pct = isInstalling
+          ? 100
+          : total > 0
+            ? Math.max(0, Math.min(100, Math.round((done / total) * 100)))
+            : 0;
+        const fill = $("update-progress-fill");
+        if (fill) fill.style.width = `${pct}%`;
+        const label = $("update-progress-label");
+        if (label) label.textContent = total > 0 || isInstalling ? `${pct}%` : "";
+      }
+    }
   }
 
   function _unusedUpdateLegacyBlock() {
@@ -10589,8 +10690,15 @@
     const checkUpdateBtn = $("btn-check-update");
     if (checkUpdateBtn) {
       checkUpdateBtn.addEventListener("click", async () => {
+        if (["checking", "downloading", "installing"].includes(state.updateStatus?.status)) return;
         try {
           await flushCustomProxyIfNeeded();
+          state.updateStatus = {
+            ...(state.updateStatus || {}),
+            status: "checking",
+            last_error: null,
+          };
+          renderUpdateSection(state.view);
           state.updateStatus = await invoke("check_for_updates");
           renderUpdateSection(state.view);
         } catch (err) {
@@ -10607,9 +10715,18 @@
     const installUpdateBtn = $("btn-install-update");
     if (installUpdateBtn) {
       installUpdateBtn.addEventListener("click", async () => {
+        if (["downloading", "installing"].includes(state.updateStatus?.status)) return;
         try {
           await flushCustomProxyIfNeeded();
-          state.updateStatus = await invoke("download_and_install_update");
+          state.updateStatus = {
+            ...(state.updateStatus || {}),
+            status: "downloading",
+            downloaded_bytes: 0,
+            last_error: null,
+          };
+          renderUpdateSection(state.view);
+          const snap = await invoke("download_and_install_update");
+          if (snap) state.updateStatus = snap;
           renderUpdateSection(state.view);
         } catch (err) {
           state.updateStatus = {
