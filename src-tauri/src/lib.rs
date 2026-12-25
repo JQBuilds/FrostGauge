@@ -1792,6 +1792,7 @@ fn dispatch_hover_preview_show(app: &AppHandle, state: &AppStateHandle, seq: u64
             return;
         }
 
+        #[cfg(target_os = "macos")]
         let frosted = state_clone.inner.0.lock().unwrap().settings.frosted_glass;
         if let Some(existing) = app_clone.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
             macos_window::configure_toast_window(&existing);
@@ -2150,6 +2151,7 @@ fn show_desktop_toast_window(
             return;
         }
 
+        #[cfg(target_os = "macos")]
         let frosted = state_clone.inner.0.lock().unwrap().settings.frosted_glass;
         if let Some(existing) = app_clone.get_webview_window(TOAST_WINDOW_LABEL) {
             let toast_bg = toast_window_bg_color(&resolved_theme);
@@ -4864,6 +4866,7 @@ fn show_tray_hover_window(app: AppHandle, state: State<'_, AppStateHandle>, seq:
         if let Some(win) = app_clone.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
             macos_window::configure_toast_window(&win);
             let hover_bg = main_window_bg_color(&resolved_theme);
+            #[cfg(target_os = "macos")]
             let frosted = state_clone.inner.0.lock().unwrap().settings.frosted_glass;
             #[cfg(target_os = "macos")]
             macos_window::apply_toast_window_theme_chrome(
@@ -5120,6 +5123,7 @@ pub fn run() {
     let initial_pinned = initial_settings.pinned;
     let initial_hide_dock_icon = initial_settings.hide_dock_icon;
     let initial_theme = initial_settings.theme.clone();
+    #[cfg(target_os = "macos")]
     let initial_frosted_glass = initial_settings.frosted_glass;
     let started_from_autostart = !is_demo && autostart::has_autostart_arg(std::env::args());
     let initial_has_any_cache = initial_providers
