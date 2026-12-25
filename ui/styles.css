@@ -8538,11 +8538,13 @@ html {
   --ui-scale: 1;
 }
 
+/* Use CSS zoom instead of transform: scale() so WKWebView keeps border-radius and
+   box-shadow clipping intact (a transform on a composited ancestor makes WebKit clip
+   rounded cards with square corners, leaking the card backdrop outside the radius). */
 .shell {
-  width: calc(100% / var(--ui-scale));
-  height: calc(100% / var(--ui-scale));
-  transform: scale(var(--ui-scale));
-  transform-origin: top left;
+  width: 100%;
+  height: 100%;
+  zoom: var(--ui-scale);
 }
 
 /* ==================== MULTI-ACCOUNT ==================== */
