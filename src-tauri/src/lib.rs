@@ -1,3 +1,4 @@
+mod accounts;
 mod alerts;
 mod autostart;
 mod claude_quota;
@@ -53,9 +54,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use storage::{
-    AppSettings, CachedHeatmapUsage, ALL_PROVIDERS, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE,
-    PROVIDER_CODEBUDDY, PROVIDER_CODEX, PROVIDER_COMMANDCODE, PROVIDER_DOUBAOWORK, PROVIDER_DSH,
-    PROVIDER_GROK, PROVIDER_KIMI, PROVIDER_MINIMAX, PROVIDER_OPENCODE, PROVIDER_QODER,
+    AccountProfile, AppSettings, CachedHeatmapUsage, ALL_PROVIDERS, PROVIDER_ANTIGRAVITY,
+    PROVIDER_CLAUDE, PROVIDER_CODEBUDDY, PROVIDER_CODEX, PROVIDER_COMMANDCODE, PROVIDER_DOUBAOWORK,
+    PROVIDER_DSH, PROVIDER_GROK, PROVIDER_KIMI, PROVIDER_MINIMAX, PROVIDER_OPENCODE, PROVIDER_QODER,
     PROVIDER_TRAE, PROVIDER_WORKBUDDY,
 };
 use tauri::image::Image;
@@ -97,9 +98,24 @@ pub struct ProviderQuotaState {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct AccountQuotaState {
+    pub id: String,
+    pub provider: String,
+    pub label: String,
+    pub config_dir: String,
+    pub enabled: bool,
+    pub main: bool,
+    pub snapshot: Option<QuotaSnapshot>,
+    pub refreshing: bool,
+    pub last_error: Option<String>,
+    pub last_attempt_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct AppStateSnapshot {
     pub active_provider: String,
     pub providers: BTreeMap<String, ProviderQuotaState>,
+    pub accounts: BTreeMap<String, AccountQuotaState>,
     pub snapshot: Option<QuotaSnapshot>,
     pub settings: AppSettings,
     pub resolved_language: String,
@@ -125,6 +141,14 @@ struct ProviderRuntimeState {
     cooldown_until: Option<Instant>,
     last_live_fetch: Option<Instant>,
     last_live_fetch_utc: Option<DateTime<Utc>>,
+    last_attempt_utc: Option<DateTime<Utc>>,
+}
+
+#[derive(Default)]
+struct AccountRuntimeState {
+    snapshot: Option<QuotaSnapshot>,
+    refreshing: bool,
+    last_error: Option<String>,
     last_attempt_utc: Option<DateTime<Utc>>,
 }
 
@@ -206,6 +230,7 @@ fn detect_sleep_wake_jump(
 
 struct SharedState {
     providers: BTreeMap<String, ProviderRuntimeState>,
+    accounts: BTreeMap<String, AccountRuntimeState>,
     settings: AppSettings,
     last_auto_sweep_utc: Option<DateTime<Utc>>,
     /// Whether the main window has already been positioned once (preserving user drags/resizes).
@@ -624,6 +649,7 @@ impl AppStateHandle {
             settings,
             resolved_theme,
             raw_providers,
+            raw_accounts,
             next_refresh_at,
             refresh_gradient_level,
             launch_at_login,
@@ -650,10 +676,23 @@ impl AppStateHandle {
                     cloned.insert(id.to_string(), (None, false, None, None));
                 }
             }
+            let mut cloned_accounts = BTreeMap::new();
+            for (id, st) in &guard.accounts {
+                cloned_accounts.insert(
+                    id.clone(),
+                    (
+                        st.snapshot.clone(),
+                        st.refreshing,
+                        st.last_error.clone(),
+                        st.last_attempt_utc.map(|dt| dt.to_rfc3339()),
+                    ),
+                );
+            }
             (
                 guard.settings.clone(),
                 guard.effective_theme(),
                 cloned,
+                cloned_accounts,
                 guard.next_refresh_utc.map(|dt| dt.to_rfc3339()),
                 guard.refresh_gradient_level,
                 guard.launch_at_login,
@@ -704,9 +743,33 @@ impl AppStateHandle {
             .get(PROVIDER_ANTIGRAVITY)
             .and_then(|p| p.detected_path.clone());
 
+        let mut accounts = BTreeMap::new();
+        for profile in &settings.accounts {
+            let (snapshot, refreshing, last_error, last_attempt_at) = raw_accounts
+                .get(&profile.id)
+                .cloned()
+                .unwrap_or((None, false, None, None));
+            accounts.insert(
+                profile.id.clone(),
+                AccountQuotaState {
+                    id: profile.id.clone(),
+                    provider: profile.provider.clone(),
+                    label: profile.label.clone(),
+                    config_dir: profile.config_dir.clone(),
+                    enabled: profile.enabled,
+                    main: profile.main,
+                    snapshot,
+                    refreshing,
+                    last_error,
+                    last_attempt_at,
+                },
+            );
+        }
+
         AppStateSnapshot {
             active_provider,
             providers,
+            accounts,
             snapshot: active.snapshot,
             settings,
             resolved_language,
@@ -2328,11 +2391,12 @@ impl Drop for RefreshingResetGuard {
 fn fetch_provider_quota_once(
     provider_id: &str,
     custom_path: Option<&str>,
+    config_dir: Option<&std::path::Path>,
     timeout: Duration,
 ) -> Result<QuotaSnapshot, String> {
     match provider_id {
-        PROVIDER_CODEX => codex_quota::fetch_live_quota(custom_path, timeout),
-        PROVIDER_CLAUDE => claude_quota::fetch_live_quota(custom_path, timeout),
+        PROVIDER_CODEX => codex_quota::fetch_live_quota_for_dir(custom_path, config_dir, timeout),
+        PROVIDER_CLAUDE => claude_quota::fetch_live_quota_for_dir(custom_path, config_dir, timeout),
         PROVIDER_GROK => grok_quota::fetch_grok_quota(custom_path, timeout),
         PROVIDER_KIMI => kimi_quota::fetch_kimi_quota(custom_path, timeout),
         PROVIDER_MINIMAX => minimax_quota::fetch_minimax_quota(custom_path, timeout),
@@ -2513,7 +2577,7 @@ fn trigger_refresh_provider(
         let res = if is_networked_provider(provider_id) {
             let initial_plan = cli_proxy::resolve_cli_proxy_plan();
             let first = cli_proxy::with_proxy_plan_override(initial_plan.clone(), || {
-                fetch_provider_quota_once(provider_id, custom_path.as_deref(), timeout)
+                fetch_provider_quota_once(provider_id, custom_path.as_deref(), None, timeout)
             });
             match first {
                 Ok(snap) => Ok(snap),
@@ -2526,6 +2590,7 @@ fn trigger_refresh_provider(
                             fetch_provider_quota_once(
                                 provider_id,
                                 custom_path.as_deref(),
+                                None,
                                 retry_timeout,
                             )
                         }) {
@@ -2539,7 +2604,7 @@ fn trigger_refresh_provider(
                 Err(err) => Err(err),
             }
         } else {
-            fetch_provider_quota_once(provider_id, custom_path.as_deref(), timeout)
+            fetch_provider_quota_once(provider_id, custom_path.as_deref(), None, timeout)
         };
 
         let mut snapshot_to_persist: Option<QuotaSnapshot> = None;
@@ -3935,6 +4000,7 @@ async fn update_settings(
     update_proxy_mode: Option<String>,
     update_custom_proxy: Option<String>,
     skipped_update_version: Option<String>,
+    accounts: Option<Vec<AccountProfile>>,
 ) -> Result<AppStateSnapshot, String> {
     // Serialize file persistence and in-memory mutation inside a scoped block so the
     // std::sync::MutexGuard is dropped before any `.await`.
@@ -4053,6 +4119,7 @@ async fn update_settings(
                 } else {
                     skipped_update_version.or(current.skipped_update_version)
                 },
+                accounts: accounts.unwrap_or(current.accounts),
             };
             merged.sanitize()
         };
@@ -4107,7 +4174,12 @@ async fn update_settings(
                     && (guard.settings.update_proxy_mode != clean.update_proxy_mode
                         || guard.settings.update_custom_proxy != clean.update_custom_proxy));
 
+            let keep_account_ids: Vec<String> =
+                clean.accounts.iter().map(|a| a.id.clone()).collect();
             guard.settings = clean;
+            guard
+                .accounts
+                .retain(|id, _| keep_account_ids.iter().any(|keep| keep == id));
             for (provider_id, changed) in [
                 (PROVIDER_ANTIGRAVITY, agy_path_changed),
                 (PROVIDER_CODEX, codex_path_changed),
@@ -4733,6 +4805,80 @@ fn open_provider_install_page(
 }
 
 #[tauri::command]
+fn discover_accounts() -> Vec<accounts::DiscoveredAccount> {
+    if demo_data::is_demo_mode() {
+        return Vec::new();
+    }
+    accounts::discover_local_accounts()
+}
+
+/// Refresh one secondary account by pointing the unmodified official CLI at its isolated
+/// config folder (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`). Read-only: no credentials touched.
+#[tauri::command]
+async fn refresh_account(
+    app: AppHandle,
+    state: State<'_, AppStateHandle>,
+    account_id: String,
+) -> Result<AppStateSnapshot, String> {
+    if demo_data::is_demo_mode() {
+        return Ok(state.view());
+    }
+    let (profile, custom_path) = {
+        let guard = state.inner.0.lock().unwrap();
+        let profile = guard
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == account_id)
+            .cloned()
+            .ok_or_else(|| format!("Unknown account: {account_id}"))?;
+        let custom_path =
+            provider_custom_path(&guard.settings, &profile.provider).map(str::to_string);
+        (profile, custom_path)
+    };
+    {
+        let mut guard = state.inner.0.lock().unwrap();
+        let entry = guard.accounts.entry(account_id.clone()).or_default();
+        if entry.refreshing {
+            drop(guard);
+            return Ok(state.view());
+        }
+        entry.refreshing = true;
+        entry.last_error = None;
+    }
+    emit_state(&app, state.inner());
+
+    let provider = profile.provider.clone();
+    let config_dir = std::path::PathBuf::from(&profile.config_dir);
+    let timeout = Duration::from_secs(QUERY_TIMEOUT_SECS);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let plan = cli_proxy::resolve_cli_proxy_plan();
+        cli_proxy::with_proxy_plan_override(plan, || {
+            fetch_provider_quota_once(&provider, custom_path.as_deref(), Some(&config_dir), timeout)
+        })
+    })
+    .await
+    .unwrap_or_else(|err| Err(format!("Account refresh task failed: {err}")));
+
+    {
+        let mut guard = state.inner.0.lock().unwrap();
+        let entry = guard.accounts.entry(account_id).or_default();
+        entry.refreshing = false;
+        entry.last_attempt_utc = Some(Utc::now());
+        match result {
+            Ok(snapshot) => {
+                entry.snapshot = Some(snapshot);
+                entry.last_error = None;
+            }
+            Err(err) => {
+                entry.last_error = Some(err);
+            }
+        }
+    }
+    Ok(emit_state(&app, state.inner()))
+}
+
+#[tauri::command]
 async fn get_update_status(
     app: AppHandle,
     state: State<'_, AppStateHandle>,
@@ -5170,6 +5316,7 @@ pub fn run() {
 
     let (shared, update_check_rx) = AppStateHandle::new(SharedState {
         providers: initial_providers,
+        accounts: BTreeMap::new(),
         settings: initial_settings,
         // Leave None so `resolve_scheduler_anchor` naturally picks the stalest cached provider.
         last_auto_sweep_utc: None,
@@ -5574,6 +5721,8 @@ pub fn run() {
             replay::save_replay_video,
             replay::reveal_replay_video,
             update_settings,
+            discover_accounts,
+            refresh_account,
             get_launch_at_login,
             set_launch_at_login,
             test_quota_alert,
@@ -6157,6 +6306,7 @@ mod tests {
     fn shared_state_view_and_alert_payload_reflect_resolved_theme() {
         let (handle, _rx) = AppStateHandle::new(SharedState {
             providers: BTreeMap::new(),
+            accounts: BTreeMap::new(),
             settings: AppSettings {
                 theme: "system".to_string(),
                 ..AppSettings::default()
@@ -6399,6 +6549,7 @@ mod tests {
 
         let (handle, _rx) = AppStateHandle::new(SharedState {
             providers,
+            accounts: BTreeMap::new(),
             settings,
             last_auto_sweep_utc: None,
             has_positioned_main_window: false,

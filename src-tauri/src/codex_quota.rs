@@ -1009,7 +1009,11 @@ impl Drop for ChildGuard {
     }
 }
 
-fn build_codex_command(codex_path: &Path, sandbox_dir: &Path) -> Command {
+fn build_codex_command(
+    codex_path: &Path,
+    sandbox_dir: &Path,
+    config_dir: Option<&Path>,
+) -> Command {
     const ARGS: &[&str] = &["app-server", "--stdio"];
 
     #[cfg(windows)]
@@ -1059,6 +1063,11 @@ fn build_codex_command(codex_path: &Path, sandbox_dir: &Path) -> Command {
     let path_env = augmented_path_env(codex_path);
     if !path_env.is_empty() {
         cmd.env("PATH", path_env);
+    }
+    // Multi-account: point the unmodified official CLI at another isolated CODEX_HOME.
+    // Credentials stay inside that folder and are never read by FrostGauge.
+    if let Some(dir) = config_dir {
+        cmd.env("CODEX_HOME", dir);
     }
     crate::cli_proxy::resolve_cli_proxy_plan().apply_to_std_command(&mut cmd);
 
@@ -1567,6 +1576,7 @@ fn paths_refer_to_same_file(a: &Path, b: &Path) -> bool {
 
 fn fetch_live_quota_with_binary(
     codex_path: &Path,
+    config_dir: Option<&Path>,
     timeout: Duration,
 ) -> Result<QuotaSnapshot, String> {
     let codex_display = codex_path.to_string_lossy().into_owned();
@@ -1576,7 +1586,7 @@ fn fetch_live_quota_with_binary(
         .join("pty-sandbox");
     let _ = fs::create_dir_all(&sandbox_dir);
 
-    let mut cmd = build_codex_command(codex_path, &sandbox_dir);
+    let mut cmd = build_codex_command(codex_path, &sandbox_dir, config_dir);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to launch official `codex` CLI: {e}"))?;
@@ -1697,12 +1707,23 @@ fn fetch_live_quota_with_binary(
 ///
 /// When a saved Microsoft Store / Codex Desktop path fails to launch (e.g. Store updated the versioned
 /// binary directory in-flight), re-detect the current Store binary and retry once.
+#[allow(dead_code)]
 pub fn fetch_live_quota(
     custom_path: Option<&str>,
     timeout: Duration,
 ) -> Result<QuotaSnapshot, String> {
+    fetch_live_quota_for_dir(custom_path, None, timeout)
+}
+
+/// Fetch live quota for a specific account by pointing the unmodified official CLI at an
+/// isolated `CODEX_HOME` folder (default account when `config_dir` is None).
+pub fn fetch_live_quota_for_dir(
+    custom_path: Option<&str>,
+    config_dir: Option<&Path>,
+    timeout: Duration,
+) -> Result<QuotaSnapshot, String> {
     let resolved = resolve_codex_binary(custom_path)?;
-    match fetch_live_quota_with_binary(&resolved.path, timeout) {
+    match fetch_live_quota_with_binary(&resolved.path, config_dir, timeout) {
         Ok(snapshot) => Ok(snapshot),
         Err(first_err)
             if resolved.is_store_managed && should_retry_store_codex_error(&first_err) =>
@@ -1727,7 +1748,7 @@ pub fn fetch_live_quota(
                 .chain(tier1)
                 .find(|candidate| !paths_refer_to_same_file(candidate, &resolved.path));
             if let Some(next_path) = retry_candidate {
-                fetch_live_quota_with_binary(&next_path, timeout)
+                fetch_live_quota_with_binary(&next_path, config_dir, timeout)
             } else {
                 Err(first_err)
             }
@@ -3412,5 +3433,20 @@ printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"rateLimitsByLimitId":{"codex":
             records.len(),
             total_tokens
         );
+    }
+
+    #[test]
+    fn build_codex_command_sets_codex_home_when_given() {
+        let dir = Path::new("/tmp/.codex-work");
+        let cmd = build_codex_command(Path::new("/usr/bin/codex"), Path::new("/tmp"), Some(dir));
+        assert!(cmd.get_envs().any(|(key, value)| {
+            key == std::ffi::OsStr::new("CODEX_HOME")
+                && value == Some(std::ffi::OsStr::new("/tmp/.codex-work"))
+        }));
+        let cmd_default =
+            build_codex_command(Path::new("/usr/bin/codex"), Path::new("/tmp"), None);
+        assert!(!cmd_default
+            .get_envs()
+            .any(|(key, _)| key == std::ffi::OsStr::new("CODEX_HOME")));
     }
 }

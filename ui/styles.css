@@ -8532,3 +8532,213 @@ html[data-theme="dark"][data-reduce-transparency="true"] {
   --track-subtle: rgba(255, 255, 255, 0.10);
   --track-subtle-strong: rgba(255, 255, 255, 0.13);
 }
+
+/* ==================== RESPONSIVE UI SCALE (window-size adaptation) ==================== */
+html {
+  --ui-scale: 1;
+}
+
+.shell {
+  width: calc(100% / var(--ui-scale));
+  height: calc(100% / var(--ui-scale));
+  transform: scale(var(--ui-scale));
+  transform-origin: top left;
+}
+
+/* ==================== MULTI-ACCOUNT ==================== */
+.gauge-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+
+.gauge-account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.gauge-account-chip:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.gauge-account-chip.active {
+  background-color: var(--seg-active-bg);
+  background-image: var(--seg-active-grad);
+  color: var(--seg-active-ink);
+  border-color: var(--seg-active-border);
+  box-shadow: var(--seg-active-shadow);
+}
+
+.gauge-account-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  flex: none;
+}
+
+.gauge-account-dot.is-error {
+  background: #ef4444;
+}
+
+.gauge-account-dot.is-refreshing {
+  background: var(--accent);
+  animation: dotPulse 1s ease-in-out infinite;
+}
+
+.gauge-account-pct {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+
+.accounts-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.accounts-empty {
+  padding: 12px 16px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.accounts-notice {
+  padding: 6px 16px 0;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.account-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.account-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.account-label-input {
+  height: 28px;
+  min-width: 120px;
+  max-width: 220px;
+  flex: 0 1 180px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.account-label-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.account-provider-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--pill-subtle);
+  color: var(--ink-2);
+}
+
+.account-main-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.account-pct {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.account-pct.is-error {
+  color: var(--danger-ink, #dc2626);
+}
+
+.account-pct.is-refreshing {
+  color: var(--accent);
+}
+
+.account-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.account-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+  font-family: var(--mono);
+}
+
+.account-error {
+  color: var(--error-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50%;
+}
+
+.account-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#accounts-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#opt-account-provider {
+  width: 132px;
+  flex: none;
+}
+
+#accounts-add-row .cli-path-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}

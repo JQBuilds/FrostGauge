@@ -446,6 +446,7 @@ fn build_claude_command(
     sandbox_dir: &Path,
     args: &[&str],
     proxy_plan: &crate::cli_proxy::CliProxyPlan,
+    config_dir: Option<&Path>,
 ) -> Command {
     #[cfg(windows)]
     let mut cmd = {
@@ -499,6 +500,11 @@ fn build_claude_command(
     if !path_env.is_empty() {
         cmd.env("PATH", path_env);
     }
+    // Multi-account: point the unmodified official CLI at another isolated config folder.
+    // Credentials stay inside that folder and are never read by FrostGauge.
+    if let Some(dir) = config_dir {
+        cmd.env("CLAUDE_CONFIG_DIR", dir);
+    }
     proxy_plan.apply_to_std_command(&mut cmd);
 
     cmd
@@ -550,8 +556,9 @@ fn run_claude_command(
     timeout: Duration,
     label: &str,
     proxy_plan: &crate::cli_proxy::CliProxyPlan,
+    config_dir: Option<&Path>,
 ) -> Result<CommandOutput, String> {
-    let mut cmd = build_claude_command(claude_path, sandbox_dir, args, proxy_plan);
+    let mut cmd = build_claude_command(claude_path, sandbox_dir, args, proxy_plan, config_dir);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to launch official `claude` CLI ({label}): {e}"))?;
@@ -1517,8 +1524,19 @@ fn assemble_quota_snapshot_from_outputs(
 /// - Step B: `claude -p "/usage" --output-format json --no-session-persistence --strict-mcp-config --setting-sources ""`
 ///
 /// Zero HTTP libraries, zero PTY, zero direct credential reads, zero API token cost.
+#[allow(dead_code)]
 pub fn fetch_live_quota(
     custom_path: Option<&str>,
+    timeout: Duration,
+) -> Result<QuotaSnapshot, String> {
+    fetch_live_quota_for_dir(custom_path, None, timeout)
+}
+
+/// Fetch live quota for a specific account by pointing the unmodified official CLI at an
+/// isolated config folder via `CLAUDE_CONFIG_DIR` (default account when `config_dir` is None).
+pub fn fetch_live_quota_for_dir(
+    custom_path: Option<&str>,
+    config_dir: Option<&Path>,
     timeout: Duration,
 ) -> Result<QuotaSnapshot, String> {
     let claude_path = find_claude_binary(custom_path)?;
@@ -1542,6 +1560,7 @@ pub fn fetch_live_quota(
     let ver_sandbox = sandbox_dir.clone();
     let ver_timeout = timeout.min(Duration::from_secs(4));
     let ver_proxy_plan = proxy_plan.clone();
+    let ver_config_dir = config_dir.map(Path::to_path_buf);
     let version_handle = thread::spawn(move || {
         run_claude_command(
             &ver_path,
@@ -1550,6 +1569,7 @@ pub fn fetch_live_quota(
             ver_timeout,
             "--version",
             &ver_proxy_plan,
+            ver_config_dir.as_deref(),
         )
         .ok()
         .and_then(|out| parse_cli_version(&out.stdout))
@@ -1569,6 +1589,7 @@ pub fn fetch_live_quota(
         step_a_timeout,
         "auth status",
         &proxy_plan,
+        config_dir,
     )?;
 
     let auth_status = parse_auth_status(&auth_out.stdout)
@@ -1636,6 +1657,7 @@ pub fn fetch_live_quota(
         step_b_timeout,
         "/usage",
         &proxy_plan,
+        config_dir,
     )?;
 
     let cli_version = version_handle.join().ok().flatten();
@@ -2683,5 +2705,32 @@ Extra usage: 50% used ($25.00 / $50.00) · resets Jan 1
             total_tokens,
             started.elapsed().as_millis()
         );
+    }
+
+    #[test]
+    fn build_claude_command_sets_config_dir_when_given() {
+        let plan = crate::cli_proxy::resolve_cli_proxy_plan();
+        let dir = Path::new("/tmp/claude-work");
+        let cmd = build_claude_command(
+            Path::new("/usr/bin/claude"),
+            Path::new("/tmp"),
+            &["--version"],
+            &plan,
+            Some(dir),
+        );
+        assert!(cmd.get_envs().any(|(key, value)| {
+            key == std::ffi::OsStr::new("CLAUDE_CONFIG_DIR")
+                && value == Some(std::ffi::OsStr::new("/tmp/claude-work"))
+        }));
+        let cmd_default = build_claude_command(
+            Path::new("/usr/bin/claude"),
+            Path::new("/tmp"),
+            &["--version"],
+            &plan,
+            None,
+        );
+        assert!(!cmd_default
+            .get_envs()
+            .any(|(key, _)| key == std::ffi::OsStr::new("CLAUDE_CONFIG_DIR")));
     }
 }

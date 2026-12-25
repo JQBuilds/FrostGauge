@@ -192,6 +192,115 @@ fn sanitize_optional_path(path: Option<String>) -> Option<String> {
     })
 }
 
+/// Providers that support multi-account monitoring through isolated config folders.
+/// Only Claude Code (`CLAUDE_CONFIG_DIR`) and Codex (`CODEX_HOME`) expose a directory
+/// override that the unmodified official CLI honors without touching credentials.
+pub const ACCOUNT_PROVIDERS: &[&str] = &[PROVIDER_CLAUDE, PROVIDER_CODEX];
+
+/// A secondary account for a provider: same official CLI, different config folder.
+/// FrostGauge only points the CLI at this folder via an environment variable; it never
+/// reads, copies or writes credential files and never switches the system login.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct AccountProfile {
+    pub id: String,
+    pub provider: String,
+    pub label: String,
+    pub config_dir: String,
+    pub enabled: bool,
+    /// When true, the sidebar/tray shows this account instead of the default one.
+    pub main: bool,
+}
+
+impl Default for AccountProfile {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            provider: PROVIDER_CLAUDE.to_string(),
+            label: String::new(),
+            config_dir: String::new(),
+            enabled: true,
+            main: false,
+        }
+    }
+}
+
+fn expand_tilde_path(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed == "~" {
+        return dirs::home_dir()
+            .map(|h| h.to_string_lossy().into_owned())
+            .unwrap_or_else(|| trimmed.to_string());
+    }
+    if let Some(rest) = trimmed.strip_prefix("~/") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(rest).to_string_lossy().into_owned();
+        }
+    }
+    trimmed.to_string()
+}
+
+fn fnv1a_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in input.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:08x}")
+}
+
+fn sanitize_accounts(raw: Vec<AccountProfile>) -> Vec<AccountProfile> {
+    let mut out: Vec<AccountProfile> = Vec::new();
+    let mut seen_ids: Vec<String> = Vec::new();
+    let mut main_taken: Vec<String> = Vec::new();
+    for acc in raw {
+        let provider = normalize_provider(&acc.provider).to_string();
+        if !ACCOUNT_PROVIDERS.contains(&provider.as_str()) {
+            continue;
+        }
+        let config_dir = expand_tilde_path(&acc.config_dir);
+        if config_dir.is_empty() {
+            continue;
+        }
+        let dir_name = std::path::Path::new(&config_dir)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("account")
+            .to_string();
+        let mut label = acc.label.trim().to_string();
+        if label.is_empty() {
+            label = dir_name.clone();
+        }
+        if label.chars().count() > 48 {
+            label = label.chars().take(48).collect();
+        }
+        let mut id = acc.id.trim().to_string();
+        if id.is_empty() {
+            id = format!("{}:{}", provider, fnv1a_hex(&config_dir));
+        }
+        if seen_ids.iter().any(|existing| existing == &id) {
+            continue;
+        }
+        seen_ids.push(id.clone());
+        let mut main = acc.main;
+        if main && main_taken.iter().any(|p| p == &provider) {
+            main = false;
+        }
+        if main {
+            main_taken.push(provider.clone());
+        }
+        out.push(AccountProfile {
+            id,
+            provider,
+            label,
+            config_dir,
+            enabled: acc.enabled,
+            main,
+        });
+    }
+    out
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct AppSettings {
@@ -266,6 +375,8 @@ pub struct AppSettings {
     pub update_custom_proxy: Option<String>,
     /// Version tag skipped by the user so background checks stay quiet for that release.
     pub skipped_update_version: Option<String>,
+    /// Extra per-provider accounts (isolated config folders; read-only, no credentials).
+    pub accounts: Vec<AccountProfile>,
 }
 
 impl Default for AppSettings {
@@ -305,6 +416,7 @@ impl Default for AppSettings {
             update_proxy_mode: "system".to_string(),
             update_custom_proxy: None,
             skipped_update_version: None,
+            accounts: Vec::new(),
         }
     }
 }
@@ -353,6 +465,7 @@ impl AppSettings {
         self.update_proxy_mode = normalize_update_proxy_mode(&self.update_proxy_mode).to_string();
         self.update_custom_proxy = sanitize_optional_path(self.update_custom_proxy);
         self.skipped_update_version = sanitize_optional_path(self.skipped_update_version);
+        self.accounts = sanitize_accounts(self.accounts);
         self
     }
 }
@@ -1192,5 +1305,102 @@ mod tests {
 
         let enabled = parse_settings_json(r#"{"hide_dock_icon":true}"#).unwrap();
         assert!(enabled.hide_dock_icon);
+    }
+
+    #[test]
+    fn sanitize_accounts_filters_supported_providers_and_dedupes() {
+        let settings = AppSettings {
+            accounts: vec![
+                AccountProfile {
+                    id: "a1".into(),
+                    provider: "claude".into(),
+                    label: "".into(),
+                    config_dir: "  ~/.claude-work  ".into(),
+                    enabled: true,
+                    main: true,
+                },
+                AccountProfile {
+                    id: "a1".into(),
+                    provider: "claude".into(),
+                    label: "Dup".into(),
+                    config_dir: "/tmp/dup".into(),
+                    enabled: true,
+                    main: false,
+                },
+                AccountProfile {
+                    id: "b1".into(),
+                    provider: "codex".into(),
+                    label: "Work".into(),
+                    config_dir: "/tmp/.codex-work".into(),
+                    enabled: true,
+                    main: true,
+                },
+                AccountProfile {
+                    id: "c1".into(),
+                    provider: "antigravity".into(),
+                    label: "AGY".into(),
+                    config_dir: "/tmp/agy".into(),
+                    enabled: true,
+                    main: false,
+                },
+                AccountProfile {
+                    id: "d1".into(),
+                    provider: "claude".into(),
+                    label: "NoDir".into(),
+                    config_dir: "   ".into(),
+                    enabled: true,
+                    main: false,
+                },
+            ],
+            ..AppSettings::default()
+        }
+        .sanitize();
+        assert_eq!(settings.accounts.len(), 2);
+        assert_eq!(settings.accounts[0].provider, "claude");
+        assert_eq!(settings.accounts[0].label, ".claude-work");
+        assert!(settings.accounts[0].config_dir.ends_with(".claude-work"));
+        assert!(settings.accounts[0].config_dir.starts_with('/'));
+        assert!(settings.accounts[0].main);
+        assert_eq!(settings.accounts[1].provider, "codex");
+        assert_eq!(settings.accounts[1].label, "Work");
+    }
+
+    #[test]
+    fn sanitize_accounts_keeps_single_main_per_provider() {
+        let settings = AppSettings {
+            accounts: vec![
+                AccountProfile {
+                    id: "a1".into(),
+                    provider: "claude".into(),
+                    label: "One".into(),
+                    config_dir: "/tmp/one".into(),
+                    enabled: true,
+                    main: true,
+                },
+                AccountProfile {
+                    id: "a2".into(),
+                    provider: "claude".into(),
+                    label: "Two".into(),
+                    config_dir: "/tmp/two".into(),
+                    enabled: true,
+                    main: true,
+                },
+            ],
+            ..AppSettings::default()
+        }
+        .sanitize();
+        assert!(settings.accounts[0].main);
+        assert!(!settings.accounts[1].main);
+    }
+
+    #[test]
+    fn accounts_roundtrip_through_settings_json_and_default_to_empty() {
+        let missing = parse_settings_json(r#"{"language":"en"}"#).unwrap();
+        assert!(missing.accounts.is_empty());
+        let json = r#"{"accounts":[{"id":"c1","provider":"codex","label":"Work","config_dir":"/tmp/.codex-work","enabled":true,"main":true}]}"#;
+        let parsed = parse_settings_json(json).unwrap();
+        assert_eq!(parsed.accounts.len(), 1);
+        assert_eq!(parsed.accounts[0].id, "c1");
+        assert_eq!(parsed.accounts[0].provider, "codex");
     }
 }

@@ -1054,9 +1054,39 @@ function installMockTauriInitScript(mockOptions = {}) {
     return new Date(nowMs + minutes * 60_000).toISOString();
   };
 
+  const accountRuntime = new Map();
+  const buildAccountsMap = () => {
+    const list = Array.isArray(settings.accounts) ? settings.accounts : [];
+    const out = {};
+    for (const acc of list) {
+      const rt = accountRuntime.get(acc.id) || {};
+      const providerSnap = providers[acc.provider]?.snapshot || null;
+      const snap =
+        rt.snapshot !== undefined
+          ? rt.snapshot
+          : providerSnap
+            ? { ...providerSnap, provider: acc.provider, account: `${acc.label || acc.id}@demo.dev` }
+            : null;
+      out[acc.id] = {
+        id: acc.id,
+        provider: acc.provider,
+        label: acc.label || "",
+        config_dir: acc.config_dir || "",
+        enabled: acc.enabled !== false,
+        main: !!acc.main,
+        snapshot: snap,
+        refreshing: !!rt.refreshing,
+        last_error: rt.last_error || null,
+        last_attempt_at: rt.last_attempt_at || null,
+      };
+    }
+    return out;
+  };
+
   const getAppState = () => ({
     active_provider: settings.active_provider,
     providers,
+    accounts: buildAccountsMap(),
     snapshot: providers[settings.active_provider]?.snapshot || null,
     settings: { ...settings, hidden_providers: [...settings.hidden_providers] },
     resolved_language: settings.language === "en" ? "en" : "zh",
@@ -1208,6 +1238,22 @@ function installMockTauriInitScript(mockOptions = {}) {
             Object.assign(settings, patch);
             const next = getAppState();
             emit("state-updated", next);
+            return next;
+          }
+          case "discover_accounts":
+            return Array.isArray(opts.discoveredAccounts) ? opts.discoveredAccounts : [];
+          case "refresh_account": {
+            const id = args.accountId;
+            if (id) {
+              accountRuntime.set(id, {
+                snapshot: undefined,
+                refreshing: false,
+                last_error: null,
+                last_attempt_at: nowIso,
+              });
+            }
+            const next = getAppState();
+            emit("quota-state-updated", next);
             return next;
           }
           case "get_launch_at_login":
@@ -3405,6 +3451,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       });
     try {
       await page.waitForSelector("#view-overview:not(.hidden)");
+      const uiScale = await page.evaluate(
+        () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1
+      );
+      const expectedIconPx = Math.round(15 * uiScale);
       await page.click("#nav-settings");
       await page.click("#tab-settings-menubar");
       await page.waitForSelector("#settings-panel-menubar:not(.hidden)");
@@ -3426,8 +3476,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(tokensOnly.hasCircle, false, "tokens-only must not use old gauge circle");
       assert.equal(tokensOnly.pathCount, 3);
       assert.equal(tokensOnly.polygonCount, 1);
-      assert.equal(tokensOnly.w, 15);
-      assert.equal(tokensOnly.h, 15);
+      assert.equal(tokensOnly.w, expectedIconPx);
+      assert.equal(tokensOnly.h, expectedIconPx);
 
       // Turn Tokens Off -> icon-only preview uses FrostGauge hex-gauge master with zero extra width
       await page.click("label[for='opt-tray-tokens']");
@@ -3440,8 +3490,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(iconOnly.hasCircle, false, "icon-only must not use old gauge circle");
       assert.equal(iconOnly.pathCount, 3);
       assert.equal(iconOnly.polygonCount, 1);
-      assert.equal(iconOnly.w, 15);
-      assert.equal(iconOnly.h, 15);
+      assert.equal(iconOnly.w, expectedIconPx);
+      assert.equal(iconOnly.h, expectedIconPx);
 
       assert.deepEqual(errors, []);
     } finally {
@@ -3805,6 +3855,86 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       } finally {
         await context.close();
       }
+    }
+  });
+
+  it("manages multi-account folders in Settings and refreshes them via official CLI isolation", async () => {
+    const { context, page, errors } = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      discoveredAccounts: [
+        { provider: "claude", config_dir: "/Users/demo/.claude-work", label: "Work", suggested_id: "claude:work" },
+        { provider: "codex", config_dir: "/Users/demo/.codex-personal", label: "Personal", suggested_id: "codex:personal" },
+      ],
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#settings-panel-clis:not(.hidden)");
+      await page.waitForSelector("#accounts-list");
+
+      await page.click("#btn-accounts-discover");
+      await page.waitForSelector("#accounts-list .account-row");
+      const rows = await page.$$eval("#accounts-list .account-row", (els) =>
+        els.map((el) => ({
+          id: el.dataset.accountId,
+          label: el.querySelector(".account-label-input")?.value,
+          provider: el.querySelector(".account-provider-tag")?.textContent,
+        })),
+      );
+      assert.equal(rows.length, 2);
+      assert.deepEqual(rows.map((r) => r.label).sort(), ["Personal", "Work"]);
+      const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
+      assert.ok(calls.includes("discover_accounts"));
+      assert.ok(calls.includes("refresh_account"));
+
+      await page.click('#accounts-list [data-account-action="main"][data-account-id="claude:work"]');
+      await page.waitForSelector("#accounts-list .account-main-badge");
+
+      const labelInput = page.locator('#accounts-list [data-account-label="claude:work"]');
+      await labelInput.fill("Claude Work");
+      await labelInput.dispatchEvent("change");
+      await page.waitForTimeout(80);
+
+      await page.click('#accounts-list [data-account-action="remove"][data-account-id="codex:personal"]');
+      await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 1);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("shows per-account chips on the overview gauge card and switches the viewed account", async () => {
+    const { context, page, errors } = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      initialSettings: {
+        active_provider: "claude",
+        accounts: [
+          { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/.claude-work", enabled: true, main: true },
+          { id: "claude:personal", provider: "claude", label: "Personal", config_dir: "/Users/demo/.claude-personal", enabled: true, main: false },
+        ],
+      },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.waitForSelector("#gauge-card .gauge-accounts");
+      const chips = await page.$$eval("#gauge-card .gauge-account-chip", (els) =>
+        els.map((el) => ({
+          id: el.dataset.accountId,
+          text: el.textContent.replace(/\s+/g, " ").trim(),
+          active: el.classList.contains("active"),
+        })),
+      );
+      assert.ok(chips.length >= 3, `expected default + 2 accounts, got ${JSON.stringify(chips)}`);
+      assert.equal(chips.find((c) => c.id === "claude:work").active, true, "main account should be active by default");
+
+      await page.click('#gauge-card .gauge-account-chip[data-account-id="claude:personal"]');
+      await page.waitForFunction(() =>
+        document.querySelector('#gauge-card .gauge-account-chip[data-account-id="claude:personal"]')?.classList.contains("active")
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
     }
   });
 });

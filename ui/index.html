@@ -1047,6 +1047,28 @@
                 </div>
               </div>
 
+              <div class="settings-group" id="accounts-group">
+                <div class="settings-row">
+                  <div class="settings-row-copy">
+                    <span class="settings-row-title" id="lbl-accounts"></span>
+                    <span class="settings-row-sub" id="sub-accounts"></span>
+                  </div>
+                  <div class="settings-row-control">
+                    <button type="button" class="pill-btn-light pill-btn-sm" id="btn-accounts-discover"></button>
+                  </div>
+                </div>
+                <div class="settings-subrow" id="accounts-add-row">
+                  <select class="settings-select" id="opt-account-provider" aria-label="Account provider">
+                    <option value="claude">Claude Code</option>
+                    <option value="codex">Codex</option>
+                  </select>
+                  <input type="text" class="cli-path-input" id="opt-account-dir" spellcheck="false" autocomplete="off" placeholder="~/.claude-work" />
+                  <button type="button" class="pill-btn-dark pill-btn-sm" id="btn-account-add"></button>
+                </div>
+                <div class="accounts-notice hidden" id="accounts-notice"></div>
+                <div class="accounts-list" id="accounts-list"></div>
+              </div>
+
               <details class="settings-group settings-disclosure" id="cli-paths-disclosure">
                 <summary class="settings-disclosure-summary">
                   <span class="settings-row-copy">

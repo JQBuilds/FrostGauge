@@ -744,6 +744,23 @@
       autoUpdatesLabel: "Auto-check updates",
       autoUpdatesSub: "Check GitHub Releases automatically on launch",
       updateProxyLabel: "Update Proxy",
+      accountsTitle: "Multi-Account",
+      accountsSub: "Monitor extra Claude Code / Codex accounts by pointing the official CLI at another config folder (read-only, credentials are never read).",
+      accountsDiscoverBtn: "Scan Local Folders",
+      accountsAddBtn: "Add",
+      accountsAddPlaceholder: "~/.claude-work or ~/.codex-personal",
+      accountsEmpty: "No extra accounts yet. Scan local folders or add a config folder above.",
+      accountsRefresh: "Refresh",
+      accountsRemove: "Remove",
+      accountsSetMain: "Show as main",
+      accountsMainBadge: "Main",
+      accountsAccountLabel: "Account label",
+      accountsDefaultLabel: "Default",
+      accountsFound: (n) => `Found ${n} folder(s)`,
+      accountsNoneFound: "No local account folders found",
+      accountsAdded: (n) => `Added ${n} account(s)`,
+      accountsInvalidDir: "Enter a config folder path",
+      accountsRefreshing: "Refreshing…",
       saveBtn: "Save",
       backBtn: "Back",
       quitBtn: "Quit App",
@@ -1296,6 +1313,23 @@
       autoUpdatesLabel: "自动检查更新",
       autoUpdatesSub: "启动与定时检查 GitHub Releases 新版本",
       updateProxyLabel: "更新网络代理",
+      accountsTitle: "多账号",
+      accountsSub: "为 Claude Code / Codex 的额外账号分别监控额度：把官方 CLI 指向另一个配置目录（只读，不读取凭证）。",
+      accountsDiscoverBtn: "扫描本地目录",
+      accountsAddBtn: "添加",
+      accountsAddPlaceholder: "~/.claude-work 或 ~/.codex-personal",
+      accountsEmpty: "暂无额外账号。可扫描本地目录或在上方添加配置目录。",
+      accountsRefresh: "刷新",
+      accountsRemove: "移除",
+      accountsSetMain: "设为主账号",
+      accountsMainBadge: "主账号",
+      accountsAccountLabel: "账号名称",
+      accountsDefaultLabel: "默认",
+      accountsFound: (n) => `发现 ${n} 个目录`,
+      accountsNoneFound: "未发现本地账号目录",
+      accountsAdded: (n) => `已添加 ${n} 个账号`,
+      accountsInvalidDir: "请输入配置目录路径",
+      accountsRefreshing: "刷新中…",
       saveBtn: "保存",
       backBtn: "返回",
       quitBtn: "退出程序",
@@ -1624,6 +1658,7 @@
     recheckNotFoundTimer: null,
     lastCustomTrayProviders: [],
     gaugeWindow: "weekly", // "weekly" | "5h" (weekly prioritized by default)
+    accountView: {}, // per-provider selected account id for the overview gauge ("__default__" = default account)
     tokenScope: "current", // "current" | "all"
     tokenRange: "last_7d", // "today" | "last_7d" | "last_30d" | "last_180d"
     tokenChartMode: "usage", // "usage" | "models"
@@ -2342,6 +2377,166 @@
       cooldown_remaining_secs: null,
       detected_path: null,
     };
+  }
+
+  // ---------- Multi-account (Claude Code / Codex isolated config folders) ----------
+  const ACCOUNT_PROVIDERS = ["claude", "codex"];
+
+  function providerSupportsAccounts(pid) {
+    return ACCOUNT_PROVIDERS.includes(pid);
+  }
+
+  function getAccountsMap(view = state.view) {
+    return view && view.accounts && typeof view.accounts === "object" ? view.accounts : {};
+  }
+
+  function getProviderAccounts(view, pid) {
+    return Object.values(getAccountsMap(view))
+      .filter((acc) => acc && acc.provider === pid && acc.enabled !== false)
+      .sort((a, b) => String(a.label || "").localeCompare(String(b.label || "")));
+  }
+
+  function getMainAccount(view, pid) {
+    return getProviderAccounts(view, pid).find((acc) => acc.main) || null;
+  }
+
+  function getViewedAccount(view, pid) {
+    const accounts = getProviderAccounts(view, pid);
+    if (!accounts.length) return null;
+    const selected = state.accountView ? state.accountView[pid] : null;
+    if (selected === "__default__") return null;
+    if (selected) {
+      const found = accounts.find((acc) => acc.id === selected);
+      if (found) return found;
+    }
+    return accounts.find((acc) => acc.main) || null;
+  }
+
+  function accountPrimaryPct(account, pid) {
+    const snap = account && account.snapshot;
+    if (!snap) return "—";
+    const bal = getBalanceInfo(snap);
+    if (bal && bal.amount) return bal.amount;
+    const group = getPrimaryGroup(snap, pid);
+    const win = group && (group.weekly || group.five_hour);
+    if (win && typeof win.remaining_percent === "number") {
+      return `${Math.round(clampPct(win.remaining_percent))}%`;
+    }
+    return "—";
+  }
+
+  function makeAccountId(provider, configDir, existingAccounts) {
+    const base = String(configDir || "").split(/[\\/]/).filter(Boolean).pop() || "account";
+    const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "account";
+    const taken = new Set((existingAccounts || []).map((acc) => acc.id));
+    let id = `${provider}:${slug}`;
+    let n = 2;
+    while (taken.has(id)) {
+      id = `${provider}:${slug}-${n}`;
+      n += 1;
+    }
+    return id;
+  }
+
+  function buildGaugeAccountsHtml(view, pid, viewedAccount) {
+    if (!providerSupportsAccounts(pid)) return "";
+    const accounts = getProviderAccounts(view, pid);
+    if (!accounts.length) return "";
+    const dict = t();
+    const defaultActive = !viewedAccount;
+    const chips = accounts.map((acc) => {
+      const active = viewedAccount && viewedAccount.id === acc.id;
+      const isErr = !!acc.last_error && !acc.refreshing;
+      const pct = acc.refreshing ? "…" : isErr ? "!" : accountPrimaryPct(acc, pid);
+      const dotClass = isErr ? " is-error" : acc.refreshing ? " is-refreshing" : "";
+      return `<button type="button" class="gauge-account-chip${active ? " active" : ""}" data-account-id="${escapeHtml(acc.id)}" title="${escapeHtml(acc.config_dir || "")}">
+        <span class="gauge-account-dot${dotClass}"></span>
+        <span class="gauge-account-label">${escapeHtml(acc.label || "")}</span>
+        <span class="gauge-account-pct">${escapeHtml(pct)}</span>
+      </button>`;
+    });
+    return `<div class="gauge-accounts" role="tablist" aria-label="${escapeHtml(dict.accountsTitle)}">
+      <button type="button" class="gauge-account-chip${defaultActive ? " active" : ""}" data-account-id="__default__">${escapeHtml(dict.accountsDefaultLabel)}</button>
+      ${chips.join("")}
+    </div>`;
+  }
+
+  function setAccountsNotice(msg) {
+    const el = $("accounts-notice");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("hidden", !msg);
+  }
+
+  const UI_BASE_W = 1040;
+  const UI_BASE_H = 640;
+  let uiScaleRaf = 0;
+
+  function applyUiScale() {
+    uiScaleRaf = 0;
+    const w = window.innerWidth || UI_BASE_W;
+    const h = window.innerHeight || UI_BASE_H;
+    const raw = Math.min(w / UI_BASE_W, h / UI_BASE_H);
+    const scale = Math.max(0.78, Math.min(1.12, raw));
+    const root = document.documentElement;
+    root.style.setProperty("--ui-scale", scale.toFixed(4));
+    root.dataset.uiSize = scale < 0.9 ? "compact" : "regular";
+  }
+
+  function setupUiScale() {
+    applyUiScale();
+    window.addEventListener("resize", () => {
+      if (uiScaleRaf) return;
+      uiScaleRaf = requestAnimationFrame(applyUiScale);
+    });
+  }
+
+  function renderAccountsSettings(view) {
+    const dict = t();
+    const s = view?.settings || {};
+    const accounts = Array.isArray(s.accounts) ? s.accounts : [];
+    const list = $("accounts-list");
+    if (!list) return;
+    const setLabel = (id, text) => {
+      const el = $(id);
+      if (el) el.textContent = text;
+    };
+    setLabel("lbl-accounts", dict.accountsTitle);
+    setLabel("sub-accounts", dict.accountsSub);
+    setLabel("btn-accounts-discover", dict.accountsDiscoverBtn);
+    setLabel("btn-account-add", dict.accountsAddBtn);
+    const dirInput = $("opt-account-dir");
+    if (dirInput && !dirInput.placeholder) dirInput.placeholder = dict.accountsAddPlaceholder;
+    const live = getAccountsMap(view);
+    if (!accounts.length) {
+      list.innerHTML = `<div class="accounts-empty">${escapeHtml(dict.accountsEmpty)}</div>`;
+      return;
+    }
+    list.innerHTML = accounts
+      .map((acc) => {
+        const st = live[acc.id] || {};
+        const pct = st.refreshing ? "…" : st.last_error ? "!" : accountPrimaryPct(st, acc.provider);
+        const statusClass = st.last_error ? " is-error" : st.refreshing ? " is-refreshing" : "";
+        const providerLabel = acc.provider === "codex" ? "Codex" : "Claude Code";
+        return `<div class="account-row" data-account-id="${escapeHtml(acc.id)}">
+          <div class="account-row-main">
+            <input type="text" class="account-label-input" data-account-label="${escapeHtml(acc.id)}" value="${escapeHtml(acc.label || "")}" maxlength="48" aria-label="${escapeHtml(dict.accountsAccountLabel)}" />
+            <span class="account-provider-tag">${escapeHtml(providerLabel)}</span>
+            ${acc.main ? `<span class="account-main-badge">${escapeHtml(dict.accountsMainBadge)}</span>` : ""}
+            <span class="account-pct${statusClass}">${escapeHtml(pct)}</span>
+          </div>
+          <div class="account-row-sub">
+            <span class="account-dir" title="${escapeHtml(acc.config_dir || "")}">${escapeHtml(acc.config_dir || "")}</span>
+            ${st.last_error ? `<span class="account-error" title="${escapeHtml(st.last_error)}">${escapeHtml(st.last_error)}</span>` : ""}
+          </div>
+          <div class="account-row-actions">
+            <button type="button" class="pill-btn-light pill-btn-sm" data-account-action="refresh" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRefresh)}</button>
+            ${acc.main ? "" : `<button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="main" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsSetMain)}</button>`}
+            <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>
+          </div>
+        </div>`;
+      })
+      .join("");
   }
 
   function getActiveProviderState(view = state.view) {
@@ -3173,7 +3368,16 @@
         return;
       }
 
-      const pState = getProviderState(view, pid);
+      const basePState = getProviderState(view, pid);
+      const mainAcc = getMainAccount(view, pid);
+      const pState = mainAcc
+        ? {
+            ...basePState,
+            snapshot: mainAcc.snapshot || null,
+            refreshing: !!mainAcc.refreshing,
+            last_error: mainAcc.last_error || null,
+          }
+        : basePState;
       const isSelected = pid === active;
       const isActiveCard = isSelected && !inSettings;
       const detected = !!pState.detected_path;
@@ -3243,6 +3447,9 @@
               : dict.sidebarWeeklySub;
         } else {
           subEl.textContent = dict.sidebarUncheckedSub;
+        }
+        if (mainAcc) {
+          subEl.textContent = `${mainAcc.label} · ${subEl.textContent}`;
         }
       }
 
@@ -3721,10 +3928,28 @@
     const dict = t();
     const activePid = getActiveProvider(view);
     const meta = getProviderMeta(activePid);
-    const pState = getProviderState(view, activePid);
+    const viewedAccount = getViewedAccount(view, activePid);
+    const baseState = getProviderState(view, activePid);
+    const pState = viewedAccount
+      ? {
+          ...baseState,
+          snapshot: viewedAccount.snapshot || null,
+          refreshing: !!viewedAccount.refreshing,
+          last_error: viewedAccount.last_error || null,
+        }
+      : baseState;
     const snap = pState?.snapshot;
     const primary = getPrimaryGroup(snap, activePid);
     const card = $("gauge-card");
+    const accountsHtml = buildGaugeAccountsHtml(view, activePid, viewedAccount);
+    card.onclick = (ev) => {
+      const target = ev.target && ev.target.closest ? ev.target.closest(".gauge-account-chip") : null;
+      if (!target) return;
+      const id = target.dataset.accountId || "__default__";
+      state.accountView = { ...(state.accountView || {}), [activePid]: id };
+      state.lastQuotaKey = null;
+      if (state.view) renderAll(state.view);
+    };
     card.classList.remove("is-stale");
 
     // Case 0: CLI detected and latest query clearly reported signed-out / unauthenticated
@@ -4063,6 +4288,7 @@
           ${windowControlHtml}
         </div>
       </div>
+      ${accountsHtml}
 
       <div class="gauge-stage">
         ${buildSegmentedGaugeSvg(shouldAnimateGauge ? prevPct : pct)}
@@ -6507,6 +6733,7 @@
     if (visCountEl) {
       visCountEl.textContent = `${visibleProvs.length}/${PROVIDERS.length}`;
     }
+    renderAccountsSettings(view);
 
     document.querySelectorAll("#provider-vis-chips .prov-vis-chip").forEach((btn) => {
       const pid = btn.dataset.visProvider;
@@ -7534,7 +7761,7 @@
 
     renderHeroRibbon(view);
 
-    const quotaKey = computeQuotaRenderKey(view);
+    const quotaKey = `${computeQuotaRenderKey(view)}|acct:${JSON.stringify(view.accounts || {})}`;
     if (quotaKey !== state.lastQuotaKey) {
       state.lastQuotaKey = quotaKey;
       renderGaugeCard(view);
@@ -10612,6 +10839,138 @@
         });
       });
 
+    // Multi-account settings: discover / add / refresh / remove / set main / rename
+    const accountsList = $("accounts-list");
+    if (accountsList && !accountsList.dataset.bound) {
+      accountsList.dataset.bound = "1";
+      accountsList.addEventListener("click", async (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-account-action]") : null;
+        if (!btn || !state.view) return;
+        const action = btn.dataset.accountAction;
+        const id = btn.dataset.accountId;
+        const accounts = Array.isArray(state.view.settings?.accounts) ? state.view.settings.accounts : [];
+        const acc = accounts.find((a) => a.id === id);
+        if (!acc) return;
+        if (action === "refresh") {
+          try {
+            state.view = await invoke("refresh_account", { accountId: id });
+            renderAll(state.view);
+          } catch (err) {
+            state.uiError = String(err);
+            renderAll(state.view);
+          }
+          return;
+        }
+        if (action === "remove") {
+          await saveSettingsPatch({ accounts: accounts.filter((a) => a.id !== id) });
+          return;
+        }
+        if (action === "main") {
+          const next = accounts.map((a) =>
+            a.provider === acc.provider ? { ...a, main: a.id === id } : a
+          );
+          await saveSettingsPatch({ accounts: next });
+        }
+      });
+      accountsList.addEventListener("change", async (ev) => {
+        const input =
+          ev.target && ev.target.matches && ev.target.matches(".account-label-input") ? ev.target : null;
+        if (!input || !state.view) return;
+        const id = input.dataset.accountLabel;
+        const label = String(input.value || "").trim();
+        const accounts = Array.isArray(state.view.settings?.accounts) ? state.view.settings.accounts : [];
+        await saveSettingsPatch({
+          accounts: accounts.map((a) => (a.id === id ? { ...a, label } : a)),
+        });
+      });
+    }
+
+    const discoverAccountsBtn = $("btn-accounts-discover");
+    if (discoverAccountsBtn && !discoverAccountsBtn.dataset.bound) {
+      discoverAccountsBtn.dataset.bound = "1";
+      discoverAccountsBtn.addEventListener("click", async () => {
+        if (!state.view) return;
+        try {
+          const found = (await invoke("discover_accounts")) || [];
+          const accounts = Array.isArray(state.view.settings?.accounts)
+            ? [...state.view.settings.accounts]
+            : [];
+          const existingDirs = new Set(accounts.map((a) => String(a.config_dir || "").toLowerCase()));
+          let added = 0;
+          for (const item of found) {
+            if (!item || !item.config_dir) continue;
+            const key = String(item.config_dir).toLowerCase();
+            if (existingDirs.has(key)) continue;
+            const wanted = item.suggested_id || makeAccountId(item.provider, item.config_dir, accounts);
+            const id = accounts.some((a) => a.id === wanted)
+              ? makeAccountId(item.provider, item.config_dir, accounts)
+              : wanted;
+            accounts.push({
+              id,
+              provider: item.provider,
+              label: item.label || "",
+              config_dir: item.config_dir,
+              enabled: true,
+              main: false,
+            });
+            existingDirs.add(key);
+            added += 1;
+          }
+          if (!added) {
+            setAccountsNotice(t().accountsNoneFound);
+            return;
+          }
+          await saveSettingsPatch({ accounts });
+          setAccountsNotice(t().accountsAdded(added));
+          for (const acc of accounts.slice(-added)) {
+            try {
+              state.view = await invoke("refresh_account", { accountId: acc.id });
+            } catch (_) {}
+          }
+          renderAll(state.view);
+        } catch (err) {
+          state.uiError = String(err);
+          renderAll(state.view);
+        }
+      });
+    }
+
+    const addAccountBtn = $("btn-account-add");
+    if (addAccountBtn && !addAccountBtn.dataset.bound) {
+      addAccountBtn.dataset.bound = "1";
+      addAccountBtn.addEventListener("click", async () => {
+        if (!state.view) return;
+        const providerSel = $("opt-account-provider");
+        const dirInput = $("opt-account-dir");
+        const provider = providerSel ? providerSel.value : "claude";
+        const dir = dirInput ? String(dirInput.value || "").trim() : "";
+        if (!dir) {
+          setAccountsNotice(t().accountsInvalidDir);
+          return;
+        }
+        const accounts = Array.isArray(state.view.settings?.accounts)
+          ? [...state.view.settings.accounts]
+          : [];
+        if (
+          accounts.some(
+            (a) =>
+              String(a.config_dir || "").toLowerCase() === dir.toLowerCase() && a.provider === provider
+          )
+        ) {
+          return;
+        }
+        const id = makeAccountId(provider, dir, accounts);
+        const base = dir.split(/[\\/]/).filter(Boolean).pop() || "Account";
+        accounts.push({ id, provider, label: base, config_dir: dir, enabled: true, main: false });
+        if (dirInput) dirInput.value = "";
+        await saveSettingsPatch({ accounts });
+        try {
+          state.view = await invoke("refresh_account", { accountId: id });
+        } catch (_) {}
+        renderAll(state.view);
+      });
+    }
+
     const hideUninstBtn = $("btn-hide-uninstalled");
     if (hideUninstBtn) {
       hideUninstBtn.addEventListener("click", async () => {
@@ -10911,6 +11270,7 @@
   }
 
   async function init() {
+    setupUiScale();
     state.lang = resolveLanguage(null);
     applyAppTheme(state.themePref, state.resolvedTheme, {
       skipChartRerender: true,
