@@ -745,10 +745,10 @@
       autoUpdatesSub: "Check GitHub Releases automatically on launch",
       updateProxyLabel: "Update Proxy",
       accountsTitle: "Multi-Account",
-      accountsSub: "Monitor extra Claude Code / Codex accounts by pointing the official CLI at another config folder (read-only, credentials are never read).",
+      accountsSub: "Monitor extra Claude Code / Codex / Antigravity accounts by pointing the official CLI at another config folder (read-only, credentials are never read).",
       accountsDiscoverBtn: "Scan Local Folders",
       accountsAddBtn: "Add",
-      accountsAddPlaceholder: "~/.claude-work or ~/.codex-personal",
+      accountsAddPlaceholder: "~/.claude-work, ~/.codex-personal or ~/.gemini-work",
       accountsEmpty: "No extra accounts yet. Scan local folders or add a config folder above.",
       accountsRefresh: "Refresh",
       accountsRemove: "Remove",
@@ -1314,10 +1314,10 @@
       autoUpdatesSub: "启动与定时检查 GitHub Releases 新版本",
       updateProxyLabel: "更新网络代理",
       accountsTitle: "多账号",
-      accountsSub: "为 Claude Code / Codex 的额外账号分别监控额度：把官方 CLI 指向另一个配置目录（只读，不读取凭证）。",
+      accountsSub: "为 Claude Code / Codex / Antigravity 的额外账号分别监控额度：把官方 CLI 指向另一个配置目录（只读，不读取凭证）。",
       accountsDiscoverBtn: "扫描本地目录",
       accountsAddBtn: "添加",
-      accountsAddPlaceholder: "~/.claude-work 或 ~/.codex-personal",
+      accountsAddPlaceholder: "~/.claude-work、~/.codex-personal 或 ~/.gemini-work",
       accountsEmpty: "暂无额外账号。可扫描本地目录或在上方添加配置目录。",
       accountsRefresh: "刷新",
       accountsRemove: "移除",
@@ -2380,7 +2380,7 @@
   }
 
   // ---------- Multi-account (Claude Code / Codex isolated config folders) ----------
-  const ACCOUNT_PROVIDERS = ["claude", "codex"];
+  const ACCOUNT_PROVIDERS = ["claude", "codex", "antigravity"];
 
   function providerSupportsAccounts(pid) {
     return ACCOUNT_PROVIDERS.includes(pid);
@@ -2481,6 +2481,7 @@
     const root = document.documentElement;
     root.style.setProperty("--ui-scale", scale.toFixed(4));
     root.dataset.uiSize = scale < 0.9 ? "compact" : "regular";
+    root.dataset.uiScaled = Math.abs(scale - 1) > 0.001 ? "true" : "false";
   }
 
   function setupUiScale() {
@@ -2517,7 +2518,12 @@
         const st = live[acc.id] || {};
         const pct = st.refreshing ? "…" : st.last_error ? "!" : accountPrimaryPct(st, acc.provider);
         const statusClass = st.last_error ? " is-error" : st.refreshing ? " is-refreshing" : "";
-        const providerLabel = acc.provider === "codex" ? "Codex" : "Claude Code";
+        const providerLabel =
+          acc.provider === "codex"
+            ? "Codex"
+            : acc.provider === "antigravity"
+              ? "Antigravity"
+              : "Claude Code";
         return `<div class="account-row" data-account-id="${escapeHtml(acc.id)}">
           <div class="account-row-main">
             <input type="text" class="account-label-input" data-account-label="${escapeHtml(acc.id)}" value="${escapeHtml(acc.label || "")}" maxlength="48" aria-label="${escapeHtml(dict.accountsAccountLabel)}" />

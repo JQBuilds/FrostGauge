@@ -8744,3 +8744,22 @@ html {
   flex: 1 1 180px;
   min-width: 0;
 }
+
+/* WebKit's zoom scaling breaks border-radius clipping on rounded cards (a square backdrop
+   leaks outside the corners when the window scale is not exactly 1.0). clip-path restores
+   the rounded outline for scaled windows; the outer box-shadow is clipped as a trade-off. */
+html[data-ui-scaled="true"] .sidebar {
+  clip-path: inset(0 round 22px);
+}
+
+html[data-ui-scaled="true"] .bento-card {
+  clip-path: inset(0 round 20px);
+}
+
+html[data-ui-scaled="true"] .settings-group {
+  clip-path: inset(0 round 18px);
+}
+
+html[data-ui-scaled="true"] .tray-preview-bar {
+  clip-path: inset(0 round 15px);
+}

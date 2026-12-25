@@ -192,10 +192,14 @@ fn sanitize_optional_path(path: Option<String>) -> Option<String> {
     })
 }
 
-/// Providers that support multi-account monitoring through isolated config folders.
-/// Only Claude Code (`CLAUDE_CONFIG_DIR`) and Codex (`CODEX_HOME`) expose a directory
-/// override that the unmodified official CLI honors without touching credentials.
-pub const ACCOUNT_PROVIDERS: &[&str] = &[PROVIDER_CLAUDE, PROVIDER_CODEX];
+/// Providers that support multi-account monitoring through isolated config folders:
+/// Claude Code (`CLAUDE_CONFIG_DIR`), Codex (`CODEX_HOME`) and Antigravity (`ANTIGRAVITY_GEMINI_DIR`
+/// with file-backed token storage so the unmodified official CLI reads a per-account token file).
+pub const ACCOUNT_PROVIDERS: &[&str] = &[
+    PROVIDER_CLAUDE,
+    PROVIDER_CODEX,
+    PROVIDER_ANTIGRAVITY,
+];
 
 /// A secondary account for a provider: same official CLI, different config folder.
 /// FrostGauge only points the CLI at this folder via an environment variable; it never
@@ -1337,9 +1341,9 @@ mod tests {
                 },
                 AccountProfile {
                     id: "c1".into(),
-                    provider: "antigravity".into(),
-                    label: "AGY".into(),
-                    config_dir: "/tmp/agy".into(),
+                    provider: "kimi".into(),
+                    label: "Unsupported".into(),
+                    config_dir: "/tmp/kimi".into(),
                     enabled: true,
                     main: false,
                 },

@@ -3864,6 +3864,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       discoveredAccounts: [
         { provider: "claude", config_dir: "/Users/demo/.claude-work", label: "Work", suggested_id: "claude:work" },
         { provider: "codex", config_dir: "/Users/demo/.codex-personal", label: "Personal", suggested_id: "codex:personal" },
+        { provider: "antigravity", config_dir: "/Users/demo/.gemini-agy", label: "Agy", suggested_id: "antigravity:agy" },
       ],
     });
     try {
@@ -3882,8 +3883,9 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           provider: el.querySelector(".account-provider-tag")?.textContent,
         })),
       );
-      assert.equal(rows.length, 2);
-      assert.deepEqual(rows.map((r) => r.label).sort(), ["Personal", "Work"]);
+      assert.equal(rows.length, 3);
+      assert.deepEqual(rows.map((r) => r.label).sort(), ["Agy", "Personal", "Work"]);
+      assert.ok(rows.some((r) => r.provider === "Antigravity"), "antigravity account should show provider tag");
       const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
       assert.ok(calls.includes("discover_accounts"));
       assert.ok(calls.includes("refresh_account"));
@@ -3897,7 +3899,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await page.waitForTimeout(80);
 
       await page.click('#accounts-list [data-account-action="remove"][data-account-id="codex:personal"]');
-      await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 1);
+      await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 2);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

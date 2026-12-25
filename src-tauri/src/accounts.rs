@@ -4,7 +4,7 @@
 //! can be pointed at with `CLAUDE_CONFIG_DIR` / `CODEX_HOME`. Discovery only inspects
 //! folder names and structure (never opens credential files or reads their contents).
 
-use crate::storage::{AccountProfile, PROVIDER_CLAUDE, PROVIDER_CODEX};
+use crate::storage::{AccountProfile, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE, PROVIDER_CODEX};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,9 +52,19 @@ pub fn discover_accounts_in(home: &Path) -> Vec<DiscoveredAccount> {
             if !suffix.is_empty() && looks_like_codex_dir(&path) {
                 found.push(make_discovered(PROVIDER_CODEX, &path, suffix));
             }
+        } else if let Some(suffix) = name.strip_prefix(".gemini-") {
+            if !suffix.is_empty() && looks_like_antigravity_dir(&path) {
+                found.push(make_discovered(PROVIDER_ANTIGRAVITY, &path, suffix));
+            }
         }
     }
     found
+}
+
+/// An Antigravity account is an isolated gemini directory (e.g. `~/.gemini-work`) containing
+/// `antigravity-cli/` (settings, installation id and the file-backed oauth token).
+fn looks_like_antigravity_dir(dir: &Path) -> bool {
+    dir.join("antigravity-cli").is_dir()
 }
 
 fn looks_like_claude_dir(dir: &Path) -> bool {
@@ -159,10 +169,26 @@ mod tests {
     }
 
     #[test]
-    fn supports_accounts_only_for_claude_and_codex() {
+    fn discovers_antigravity_gemini_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        fs::create_dir_all(home.join(".gemini-work/antigravity-cli")).unwrap();
+        // Default ~/.gemini and unrelated folders are never reported.
+        fs::create_dir_all(home.join(".gemini")).unwrap();
+        fs::create_dir_all(home.join(".gemini-backup")).unwrap();
+        let found = discover_accounts_in(home);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].provider, PROVIDER_ANTIGRAVITY);
+        assert_eq!(found[0].label, "Work");
+        assert_eq!(found[0].suggested_id, "antigravity:work");
+        assert!(found[0].config_dir.ends_with(".gemini-work"));
+    }
+
+    #[test]
+    fn supports_accounts_for_claude_codex_and_antigravity() {
         assert!(provider_supports_accounts(PROVIDER_CLAUDE));
         assert!(provider_supports_accounts(PROVIDER_CODEX));
-        assert!(!provider_supports_accounts("antigravity"));
+        assert!(provider_supports_accounts(PROVIDER_ANTIGRAVITY));
         assert!(!provider_supports_accounts("kimi"));
     }
 }

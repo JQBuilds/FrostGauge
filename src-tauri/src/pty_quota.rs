@@ -25,6 +25,11 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// `CREATE_NO_WINDOW`.
 const AGY_DISABLE_AUTO_UPDATE_ENV: &str = "AGY_CLI_DISABLE_AUTO_UPDATE";
 const AGY_DISABLE_AUTO_UPDATE_VALUE: &str = "true";
+/// Undocumented but honored by `agy` 1.6+: points the CLI at an isolated gemini directory.
+const AGY_GEMINI_DIR_ENV: &str = "ANTIGRAVITY_GEMINI_DIR";
+/// Forces `agy` to read/write its oauth token from `<gemini_dir>/antigravity-cli/antigravity-oauth-token`
+/// instead of the single machine-wide keyring entry, so each directory can hold its own login.
+const AGY_FORCE_FILE_TOKEN_ENV: &str = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
 
 const PTY_ROWS: u16 = 55;
 const PTY_COLS: u16 = 180;
@@ -391,6 +396,7 @@ fn build_agy_command(
     agy_path: &Path,
     sandbox_dir: &Path,
     settings_path: Option<&Path>,
+    gemini_dir: Option<&Path>,
 ) -> CommandBuilder {
     #[cfg(windows)]
     let mut cmd = {
@@ -442,6 +448,10 @@ fn build_agy_command(
     cmd.env("COLUMNS", PTY_COLS.to_string());
     cmd.env("LINES", PTY_ROWS.to_string());
     cmd.env(AGY_DISABLE_AUTO_UPDATE_ENV, AGY_DISABLE_AUTO_UPDATE_VALUE);
+    if let Some(dir) = gemini_dir {
+        cmd.env(AGY_GEMINI_DIR_ENV, dir);
+        cmd.env(AGY_FORCE_FILE_TOKEN_ENV, "1");
+    }
     let path_env = augmented_path_env(agy_path);
     if !path_env.is_empty() {
         cmd.env("PATH", path_env);
@@ -1063,6 +1073,7 @@ fn build_agy_headless_command(
     sandbox_dir: &Path,
     args: &[&str],
     proxy_plan: &crate::cli_proxy::CliProxyPlan,
+    gemini_dir: Option<&Path>,
 ) -> StdCommand {
     #[cfg(windows)]
     let mut cmd = {
@@ -1112,6 +1123,10 @@ fn build_agy_headless_command(
     if !path_env.is_empty() {
         cmd.env("PATH", path_env);
     }
+    if let Some(dir) = gemini_dir {
+        cmd.env(AGY_GEMINI_DIR_ENV, dir);
+        cmd.env(AGY_FORCE_FILE_TOKEN_ENV, "1");
+    }
     proxy_plan.apply_to_std_command(&mut cmd);
     cmd
 }
@@ -1122,8 +1137,9 @@ fn run_agy_headless_command(
     args: &[&str],
     timeout: Duration,
     proxy_plan: &crate::cli_proxy::CliProxyPlan,
+    gemini_dir: Option<&Path>,
 ) -> Result<(bool, String, String), String> {
-    let mut cmd = build_agy_headless_command(agy_path, sandbox_dir, args, proxy_plan);
+    let mut cmd = build_agy_headless_command(agy_path, sandbox_dir, args, proxy_plan, gemini_dir);
 
     let mut child = cmd
         .spawn()
@@ -1202,6 +1218,7 @@ fn try_fetch_headless_usage(
     agy_display: &str,
     sandbox_dir: &Path,
     timeout: Duration,
+    gemini_dir: Option<&Path>,
 ) -> HeadlessUsageOutcome {
     let proxy_plan = crate::cli_proxy::resolve_cli_proxy_plan();
 
@@ -1210,6 +1227,7 @@ fn try_fetch_headless_usage(
     let ver_sandbox = sandbox_dir.to_path_buf();
     let ver_proxy = proxy_plan.clone();
     let ver_timeout = timeout.min(Duration::from_secs(3));
+    let ver_gemini = gemini_dir.map(Path::to_path_buf);
     let version_handle = thread::spawn(move || {
         run_agy_headless_command(
             &ver_path,
@@ -1217,6 +1235,7 @@ fn try_fetch_headless_usage(
             &["--version"],
             ver_timeout,
             &ver_proxy,
+            ver_gemini.as_deref(),
         )
         .ok()
         .filter(|(ok, _, _)| *ok)
@@ -1230,6 +1249,7 @@ fn try_fetch_headless_usage(
         &["usage", "--json"],
         usage_timeout,
         &proxy_plan,
+        gemini_dir,
     ) else {
         return HeadlessUsageOutcome::FallbackToPty;
     };
@@ -1421,6 +1441,16 @@ pub fn fetch_live_quota(
     custom_agy_path: Option<&str>,
     timeout: Duration,
 ) -> Result<QuotaSnapshot, String> {
+    fetch_live_quota_for_dir(custom_agy_path, None, timeout)
+}
+
+/// Fetch live quota for a specific Antigravity account by pointing the unmodified official CLI
+/// at an isolated gemini directory (`ANTIGRAVITY_GEMINI_DIR` + file-backed token storage).
+pub fn fetch_live_quota_for_dir(
+    custom_agy_path: Option<&str>,
+    gemini_dir: Option<&Path>,
+    timeout: Duration,
+) -> Result<QuotaSnapshot, String> {
     let agy_path = find_agy_binary(custom_agy_path)?;
     let agy_display = agy_path.to_string_lossy().into_owned();
     let sandbox_dir = dirs::config_dir()
@@ -1430,7 +1460,7 @@ pub fn fetch_live_quota(
     let _ = fs::create_dir_all(&sandbox_dir);
 
     let overall_deadline = Instant::now() + timeout;
-    match try_fetch_headless_usage(&agy_path, &agy_display, &sandbox_dir, timeout) {
+    match try_fetch_headless_usage(&agy_path, &agy_display, &sandbox_dir, timeout, gemini_dir) {
         HeadlessUsageOutcome::Snapshot(snap) => return Ok(snap),
         HeadlessUsageOutcome::AuthError(err) => return Err(err),
         HeadlessUsageOutcome::FallbackToPty => {}
@@ -1440,11 +1470,23 @@ pub fn fetch_live_quota(
         .saturating_duration_since(Instant::now())
         .max(Duration::from_secs(6).min(timeout));
 
-    match fetch_live_quota_once(&agy_path, &agy_display, &sandbox_dir, pty_timeout, true) {
+    match fetch_live_quota_once(
+        &agy_path,
+        &agy_display,
+        &sandbox_dir,
+        pty_timeout,
+        true,
+        gemini_dir,
+    ) {
         Ok(snap) => Ok(snap),
-        Err(err) if err.contains("SETTINGS_FLAG_UNSUPPORTED") => {
-            fetch_live_quota_once(&agy_path, &agy_display, &sandbox_dir, pty_timeout, false)
-        }
+        Err(err) if err.contains("SETTINGS_FLAG_UNSUPPORTED") => fetch_live_quota_once(
+            &agy_path,
+            &agy_display,
+            &sandbox_dir,
+            pty_timeout,
+            false,
+            gemini_dir,
+        ),
         Err(err) => Err(err),
     }
 }
@@ -1455,6 +1497,7 @@ fn fetch_live_quota_once(
     sandbox_dir: &Path,
     timeout: Duration,
     with_statusline_capture: bool,
+    gemini_dir: Option<&Path>,
 ) -> Result<QuotaSnapshot, String> {
     let pty_system = native_pty_system();
     let pair = pty_system
@@ -1488,6 +1531,7 @@ fn fetch_live_quota_once(
         agy_path,
         sandbox_dir,
         _settings_guard.as_ref().map(|g| g.0.as_path()),
+        gemini_dir,
     );
     let child = pair
         .slave
@@ -2155,7 +2199,7 @@ Antigravity CLI 1.5.21
             Path::new(r"C:\Users\dev\.local\bin\agy.cmd"),
         ] {
             for args in [&["usage", "--json"][..], &["--version"][..]] {
-                let headless = build_agy_headless_command(bin, sandbox, args, &proxy_plan);
+                let headless = build_agy_headless_command(bin, sandbox, args, &proxy_plan, None);
                 let headless_val = headless.get_envs().find_map(|(k, v)| {
                     if k == OsStr::new(AGY_DISABLE_AUTO_UPDATE_ENV) {
                         Some(v)
@@ -2173,7 +2217,7 @@ Antigravity CLI 1.5.21
 
             for settings in [None, Some(settings_file)] {
                 let pty = crate::cli_proxy::with_proxy_plan_override(proxy_plan.clone(), || {
-                    build_agy_command(bin, sandbox, settings)
+                    build_agy_command(bin, sandbox, settings, None)
                 });
                 assert_eq!(
                     pty.get_env(AGY_DISABLE_AUTO_UPDATE_ENV),
@@ -2183,6 +2227,61 @@ Antigravity CLI 1.5.21
                 );
             }
         }
+    }
+
+    #[test]
+    fn agy_account_commands_set_gemini_dir_and_file_token_env() {
+        let proxy_plan = crate::cli_proxy::CliProxyPlan {
+            action: crate::cli_proxy::CliProxyAction::KeepInherited,
+        };
+        let sandbox = Path::new("/tmp/vibebar-sandbox");
+        let gemini_dir = Path::new("/tmp/.gemini-work");
+        let headless = build_agy_headless_command(
+            Path::new("/usr/local/bin/agy"),
+            sandbox,
+            &["usage", "--json"],
+            &proxy_plan,
+            Some(gemini_dir),
+        );
+        let find_env = |cmd: &StdCommand, key: &str| -> Option<String> {
+            cmd.get_envs()
+                .find(|(k, _)| *k == OsStr::new(key))
+                .and_then(|(_, v)| v)
+                .map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(
+            find_env(&headless, AGY_GEMINI_DIR_ENV).as_deref(),
+            Some("/tmp/.gemini-work")
+        );
+        assert_eq!(
+            find_env(&headless, AGY_FORCE_FILE_TOKEN_ENV).as_deref(),
+            Some("1")
+        );
+        let pty = crate::cli_proxy::with_proxy_plan_override(proxy_plan.clone(), || {
+            build_agy_command(
+                Path::new("/usr/local/bin/agy"),
+                sandbox,
+                None,
+                Some(gemini_dir),
+            )
+        });
+        assert_eq!(
+            pty.get_env(AGY_GEMINI_DIR_ENV),
+            Some(OsStr::new("/tmp/.gemini-work"))
+        );
+        assert_eq!(
+            pty.get_env(AGY_FORCE_FILE_TOKEN_ENV),
+            Some(OsStr::new("1"))
+        );
+        let default_headless = build_agy_headless_command(
+            Path::new("/usr/local/bin/agy"),
+            sandbox,
+            &["usage", "--json"],
+            &proxy_plan,
+            None,
+        );
+        assert!(find_env(&default_headless, AGY_GEMINI_DIR_ENV).is_none());
+        assert!(find_env(&default_headless, AGY_FORCE_FILE_TOKEN_ENV).is_none());
     }
 
     #[test]

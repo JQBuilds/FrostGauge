@@ -2409,6 +2409,9 @@ fn fetch_provider_quota_once(
         }
         PROVIDER_DSH => dsh_quota::fetch_dsh_quota(custom_path, timeout),
         PROVIDER_OPENCODE => opencode_quota::fetch_opencode_quota(custom_path, timeout),
+        PROVIDER_ANTIGRAVITY => {
+            pty_quota::fetch_live_quota_for_dir(custom_path, config_dir, timeout)
+        }
         _ => pty_quota::fetch_live_quota(custom_path, timeout),
     }
 }
