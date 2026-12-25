@@ -1002,7 +1002,7 @@
       updateStatusInstalling: "正在安装… FrostGauge 将自动重启",
       updateStatusError: (e) => `更新失败：${e}`,
       updateManualDesc: "从 github.com/JQBuilds/FrostGauge/releases 下载 · 安装前校验 SHA-256",
-      brandSub: "霜仪",
+      brandSub: "",
       settingsSurface: "窗口材质",
       surfaceSub: "macOS 原生磨砂玻璃（系统开启减少透明度时自动回退实色）",
       surfaceFrosted: "磨砂玻璃",
@@ -1298,7 +1298,7 @@
       toastCloseTitle: "关闭提醒",
       trustTitle: "零封号风险 · 合规架构保障",
       trustDesc:
-        "FrostGauge（霜仪，基于 VibeBar MIT 衍生）仅使用官方 CLI 与本地用量日志，不读取钥匙串/密钥、不调用 AI 厂商接口，也不从上游自动下载覆盖。",
+        "FrostGauge（基于 VibeBar MIT 衍生）仅使用官方 CLI 与本地用量日志，不读取钥匙串/密钥、不调用 AI 厂商接口，也不从上游自动下载覆盖。",
       launchAtLoginLabel: "开机自启动",
       launchAtLoginSub: "登录系统后自动静默常驻顶部状态栏 / 系统托盘",
       launchAtLoginFailed: (e) => `设置开机自启动失败: ${e}`,
