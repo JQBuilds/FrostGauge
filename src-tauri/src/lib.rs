@@ -4881,6 +4881,127 @@ async fn refresh_account(
     Ok(emit_state(&app, state.inner()))
 }
 
+/// Run the official CLI's browser sign-in flow against an isolated account folder so an extra
+/// account can be added without leaving FrostGauge. FrostGauge never reads or writes credentials
+/// itself — the unmodified official CLI owns the browser OAuth flow and stores the result.
+#[tauri::command]
+async fn login_account(
+    state: State<'_, AppStateHandle>,
+    account_id: String,
+) -> Result<AppStateSnapshot, String> {
+    if demo_data::is_demo_mode() {
+        return Ok(state.view());
+    }
+    let (profile, custom_path) = {
+        let guard = state.inner.0.lock().unwrap();
+        let profile = guard
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == account_id)
+            .cloned()
+            .ok_or_else(|| format!("Unknown account: {account_id}"))?;
+        let custom_path =
+            provider_custom_path(&guard.settings, &profile.provider).map(str::to_string);
+        (profile, custom_path)
+    };
+    let provider = profile.provider.clone();
+    let config_dir = std::path::PathBuf::from(&profile.config_dir);
+    tauri::async_runtime::spawn_blocking(move || {
+        run_account_login(&provider, custom_path.as_deref(), &config_dir)
+    })
+    .await
+    .unwrap_or_else(|err| Err(format!("Sign-in task failed: {err}")))?;
+    Ok(state.view())
+}
+
+fn run_account_login(
+    provider: &str,
+    custom_path: Option<&str>,
+    config_dir: &std::path::Path,
+) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    let sandbox_dir = dirs::config_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("vibebar")
+        .join("pty-sandbox");
+    let _ = std::fs::create_dir_all(&sandbox_dir);
+    let dir_str = config_dir.to_string_lossy().into_owned();
+    let (bin, args, envs): (std::path::PathBuf, Vec<&str>, Vec<(&str, String)>) = match provider {
+        PROVIDER_CLAUDE => (
+            claude_quota::find_claude_binary(custom_path)?,
+            vec!["auth", "login"],
+            vec![("CLAUDE_CONFIG_DIR", dir_str.clone())],
+        ),
+        PROVIDER_CODEX => (
+            codex_quota::find_codex_binary(custom_path)?,
+            vec!["login"],
+            vec![("CODEX_HOME", dir_str.clone())],
+        ),
+        PROVIDER_ANTIGRAVITY => (
+            pty_quota::find_agy_binary(custom_path)?,
+            vec!["login"],
+            vec![
+                ("ANTIGRAVITY_GEMINI_DIR", dir_str.clone()),
+                ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1".to_string()),
+                ("AGY_CLI_DISABLE_AUTO_UPDATE", "true".to_string()),
+            ],
+        ),
+        other => return Err(format!("Sign-in is not supported for provider: {other}")),
+    };
+    let mut cmd = Command::new(&bin);
+    cmd.args(&args)
+        .current_dir(&sandbox_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(parent) = bin.parent() {
+        let mut paths = vec![parent.to_path_buf()];
+        if let Some(existing) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("PATH", joined);
+        }
+    }
+    for (key, value) in &envs {
+        cmd.env(key, value);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to launch `{}`: {e}", bin.display()))?;
+    let deadline = Instant::now() + Duration::from_secs(300);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if status.success() {
+                    return Ok(());
+                }
+                return Err(format!(
+                    "`{} {}` exited with {}. You can run it manually in a terminal.",
+                    bin.display(),
+                    args.join(" "),
+                    status
+                ));
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("Sign-in timed out after 5 minutes.".to_string());
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+            Err(err) => return Err(format!("Failed while waiting for sign-in: {err}")),
+        }
+    }
+}
+
 #[tauri::command]
 async fn get_update_status(
     app: AppHandle,
@@ -5726,6 +5847,7 @@ pub fn run() {
             update_settings,
             discover_accounts,
             refresh_account,
+            login_account,
             get_launch_at_login,
             set_launch_at_login,
             test_quota_alert,

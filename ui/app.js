@@ -751,6 +751,10 @@
       accountsAddPlaceholder: "~/.claude-work, ~/.codex-personal or ~/.gemini-work",
       accountsEmpty: "No extra accounts yet. Scan local folders or add a config folder above.",
       accountsRefresh: "Refresh",
+      accountsLogin: "Sign in",
+      accountsLoggingIn: "Signing in…",
+      accountsLoginHint: "Complete sign-in in the browser window that just opened…",
+      accountsLoginFailed: (e) => `Sign-in failed: ${e}`,
       accountsRemove: "Remove",
       accountsSetMain: "Show as main",
       accountsMainBadge: "Main",
@@ -1320,6 +1324,10 @@
       accountsAddPlaceholder: "~/.claude-work、~/.codex-personal 或 ~/.gemini-work",
       accountsEmpty: "暂无额外账号。可扫描本地目录或在上方添加配置目录。",
       accountsRefresh: "刷新",
+      accountsLogin: "登录",
+      accountsLoggingIn: "登录中…",
+      accountsLoginHint: "请在刚打开的浏览器窗口中完成登录…",
+      accountsLoginFailed: (e) => `登录失败：${e}`,
       accountsRemove: "移除",
       accountsSetMain: "设为主账号",
       accountsMainBadge: "主账号",
@@ -2539,6 +2547,7 @@
             ${st.last_error ? `<span class="account-error" title="${escapeHtml(st.last_error)}">${escapeHtml(st.last_error)}</span>` : ""}
           </div>
           <div class="account-row-actions">
+            <button type="button" class="pill-btn-dark pill-btn-sm" data-account-action="login" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsLogin)}</button>
             <button type="button" class="pill-btn-light pill-btn-sm" data-account-action="refresh" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRefresh)}</button>
             ${acc.main ? "" : `<button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="main" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsSetMain)}</button>`}
             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>
@@ -10867,6 +10876,23 @@
           } catch (err) {
             state.uiError = String(err);
             renderAll(state.view);
+          }
+          return;
+        }
+        if (action === "login") {
+          const originalLabel = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = t().accountsLoggingIn;
+          setAccountsNotice(t().accountsLoginHint);
+          try {
+            await invoke("login_account", { accountId: id });
+            state.view = await invoke("refresh_account", { accountId: id });
+            setAccountsNotice("");
+            renderAll(state.view);
+          } catch (err) {
+            setAccountsNotice(t().accountsLoginFailed(String(err)));
+            btn.disabled = false;
+            btn.textContent = originalLabel;
           }
           return;
         }

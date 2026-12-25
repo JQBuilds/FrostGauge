@@ -1242,6 +1242,8 @@ function installMockTauriInitScript(mockOptions = {}) {
           }
           case "discover_accounts":
             return Array.isArray(opts.discoveredAccounts) ? opts.discoveredAccounts : [];
+          case "login_account":
+            return getAppState();
           case "refresh_account": {
             const id = args.accountId;
             if (id) {
@@ -3889,6 +3891,12 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
       assert.ok(calls.includes("discover_accounts"));
       assert.ok(calls.includes("refresh_account"));
+
+      // Sign-in button runs the official CLI login flow for that account and refreshes it
+      await page.click('#accounts-list [data-account-action="login"][data-account-id="claude:work"]');
+      await page.waitForFunction(() => window.__VIBEBAR_E2E_LOG__.some((event) => event.cmd === "login_account"));
+      const loginCalls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
+      assert.ok(loginCalls.includes("login_account"));
 
       await page.click('#accounts-list [data-account-action="main"][data-account-id="claude:work"]');
       await page.waitForSelector("#accounts-list .account-main-badge");

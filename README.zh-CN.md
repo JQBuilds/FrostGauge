@@ -20,7 +20,7 @@ FrostGauge 拥有独立的 Bundle ID、独立的数据目录（`frostgauge`）�
 
 ## 核心特性
 
-- **多账号额度监视（Claude Code / Codex / Antigravity）**：为同一官方 CLI 的多个独立配置目录（`CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `ANTIGRAVITY_GEMINI_DIR`）分别监控额度；设置页可扫描 `~/.claude-*`、`~/.codex-*`、`~/.gemini-*` 目录、手动添加、重命名、设为主账号与按账号刷新，概览额度卡可切换查看各账号。全程只读，不读取或写入凭证，不切换本机登录。
+- **多账号额度监视（Claude Code / Codex / Antigravity）**：为同一官方 CLI 的多个独立配置目录（`CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `ANTIGRAVITY_GEMINI_DIR`）分别监控额度；设置页可扫描 `~/.claude-*`、`~/.codex-*`、`~/.gemini-*` 目录、手动添加、重命名、设为主账号与按账号刷新，概览额度卡可切换查看各账号；每个账号行带「登录」按钮，可直接在软件内跳转官方 CLI 浏览器登录并自动刷新。全程只读，不读取或写入凭证，不切换本机登录。
 - **窗口尺寸自适应**：界面随窗口大小自适应：以 1040×640 为基准，小窗口缩小到 0.78× 避免溢出，大窗口/全屏保持 1.0× 不放大字体与图标。
 - **原创黑白几何品牌标志**：简约纯黑白六角冰晶截面与负形刻度分割、切面指针（零蓝色、零渐变、界面内无外框/底壳，透明底直出），由统一矢量母版（`assets/brand/frostgauge-mark-master.svg`）导出至应用图标、左上角标志、悬停浮窗、分享卡片印记、年度回顾头图、README 图标与 44×44 `@2x` macOS 菜单栏模板图标；各 AI 厂商图标保持原样。
 - **液态玻璃主题 + macOS 原生磨砂**：冰川极光背景配半透明玻璃卡片、玻璃侧栏与滑动镜片分段控件，浅色/深色模式均清晰易读；磨砂模式基于原生 `NSVisualEffectView`（`UnderWindowBackground` / `Popover`），设置中提供 **磨砂玻璃 / 实色标准** 切换，并在系统开启「减少透明度」时自动回退实色。
