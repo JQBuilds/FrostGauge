@@ -4962,7 +4962,11 @@ fn run_account_login(
             pty_quota::find_agy_binary(custom_path)?,
             vec!["login"],
             vec![
-                ("ANTIGRAVITY_GEMINI_DIR", dir_str.clone()),
+                ("HOME", dir_str.clone()),
+                (
+                    "ANTIGRAVITY_GEMINI_DIR",
+                    config_dir.join(".gemini").to_string_lossy().into_owned(),
+                ),
                 ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1".to_string()),
                 ("AGY_CLI_DISABLE_AUTO_UPDATE", "true".to_string()),
             ],

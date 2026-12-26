@@ -429,7 +429,7 @@ pub fn discover_accounts_in(home: &Path) -> Vec<DiscoveredAccount> {
 /// An Antigravity account is an isolated gemini directory (e.g. `~/.gemini-work`) containing
 /// `antigravity-cli/` (settings, installation id and the file-backed oauth token).
 fn looks_like_antigravity_dir(dir: &Path) -> bool {
-    dir.join("antigravity-cli").is_dir()
+    dir.join("antigravity-cli").is_dir() || dir.join(".gemini").join("antigravity-cli").is_dir()
 }
 
 fn looks_like_claude_dir(dir: &Path) -> bool {
@@ -672,12 +672,14 @@ mod tests {
         fs::create_dir_all(root.join("codex/personal")).unwrap();
         fs::write(root.join("codex/personal/config.toml"), b"").unwrap();
         fs::create_dir_all(root.join("antigravity/agy/antigravity-cli")).unwrap();
+        // Newer agy (>=1.6) keeps the unified token under $HOME/.gemini/antigravity-cli.
+        fs::create_dir_all(root.join("antigravity/agy-new/.gemini/antigravity-cli")).unwrap();
         // Empty folder (created but never signed in) is ignored; unsupported provider ignored.
         fs::create_dir_all(root.join("claude/empty")).unwrap();
         fs::create_dir_all(root.join("kimi/ignored/projects")).unwrap();
 
         let found = discover_managed_accounts_in(&root);
-        assert_eq!(found.len(), 3);
+        assert_eq!(found.len(), 4);
         assert_eq!(found[0].provider, PROVIDER_CLAUDE);
         assert_eq!(found[0].suggested_id, "claude:work");
         assert_eq!(found[0].label, "Work");
@@ -686,5 +688,7 @@ mod tests {
         assert_eq!(found[1].suggested_id, "codex:personal");
         assert_eq!(found[2].provider, PROVIDER_ANTIGRAVITY);
         assert_eq!(found[2].suggested_id, "antigravity:agy");
+        assert_eq!(found[3].provider, PROVIDER_ANTIGRAVITY);
+        assert_eq!(found[3].suggested_id, "antigravity:agy-new");
     }
 }

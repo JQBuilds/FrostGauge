@@ -27,6 +27,10 @@ const AGY_DISABLE_AUTO_UPDATE_ENV: &str = "AGY_CLI_DISABLE_AUTO_UPDATE";
 const AGY_DISABLE_AUTO_UPDATE_VALUE: &str = "true";
 /// Undocumented but honored by `agy` 1.6+: points the CLI at an isolated gemini directory.
 const AGY_GEMINI_DIR_ENV: &str = "ANTIGRAVITY_GEMINI_DIR";
+/// Antigravity CLI (agy >= 1.6) stores its unified OAuth token under `$HOME/.gemini/antigravity-cli/`
+/// and ignores `ANTIGRAVITY_GEMINI_DIR` for auth. Isolating an account therefore means running
+/// `agy` with `HOME` pointed at the account folder and `ANTIGRAVITY_GEMINI_DIR=$HOME/.gemini`
+/// (kept for older builds that read the token from that directory directly).
 /// Forces `agy` to read/write its oauth token from `<gemini_dir>/antigravity-cli/antigravity-oauth-token`
 /// instead of the single machine-wide keyring entry, so each directory can hold its own login.
 const AGY_FORCE_FILE_TOKEN_ENV: &str = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
@@ -449,7 +453,8 @@ fn build_agy_command(
     cmd.env("LINES", PTY_ROWS.to_string());
     cmd.env(AGY_DISABLE_AUTO_UPDATE_ENV, AGY_DISABLE_AUTO_UPDATE_VALUE);
     if let Some(dir) = gemini_dir {
-        cmd.env(AGY_GEMINI_DIR_ENV, dir);
+        cmd.env("HOME", dir);
+        cmd.env(AGY_GEMINI_DIR_ENV, dir.join(".gemini"));
         cmd.env(AGY_FORCE_FILE_TOKEN_ENV, "1");
     }
     let path_env = augmented_path_env(agy_path);
@@ -1124,7 +1129,8 @@ fn build_agy_headless_command(
         cmd.env("PATH", path_env);
     }
     if let Some(dir) = gemini_dir {
-        cmd.env(AGY_GEMINI_DIR_ENV, dir);
+        cmd.env("HOME", dir);
+        cmd.env(AGY_GEMINI_DIR_ENV, dir.join(".gemini"));
         cmd.env(AGY_FORCE_FILE_TOKEN_ENV, "1");
     }
     proxy_plan.apply_to_std_command(&mut cmd);
@@ -1444,8 +1450,11 @@ pub fn fetch_live_quota(
     fetch_live_quota_for_dir(custom_agy_path, None, timeout)
 }
 
-/// Fetch live quota for a specific Antigravity account by pointing the unmodified official CLI
-/// at an isolated gemini directory (`ANTIGRAVITY_GEMINI_DIR` + file-backed token storage).
+/// Fetch live quota for a specific Antigravity account by running the unmodified official CLI
+/// with `HOME` set to the isolated account folder (agy >= 1.6 stores its unified token under
+/// `$HOME/.gemini/antigravity-cli/`), plus `ANTIGRAVITY_GEMINI_DIR=$HOME/.gemini` and
+/// file-backed token storage for older builds. An empty/unauthenticated folder now returns a
+/// clear "not signed in" error instead of silently falling back to the default account.
 pub fn fetch_live_quota_for_dir(
     custom_agy_path: Option<&str>,
     gemini_dir: Option<&Path>,
@@ -2250,8 +2259,12 @@ Antigravity CLI 1.5.21
                 .map(|v| v.to_string_lossy().into_owned())
         };
         assert_eq!(
-            find_env(&headless, AGY_GEMINI_DIR_ENV).as_deref(),
+            find_env(&headless, "HOME").as_deref(),
             Some("/tmp/.gemini-work")
+        );
+        assert_eq!(
+            find_env(&headless, AGY_GEMINI_DIR_ENV).as_deref(),
+            Some("/tmp/.gemini-work/.gemini")
         );
         assert_eq!(
             find_env(&headless, AGY_FORCE_FILE_TOKEN_ENV).as_deref(),
@@ -2265,9 +2278,10 @@ Antigravity CLI 1.5.21
                 Some(gemini_dir),
             )
         });
+        assert_eq!(pty.get_env("HOME"), Some(OsStr::new("/tmp/.gemini-work")));
         assert_eq!(
             pty.get_env(AGY_GEMINI_DIR_ENV),
-            Some(OsStr::new("/tmp/.gemini-work"))
+            Some(OsStr::new("/tmp/.gemini-work/.gemini"))
         );
         assert_eq!(
             pty.get_env(AGY_FORCE_FILE_TOKEN_ENV),
@@ -2280,6 +2294,7 @@ Antigravity CLI 1.5.21
             &proxy_plan,
             None,
         );
+        assert!(find_env(&default_headless, "HOME").is_none());
         assert!(find_env(&default_headless, AGY_GEMINI_DIR_ENV).is_none());
         assert!(find_env(&default_headless, AGY_FORCE_FILE_TOKEN_ENV).is_none());
     }

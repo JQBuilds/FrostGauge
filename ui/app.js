@@ -2786,7 +2786,8 @@
     const quoted = `"${dir}"`;
     if (acc.provider === "codex") return `CODEX_HOME=${quoted} codex`;
     if (acc.provider === "antigravity") {
-      return `ANTIGRAVITY_GEMINI_DIR=${quoted} AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`;
+      const geminiDir = `${dir}/.gemini`.replace(/\\/g, "/");
+      return `HOME=${quoted} ANTIGRAVITY_GEMINI_DIR="${geminiDir}" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`;
     }
     return `CLAUDE_CONFIG_DIR=${quoted} claude`;
   }
