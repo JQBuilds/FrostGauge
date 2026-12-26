@@ -4170,7 +4170,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     try {
       await page.waitForSelector("#view-overview:not(.hidden)");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.aurora), "on");
-      assert.equal(await page.$eval("#aurora-stage", (el) => el.querySelectorAll(".aurora-blob").length), 4);
+      assert.equal(await page.$eval("#aurora-stage", (el) => el.querySelectorAll(".aurora-blob").length), 5);
       const animName = await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName);
       assert.equal(animName, "auroraDriftA");
       const sheenAnim = await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName);

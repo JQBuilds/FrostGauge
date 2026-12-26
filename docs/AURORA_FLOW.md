@@ -1,4 +1,4 @@
-# Aurora Flow (流光氛围) — v0.9.1 preview
+# Aurora Flow (流光氛围) — v0.9.2 preview (grainy)
 
 Branch: `feat/aurora-flow` (based on v0.8.0 / `7dae420`). Preview build only — not released; official `main`, `dist/FrostGauge.app` and GitHub Releases remain on v0.8.0. The earlier Quiet Instrument redesign (`feat/ui-quiet-instrument`) was discarded; the v0.8.0 UI is unchanged.
 
@@ -6,11 +6,12 @@ Branch: `feat/aurora-flow` (based on v0.8.0 / `7dae420`). Preview build only —
 
 An optional animated ambient background behind the existing Liquid Glass interface:
 
-- **Four soft radial light fields** (pre-softened gradients, no CSS blur filters) drifting on 20–32s alternating loops with translate/scale/rotate + opacity:
-  - Light: ice blue `#468CFF`, indigo `#7C68FF`, violet `#B078FF`, cyan `#3CC8FF`
-  - Dark: deep blue, indigo, violet, teal at slightly lower alpha
-- **One slowly rotating ribbon sheen** (`auroraSpin`, 58s linear) for a flowing directional feel
-- **Static masked dot grain** at the edges
+- **Five grainy light fields**: each blob is a soft radial color field cut into a fine dot matrix by a CSS mask (≈0.82px dots on a 4px pitch), drifting on 20–32s alternating loops with translate/scale/rotate + opacity:
+  - Light: ice blue `#468CFF`, indigo `#7C68FF`, violet `#B078FF`, cyan `#3CC8FF`, rose `#FF6096`
+  - Dark: deep blue/indigo on top, rose `#F4466E` bottom-left, magenta `#EE4096` bottom-center, violet bottom-right
+- **Stage micro-grain overlay**: three offset micro-dot layers (3.4 / 4.2 / 4.8px pitch) masked to pool at the bottom edge, for extra fine grain density.
+- **Calmer center**: an elliptical mask on `#aurora-stage` dims the center (0.3 alpha) and lets the grain pool at the edges and bottom, so content stays readable.
+- **One slowly rotating ribbon sheen** (`auroraSpin`, 58s linear) for a flowing directional feel.
 - Only `transform` / `opacity` animate; no network assets, no per-card animation, no `backdrop-filter` added.
 
 When Aurora Flow is on, the old static `--lg-glow / --lg-aurora` backdrop is replaced by a calm base (`#e8eef9` light / `#0a0f1a` dark) so the animated field is clearly visible through the translucent glass panels in both Solid and Frosted modes. Turning it off restores the exact v0.8.0 static backdrop.
@@ -34,7 +35,7 @@ When Aurora Flow is on, the old static `--lg-glow / --lg-aurora` backdrop is rep
 
 ## Screenshots
 
-`docs/aurora-flow/before/` = Aurora off (identical to v0.8.0); `docs/aurora-flow/after/` = Aurora on. 10 scenarios each (headless Chromium 1255, DPR 2, mocked Tauri IPC):
+`docs/aurora-flow/before/` = Aurora off (identical to v0.8.0); `docs/aurora-flow/after/` = Aurora on with grainy flow. 10 scenarios each (headless Chromium 1255, DPR 2, mocked Tauri IPC):
 
 - overview light / dark 1040×640
 - overview light / dark 1280×800
@@ -53,7 +54,7 @@ When Aurora Flow is on, the old static `--lg-glow / --lg-aurora` backdrop is rep
 | Clippy (CI flags) | **PASS** (exit 0) | pre-existing style warnings only |
 | E2E Playwright | **PASS** 43/43 | 42 existing v0.8.0 tests + 1 new: aurora toggle/persist, blur pause, reduced motion static, reduce transparency static |
 | Screenshot comparison | **PASS** | 10 before / 10 after, headless Chromium mock (not real WKWebView) |
-| Aurora perf proxy (headless Chromium CDP, 60s each) | **PASS** | main-thread CPU 52.3 ms/min on vs 28.5 ms/min off (Δ 23.8 ms/min ≈ 0.04% of one core); script 0.4 vs 1.7 ms/min; layout count 2/min both; JS heap 3.52 MB both. Raw: `docs/aurora-flow/aurora-measurement.json` |
+| Aurora perf proxy (headless Chromium CDP, 60s each) | **PASS** | main-thread CPU 57.2 ms/min on vs 28.9 ms/min off (Δ 28.3 ms/min ≈ 0.05% of one core); script 0.7 vs 1.1 ms/min; layout count 2/min both; JS heap 3.52 MB both. Raw: `docs/aurora-flow/aurora-measurement.json` |
 | Real WKWebView visual acceptance / 10–30 min desktop CPU+GPU soak | **NOT EXECUTED** | `ps` / `top` / `powermetrics` blocked in this sandbox (`operation not permitted`). Preview app launches and stays alive in demo mode; run manual soak on desktop (commands below). |
 
 ### Manual verification
@@ -70,6 +71,6 @@ FROSTGAUGE_DEMO=1 FROSTGAUGE_DEMO_FROSTED=0 FROSTGAUGE_DEMO_AURORA=off \
 
 ## Preview build
 
-- `dist/FrostGauge-Preview.app` — bundle id `com.jqbuilds.FrostGauge.preview`, version 0.9.1
-- `dist/FrostGauge-Preview-0.9.1-macos-arm64.zip` / `.dmg` / `.sha256`
+- `dist/FrostGauge-Preview.app` — bundle id `com.jqbuilds.FrostGauge.preview`, version 0.9.2
+- `dist/FrostGauge-Preview-0.9.2-macos-arm64.zip` / `.dmg` / `.sha256`
 - Build: `FROSTGAUGE_APP_NAME=FrostGauge-Preview FROSTGAUGE_BUNDLE_ID=com.jqbuilds.FrostGauge.preview ./scripts/build-macos-app.sh`

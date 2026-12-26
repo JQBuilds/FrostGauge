@@ -19,6 +19,9 @@
   pointer-events: none;
   opacity: 0;
   transition: opacity 420ms ease;
+  /* Keep the center calmer for text/data and let the grainy light pool at the edges & bottom. */
+  -webkit-mask-image: radial-gradient(ellipse 80% 74% at 50% 52%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.52) 46%, rgba(0, 0, 0, 0.9) 80%, #000 100%);
+  mask-image: radial-gradient(ellipse 80% 74% at 50% 52%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.52) 46%, rgba(0, 0, 0, 0.9) 80%, #000 100%);
 }
 
 html[data-aurora="on"] .aurora-stage {
@@ -50,7 +53,10 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   background-image: none;
 }
 
-/* ---------- Blobs ---------- */
+/* ---------- Blobs (dotted / grainy light fields) ----------
+   Each blob's smooth radial falloff is broken into a fine dot matrix by a CSS mask:
+   tiny dots (~0.9px on a 4.5px pitch) so the glow reads as dense particle grain that
+   drifts with the light instead of a flat blur. */
 .aurora-blob {
   position: absolute;
   width: 74vmax;
@@ -62,6 +68,12 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   animation-iteration-count: infinite;
   animation-direction: alternate;
   animation-play-state: running;
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0, #000 0.82px, rgba(0, 0, 0, 0) 1.22px);
+  -webkit-mask-size: 4px 4px;
+  -webkit-mask-repeat: repeat;
+  mask-image: radial-gradient(circle at 50% 50%, #000 0, #000 0.82px, rgba(0, 0, 0, 0) 1.22px);
+  mask-size: 4px 4px;
+  mask-repeat: repeat;
 }
 
 .aurora-blob-a {
@@ -123,12 +135,27 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   animation-delay: -18s;
 }
 
+.aurora-blob-e {
+  bottom: -34vmax;
+  left: 30%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 96, 150, 0.62) 0%,
+    rgba(255, 96, 150, 0.3) 42%,
+    rgba(255, 120, 190, 0.08) 66%,
+    rgba(255, 120, 190, 0) 78%
+  );
+  animation-name: auroraDriftE;
+  animation-duration: 22s;
+  animation-delay: -9s;
+}
+
 html[data-theme="dark"] .aurora-blob-a {
   background: radial-gradient(
     closest-side,
-    rgba(54, 104, 235, 0.8) 0%,
-    rgba(54, 104, 235, 0.4) 40%,
-    rgba(54, 104, 235, 0.12) 64%,
+    rgba(54, 104, 235, 0.62) 0%,
+    rgba(54, 104, 235, 0.3) 40%,
+    rgba(54, 104, 235, 0.08) 64%,
     rgba(54, 104, 235, 0) 78%
   );
 }
@@ -136,9 +163,9 @@ html[data-theme="dark"] .aurora-blob-a {
 html[data-theme="dark"] .aurora-blob-b {
   background: radial-gradient(
     closest-side,
-    rgba(92, 76, 225, 0.74) 0%,
-    rgba(92, 76, 225, 0.36) 42%,
-    rgba(92, 76, 225, 0.1) 66%,
+    rgba(92, 76, 225, 0.58) 0%,
+    rgba(92, 76, 225, 0.28) 42%,
+    rgba(92, 76, 225, 0.08) 66%,
     rgba(92, 76, 225, 0) 80%
   );
 }
@@ -146,10 +173,10 @@ html[data-theme="dark"] .aurora-blob-b {
 html[data-theme="dark"] .aurora-blob-c {
   background: radial-gradient(
     closest-side,
-    rgba(32, 160, 225, 0.62) 0%,
-    rgba(48, 130, 215, 0.3) 44%,
-    rgba(60, 110, 210, 0.08) 68%,
-    rgba(60, 100, 200, 0) 80%
+    rgba(244, 70, 110, 0.72) 0%,
+    rgba(232, 66, 128, 0.36) 44%,
+    rgba(210, 70, 160, 0.1) 68%,
+    rgba(210, 70, 160, 0) 80%
   );
 }
 
@@ -161,6 +188,39 @@ html[data-theme="dark"] .aurora-blob-d {
     rgba(116, 90, 225, 0.08) 68%,
     rgba(108, 84, 210, 0) 82%
   );
+}
+
+html[data-theme="dark"] .aurora-blob-e {
+  background: radial-gradient(
+    closest-side,
+    rgba(238, 64, 150, 0.76) 0%,
+    rgba(210, 70, 170, 0.38) 42%,
+    rgba(170, 74, 210, 0.1) 66%,
+    rgba(170, 74, 210, 0) 80%
+  );
+}
+
+/* Fine stage-level grain overlay (dense micro dots, strongest near the bottom edge). */
+.aurora-grain {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(rgba(52, 84, 190, 0.42) 0.75px, rgba(52, 84, 190, 0) 1.05px),
+    radial-gradient(rgba(140, 86, 210, 0.34) 0.65px, rgba(140, 86, 210, 0) 0.98px),
+    radial-gradient(rgba(255, 92, 150, 0.26) 0.7px, rgba(255, 92, 150, 0) 1px);
+  background-size: 3.4px 3.4px, 4.8px 4.8px, 4.2px 4.2px;
+  background-position: 0 0, 1.7px 2.3px, 2.9px 0.8px;
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(ellipse 96% 78% at 50% 104%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 46%, transparent 82%);
+  mask-image: radial-gradient(ellipse 96% 78% at 50% 104%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 46%, transparent 82%);
+}
+
+html[data-theme="dark"] .aurora-grain {
+  background-image:
+    radial-gradient(rgba(255, 140, 178, 0.62) 0.7px, rgba(255, 140, 178, 0) 1px),
+    radial-gradient(rgba(205, 145, 255, 0.48) 0.62px, rgba(205, 145, 255, 0) 0.94px),
+    radial-gradient(rgba(130, 170, 255, 0.36) 0.64px, rgba(130, 170, 255, 0) 0.96px);
+  opacity: 0.68;
 }
 
 /* Slow rotating ribbon sheen adds flowing direction without harsh bands. */
@@ -275,6 +335,21 @@ html[data-theme="dark"] .aurora-dots {
   100% {
     transform: translate3d(-2%, 0, 0) scale(1.08) rotate(-2deg);
     opacity: 0.76;
+  }
+}
+
+@keyframes auroraDriftE {
+  0% {
+    transform: translate3d(-5%, 4%, 0) scale(0.96) rotate(0deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(8%, -5%, 0) scale(1.16) rotate(7deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(1%, 2%, 0) scale(1.04) rotate(1deg);
+    opacity: 0.84;
   }
 }
 
