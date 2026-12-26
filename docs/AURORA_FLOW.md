@@ -1,6 +1,6 @@
-# Aurora Flow (流光氛围) — v0.9.3 preview (single-layer halftone particles)
+# Aurora Flow (流光氛围) — v0.9.3 (single-layer halftone particles)
 
-Branch: `feat/aurora-flow` (based on v0.8.0 / `7dae420`). Preview build only — not released; official `main`, `dist/FrostGauge.app` and GitHub Releases remain on v0.8.0. The earlier Quiet Instrument redesign (`feat/ui-quiet-instrument`) was discarded; the v0.8.0 UI is unchanged.
+Released in v0.9.3 (branch `feat/aurora-flow`, based on v0.8.0 / `7dae420`). The earlier Quiet Instrument redesign (`feat/ui-quiet-instrument`) was discarded; the v0.8.0 UI is unchanged.
 
 ## What it is
 
