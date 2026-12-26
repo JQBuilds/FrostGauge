@@ -20,12 +20,53 @@
   opacity: 0;
   transition: opacity 420ms ease;
   /* Keep the center calmer for text/data and let the grainy light pool at the edges & bottom. */
-  -webkit-mask-image: radial-gradient(ellipse 80% 74% at 50% 52%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.52) 46%, rgba(0, 0, 0, 0.9) 80%, #000 100%);
-  mask-image: radial-gradient(ellipse 80% 74% at 50% 52%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.52) 46%, rgba(0, 0, 0, 0.9) 80%, #000 100%);
+  -webkit-mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.74) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
+  mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.74) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
 }
 
 html[data-aurora="on"] .aurora-stage {
   opacity: 1;
+}
+
+.aurora-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Pre-rendered halftone dot layers (painted once by aurora-particles.js). The flow is
+   pure CSS transform on bitmaps, so per-frame main-thread work is zero after paint. */
+.aurora-particle-layer {
+  position: absolute;
+  left: -20%;
+  top: -20%;
+  width: 140%;
+  height: 140%;
+  display: block;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-play-state: running;
+}
+
+.aurora-particle-layer.layer-a {
+  animation-name: auroraFieldA;
+  animation-duration: 52s;
+}
+
+@keyframes auroraFieldA {
+  0% {
+    transform: translate3d(-1.6%, -1.1%, 0) rotate(-1.8deg) scale(1.03);
+  }
+  50% {
+    transform: translate3d(1.8%, 1.4%, 0) rotate(2deg) scale(1.09);
+  }
+  100% {
+    transform: translate3d(-0.8%, 1.6%, 0) rotate(0.4deg) scale(1.05);
+  }
 }
 
 html[data-aurora="off"] .aurora-stage {
@@ -53,10 +94,7 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   background-image: none;
 }
 
-/* ---------- Blobs (dotted / grainy light fields) ----------
-   Each blob's smooth radial falloff is broken into a fine dot matrix by a CSS mask:
-   tiny dots (~0.9px on a 4.5px pitch) so the glow reads as dense particle grain that
-   drifts with the light instead of a flat blur. */
+/* ---------- Blobs: smooth light fields; the particle dots are painted by aurora-particles.js ---------- */
 .aurora-blob {
   position: absolute;
   width: 74vmax;
@@ -68,12 +106,6 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   animation-iteration-count: infinite;
   animation-direction: alternate;
   animation-play-state: running;
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0, #000 0.82px, rgba(0, 0, 0, 0) 1.22px);
-  -webkit-mask-size: 4px 4px;
-  -webkit-mask-repeat: repeat;
-  mask-image: radial-gradient(circle at 50% 50%, #000 0, #000 0.82px, rgba(0, 0, 0, 0) 1.22px);
-  mask-size: 4px 4px;
-  mask-repeat: repeat;
 }
 
 .aurora-blob-a {
@@ -201,27 +233,7 @@ html[data-theme="dark"] .aurora-blob-e {
 }
 
 /* Fine stage-level grain overlay (dense micro dots, strongest near the bottom edge). */
-.aurora-grain {
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(rgba(52, 84, 190, 0.42) 0.75px, rgba(52, 84, 190, 0) 1.05px),
-    radial-gradient(rgba(140, 86, 210, 0.34) 0.65px, rgba(140, 86, 210, 0) 0.98px),
-    radial-gradient(rgba(255, 92, 150, 0.26) 0.7px, rgba(255, 92, 150, 0) 1px);
-  background-size: 3.4px 3.4px, 4.8px 4.8px, 4.2px 4.2px;
-  background-position: 0 0, 1.7px 2.3px, 2.9px 0.8px;
-  opacity: 0.55;
-  -webkit-mask-image: radial-gradient(ellipse 96% 78% at 50% 104%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 46%, transparent 82%);
-  mask-image: radial-gradient(ellipse 96% 78% at 50% 104%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 46%, transparent 82%);
-}
 
-html[data-theme="dark"] .aurora-grain {
-  background-image:
-    radial-gradient(rgba(255, 140, 178, 0.62) 0.7px, rgba(255, 140, 178, 0) 1px),
-    radial-gradient(rgba(205, 145, 255, 0.48) 0.62px, rgba(205, 145, 255, 0) 0.94px),
-    radial-gradient(rgba(130, 170, 255, 0.36) 0.64px, rgba(130, 170, 255, 0) 0.96px);
-  opacity: 0.68;
-}
 
 /* Slow rotating ribbon sheen adds flowing direction without harsh bands. */
 .aurora-sheen {
@@ -263,20 +275,7 @@ html[data-theme="dark"] .aurora-sheen {
 }
 
 /* Static dot grain at the edges, fading out toward the center. */
-.aurora-dots {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(24, 33, 45, 0.16) 1px, transparent 1.2px);
-  background-size: 20px 20px;
-  opacity: 0.55;
-  -webkit-mask-image: radial-gradient(ellipse 82% 74% at 50% 48%, transparent 22%, rgba(0, 0, 0, 0.75) 100%);
-  mask-image: radial-gradient(ellipse 82% 74% at 50% 48%, transparent 22%, rgba(0, 0, 0, 0.75) 100%);
-}
 
-html[data-theme="dark"] .aurora-dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1.2px);
-  opacity: 0.45;
-}
 
 @keyframes auroraDriftA {
   0% {
@@ -364,13 +363,16 @@ html[data-theme="dark"] .aurora-dots {
 
 /* ---------- Pause / static fallbacks ---------- */
 html[data-window-inactive="true"] .aurora-blob,
-html[data-window-inactive="true"] .aurora-sheen {
+html[data-window-inactive="true"] .aurora-sheen,
+html[data-window-inactive="true"] .aurora-particle-layer {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .aurora-blob,
-  .aurora-sheen {
+  .aurora-sheen,
+  .aurora-particle-layer,
+  .aurora-particle-layer.layer-a {
     animation: none;
   }
   .aurora-blob {
@@ -384,7 +386,9 @@ html[data-window-inactive="true"] .aurora-sheen {
 
 /* Reduce Transparency: solid base + static light field (no motion). */
 html[data-reduce-transparency="true"] .aurora-blob,
-html[data-reduce-transparency="true"] .aurora-sheen {
+html[data-reduce-transparency="true"] .aurora-sheen,
+html[data-reduce-transparency="true"] .aurora-particle-layer,
+html[data-reduce-transparency="true"] .aurora-particle-layer.layer-a {
   animation: none;
 }
 
@@ -397,6 +401,3 @@ html[data-reduce-transparency="true"] .aurora-sheen {
   transform: rotate(24deg);
 }
 
-html[data-reduce-transparency="true"] .aurora-dots {
-  opacity: 0.3;
-}

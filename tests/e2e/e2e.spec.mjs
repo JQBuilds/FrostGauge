@@ -4178,6 +4178,15 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const opacity = await page.$eval(".aurora-blob-a", (el) => parseFloat(getComputedStyle(el).opacity));
       assert.ok(opacity > 0.7, `expected strong aurora blob opacity, got ${opacity}`);
 
+      // Grainy particle field: two pre-rendered halftone dot layers animated by CSS transforms.
+      const particles = await page.evaluate(() => window.__AURORA_PARTICLES__?.state || null);
+      assert.ok(particles && particles.mode === "prerendered", `expected prerendered particles: ${JSON.stringify(particles)}`);
+      assert.equal(particles.layers, 1);
+      assert.ok(particles.dots > 5000, `expected dense dot field, got ${particles.dots}`);
+      const layerAnim = await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationName);
+      assert.equal(layerAnim, "auroraFieldA");
+      assert.equal(await page.$$eval(".aurora-particle-layer", (els) => els.length), 1);
+
       // Blur pauses both blob and sheen animations; focus resumes.
       await page.evaluate(() => window.dispatchEvent(new Event("blur")));
       assert.equal(await page.evaluate(() => document.documentElement.dataset.windowInactive), "true");
@@ -4187,6 +4196,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
       assert.equal(
         await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationPlayState),
+        "paused",
+      );
+      assert.equal(
+        await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationPlayState),
         "paused",
       );
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -4200,6 +4213,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
       assert.equal(
         await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      assert.equal(
+        await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationName),
         "none",
       );
       await page.emulateMedia({ reducedMotion: "no-preference" });
