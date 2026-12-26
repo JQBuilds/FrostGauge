@@ -427,6 +427,11 @@
       surfaceSub: "Native macOS frosted glass (auto-solid when Reduce Transparency is on)",
       surfaceFrosted: "Frosted",
       surfaceSolid: "Solid",
+      uiScaleLabel: "Interface Scale",
+      uiScaleSub: "Scales text and controls inside the main window only; the menu bar, alerts and share cards keep their native sizes.",
+      uiScaleReset: "Reset",
+      auroraLabel: "Aurora Flow",
+      auroraSub: "A slow, low-contrast light field behind the interface. Pauses when Reduce Motion is on or the window is hidden.",
       updateProxySystem: "System Proxy",
       updateProxyCustom: "Custom",
       updateProxyDirect: "Direct",
@@ -932,6 +937,7 @@
       reqBucketChip: (lbl) => `Slice ${lbl}`,
       reqBucketTipHint: "Click to filter",
       reqClearFilters: "Clear filters",
+      reqFiltersBtn: "Filters",
       reqSwitchToE2eBtn: "Switch to End-to-End",
       reqDecodeUnavailableHint:
         "No pure native streaming decode samples in this filter (log-estimated or short buffered turns).",
@@ -1040,6 +1046,11 @@
       surfaceSub: "macOS 原生磨砂玻璃（系统开启减少透明度时自动回退实色）",
       surfaceFrosted: "磨砂玻璃",
       surfaceSolid: "实色标准",
+      uiScaleLabel: "界面缩放",
+      uiScaleSub: "仅缩放主窗口内的文字与控件；菜单栏、通知与分享卡片保持原有尺寸。",
+      uiScaleReset: "恢复默认",
+      auroraLabel: "流光氛围",
+      auroraSub: "界面背后缓慢流动的低对比光场；开启「减少动态效果」或窗口隐藏时自动暂停并降为静态。",
       updateProxySystem: "系统代理",
       updateProxyCustom: "自定义",
       updateProxyDirect: "直连",
@@ -1538,6 +1549,7 @@
       reqBucketChip: (lbl) => `时段 ${lbl}`,
       reqBucketTipHint: "点击筛该时段",
       reqClearFilters: "清除筛选",
+      reqFiltersBtn: "筛选",
       reqSwitchToE2eBtn: "切至端到端查看",
       reqDecodeUnavailableHint:
         "当前范围无原生流式解码样本（仅日志估算或短缓冲请求），可切至端到端口径查看。",
@@ -1980,6 +1992,12 @@
       w += ch.charCodeAt(0) > 255 ? 10.2 : 6.2;
     }
     return w;
+  }
+
+  function maskPath(rawPath) {
+    const raw = String(rawPath || "").trim();
+    if (!raw) return "";
+    return "••••••••••••";
   }
 
   function maskEmail(rawAccount) {
@@ -2549,25 +2567,79 @@
   const UI_BASE_W = 1040;
   const UI_BASE_H = 640;
   let uiScaleRaf = 0;
+  const UI_SCALE_STORAGE_KEY = "frostgauge.uiScale";
+  const AURORA_STORAGE_KEY = "frostgauge.aurora";
+  const ALLOWED_UI_SCALES = [90, 100, 110, 125];
 
-  function applyUiScale() {
+  function normalizeUiScale(raw) {
+    const n = Number(raw);
+    return ALLOWED_UI_SCALES.includes(n) ? n : 100;
+  }
+
+  // Layout width class only. Actual scaling is driven by the --ui-scale CSS token consumed by
+  // quiet.css typography/spacing tokens (no transform/zoom on the app layer, so WebKit never
+  // mis-clips rounded corners or overflows the viewport).
+  function applyUiLayoutClass() {
     uiScaleRaf = 0;
     const w = window.innerWidth || UI_BASE_W;
     const root = document.documentElement;
-    // No whole-page zoom: scaling the app layer made WebKit mis-clip rounded cards and
-    // overflow the viewport on fullscreen. Layout adapts with CSS media queries instead, so
-    // typography and icon sizes stay identical in windowed and fullscreen modes.
-    root.style.setProperty("--ui-scale", "1.0000");
     root.dataset.uiSize = w < 900 ? "compact" : "regular";
-    root.dataset.uiScaled = "false";
+  }
+
+  function applyUiScaleSetting(scale) {
+    const value = normalizeUiScale(scale);
+    const root = document.documentElement;
+    root.style.setProperty("--ui-scale", (value / 100).toFixed(2));
+    root.dataset.uiScale = String(value);
+    document.querySelectorAll("#ui-scale-seg .seg-item").forEach((btn) => {
+      const active = Number(btn.dataset.uiScale) === value;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+    try {
+      window.localStorage?.setItem(UI_SCALE_STORAGE_KEY, String(value));
+    } catch (_) {}
+    return value;
+  }
+
+  function applyAuroraSetting(enabled) {
+    const on = enabled !== false;
+    document.documentElement.dataset.aurora = on ? "on" : "off";
+    const checkbox = $("opt-aurora-enabled");
+    if (checkbox) checkbox.checked = on;
+    try {
+      window.localStorage?.setItem(AURORA_STORAGE_KEY, on ? "on" : "off");
+    } catch (_) {}
+    return on;
+  }
+
+  let auroraWindowActive = true;
+
+  function applyAuroraWindowActivity() {
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    document.documentElement.dataset.windowInactive = hidden || !auroraWindowActive ? "true" : "false";
   }
 
   function setupUiScale() {
-    applyUiScale();
+    applyUiLayoutClass();
     window.addEventListener("resize", () => {
       if (uiScaleRaf) return;
-      uiScaleRaf = requestAnimationFrame(applyUiScale);
+      uiScaleRaf = requestAnimationFrame(applyUiLayoutClass);
     });
+    window.addEventListener("focus", () => {
+      auroraWindowActive = true;
+      applyAuroraWindowActivity();
+    });
+    window.addEventListener("blur", () => {
+      auroraWindowActive = false;
+      applyAuroraWindowActivity();
+    });
+    document.addEventListener("visibilitychange", () => {
+      auroraWindowActive = document.visibilityState !== "hidden";
+      applyAuroraWindowActivity();
+    });
+    auroraWindowActive = typeof document === "undefined" || document.visibilityState !== "hidden";
+    applyAuroraWindowActivity();
   }
 
   function accountProviderLabel(pid) {
@@ -2777,9 +2849,12 @@
     setLabel("btn-account-add", dict.accountsAddBtn);
     setLabel("btn-account-add-login", dict.accountsAddLogin);
     setLabel("lbl-accounts-sort", dict.accountsSortLabel);
+    const maskPaths = !!s.mask_account;
     const rootHint = $("accounts-root-hint");
     if (rootHint) {
-      rootHint.textContent = state.accountsRoot ? dict.accountsRootHint(state.accountsRoot) : "";
+      rootHint.textContent = state.accountsRoot
+        ? dict.accountsRootHint(maskPaths ? maskPath(state.accountsRoot) : state.accountsRoot)
+        : "";
       rootHint.classList.toggle("hidden", !state.accountsRoot);
     }
     const dirInput = $("opt-account-dir");
@@ -2858,7 +2933,7 @@
           ${showBar ? `<div class="account-bar${statusClass}"><span style="width:${clampPct(pct)}%"></span></div>` : ""}
           ${metaBits.length ? `<div class="account-row-meta">${metaBits.map((bit) => `<span class="account-meta-item">${escapeHtml(bit)}</span>`).join("")}</div>` : ""}
           <div class="account-row-sub">
-            <span class="account-dir" title="${escapeHtml(acc.config_dir || "")}">${escapeHtml(acc.config_dir || "")}</span>
+            <span class="account-dir" title="${escapeHtml(maskPaths ? "" : acc.config_dir || "")}">${escapeHtml(maskPaths ? maskPath(acc.config_dir) : acc.config_dir || "")}</span>
             ${st.last_error ? `<span class="account-error" title="${escapeHtml(st.last_error)}">${escapeHtml(st.last_error)}</span>` : ""}
           </div>
           <div class="account-row-actions">${actions}</div>
@@ -3367,6 +3442,11 @@
     setText("sub-surface", dict.surfaceSub);
     setText("btn-frosted-on", dict.surfaceFrosted);
     setText("btn-frosted-off", dict.surfaceSolid);
+    setText("lbl-ui-scale", dict.uiScaleLabel);
+    setText("sub-ui-scale", dict.uiScaleSub);
+    setText("btn-ui-scale-reset", dict.uiScaleReset);
+    setText("lbl-aurora", dict.auroraLabel);
+    setText("sub-aurora", dict.auroraSub);
     syncThemeControls();
 
     setText("lbl-refresh", dict.settingsRefresh);
@@ -4161,7 +4241,9 @@
       ? `<span class="skel kpi-val-skel"></span><span class="kpi-unit">${escapeHtml(dict.kpiOffline)}</span>`
       : `<span class="kpi-val">${escapeHtml(tokVal)}</span><span class="kpi-unit">${escapeHtml(dict.kpiOffline)}</span>`;
 
-    $("inline-kpis").innerHTML = `
+    const inlineKpisEl = $("inline-kpis");
+    inlineKpisEl.classList.toggle("is-balance", !!balInfo);
+    inlineKpisEl.innerHTML = `
       <div class="kpi-item">
         <span class="kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
@@ -7101,6 +7183,7 @@
 
     let detectedCount = 0;
     let customCount = 0;
+    const maskPaths = !!s.mask_account;
     PROVIDERS.forEach((pid) => {
       const meta = getProviderMeta(pid);
       const pState = getProviderState(view, pid);
@@ -7127,8 +7210,9 @@
       }
       if (statusEl) {
         if (pState?.detected_path) {
-          statusEl.textContent = pState.detected_path;
-          statusEl.title = pState.detected_path;
+          const shownPath = maskPaths ? maskPath(pState.detected_path) : pState.detected_path;
+          statusEl.textContent = shownPath;
+          statusEl.title = shownPath;
           statusEl.classList.add("found");
         } else if (hasLocalLogsOnly) {
           statusEl.textContent = dict.localLogsActive;
@@ -8057,6 +8141,8 @@
       ? view.settings.frosted_glass
       : IS_MAC;
     applyFrostedSurface(defaultFrosted, view?.reduce_transparency === true || isSystemReducedTransparency());
+    applyUiScaleSetting(view?.settings?.ui_scale);
+    applyAuroraSetting(view?.settings?.aurora_enabled);
     applyStaticStrings();
 
     // Hydrate cached scoped token report BEFORE rendering so returning providers show instantly
@@ -9740,12 +9826,15 @@
     ];
     const presetsHtml =
       subTab === "logs"
-        ? `<div class="req-preset-strip" role="group">${presetDefs
-            .map(
-              (p) =>
-                `<button type="button" class="req-chip-btn ${state.reqPreset === p.id ? "active" : ""}" data-req-preset="${p.id}"${p.tip ? ` title="${escapeHtml(p.tip)}"` : ""}>${escapeHtml(p.label)}</button>`
-            )
-            .join("")}</div>`
+        ? `<details class="req-filter-details" id="req-filter-details"${window.innerWidth >= 900 ? " open" : ""}>
+            <summary class="req-filter-summary">${escapeHtml(dict.reqFiltersBtn)}</summary>
+            <div class="req-preset-strip" role="group">${presetDefs
+              .map(
+                (p) =>
+                  `<button type="button" class="req-chip-btn ${state.reqPreset === p.id ? "active" : ""}" data-req-preset="${p.id}"${p.tip ? ` title="${escapeHtml(p.tip)}"` : ""}>${escapeHtml(p.label)}</button>`
+              )
+              .join("")}</div>
+          </details>`
         : "";
 
     const legendText = isDecodeMode ? dict.reqLegendDecode : dict.reqLegendE2e;
@@ -11024,6 +11113,29 @@
         await saveSettingsPatch({ frosted_glass: nextFrosted });
       });
     });
+
+    document.querySelectorAll("#ui-scale-seg .seg-item").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const nextScale = applyUiScaleSetting(btn.dataset.uiScale);
+        await saveSettingsPatch({ ui_scale: nextScale });
+      });
+    });
+
+    const uiScaleResetBtn = $("btn-ui-scale-reset");
+    if (uiScaleResetBtn) {
+      uiScaleResetBtn.addEventListener("click", async () => {
+        applyUiScaleSetting(100);
+        await saveSettingsPatch({ ui_scale: 100 });
+      });
+    }
+
+    const auroraCheckbox = $("opt-aurora-enabled");
+    if (auroraCheckbox) {
+      auroraCheckbox.addEventListener("change", async () => {
+        const nextAurora = applyAuroraSetting(auroraCheckbox.checked);
+        await saveSettingsPatch({ aurora_enabled: nextAurora });
+      });
+    }
 
     if (typeof window !== "undefined" && window.matchMedia) {
       const rtQuery = window.matchMedia("(prefers-reduced-transparency: reduce)");

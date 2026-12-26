@@ -6,9 +6,16 @@
     <title>FrostGauge</title>
     <script src="./theme-init.js"></script>
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./quiet.css" />
     <link rel="stylesheet" href="./replay.css" />
   </head>
   <body>
+    <div class="aurora-stage" id="aurora-stage" aria-hidden="true">
+      <div class="aurora-blob aurora-blob-a"></div>
+      <div class="aurora-blob aurora-blob-b"></div>
+      <div class="aurora-blob aurora-blob-c"></div>
+      <div class="aurora-dots"></div>
+    </div>
     <div class="shell" id="app">
       <!-- Left Primary Sidebar: Brand + Usage Sources + Global Actions -->
       <aside class="sidebar" id="sidebar" aria-label="Usage Sources">
@@ -760,6 +767,32 @@
                       </div>
                     </div>
                   </div>
+
+                  <div class="settings-row">
+                    <div class="settings-row-copy">
+                      <span class="settings-row-title" id="lbl-ui-scale"></span>
+                      <span class="settings-row-sub" id="sub-ui-scale"></span>
+                    </div>
+                    <div class="settings-row-control">
+                      <div class="seg-group settings-seg seg-4" id="ui-scale-seg" role="radiogroup" aria-labelledby="lbl-ui-scale">
+                        <button type="button" class="seg-item" data-ui-scale="90" role="radio" aria-checked="false">90%</button>
+                        <button type="button" class="seg-item" data-ui-scale="100" role="radio" aria-checked="true">100%</button>
+                        <button type="button" class="seg-item" data-ui-scale="110" role="radio" aria-checked="false">110%</button>
+                        <button type="button" class="seg-item" data-ui-scale="125" role="radio" aria-checked="false">125%</button>
+                      </div>
+                      <button type="button" class="pill-btn-ghost pill-btn-sm" id="btn-ui-scale-reset"></button>
+                    </div>
+                  </div>
+
+                  <label class="settings-row settings-row-clickable" for="opt-aurora-enabled">
+                    <span class="settings-row-copy">
+                      <span class="settings-row-title" id="lbl-aurora"></span>
+                      <span class="settings-row-sub" id="sub-aurora"></span>
+                    </span>
+                    <span class="mini-switch">
+                      <input type="checkbox" id="opt-aurora-enabled" />
+                    </span>
+                  </label>
 
                   <div class="settings-row">
                     <div class="settings-row-copy">

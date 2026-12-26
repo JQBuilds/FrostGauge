@@ -455,6 +455,8 @@ function installMockTauriInitScript(mockOptions = {}) {
   const settings = {
     language: opts.language || "zh",
     theme: "light",
+    ui_scale: 100,
+    aurora_enabled: true,
     refresh_mode: "random",
     random_refresh_tier: "balanced",
     refresh_interval_minutes: 30,
@@ -1096,6 +1098,7 @@ function installMockTauriInitScript(mockOptions = {}) {
     settings: { ...settings, hidden_providers: [...settings.hidden_providers] },
     resolved_language: settings.language === "en" ? "en" : "zh",
     resolved_theme: getResolvedTheme(),
+    reduce_transparency: !!opts.reduceTransparency,
     refreshing: false,
     last_error: null,
     cooldown_remaining_secs: null,
@@ -4153,6 +4156,193 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         const el = document.querySelector("#accounts-notice");
         return el && el.textContent.includes("Refreshed 3 account(s)");
       });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("applies UI scale and Aurora Flow preferences with motion and transparency fallbacks", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 720 }, {
+      platform: "MacIntel",
+      language: "en",
+      initialSettings: { frosted_glass: false },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.aurora), "on");
+      assert.equal(await page.$eval("#aurora-stage", (el) => !!el.querySelector(".aurora-blob-a")), true);
+      const animName = await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName);
+      assert.ok(animName.startsWith("auroraDrift"), `expected aurora drift animation, got ${animName}`);
+
+      // Blur pauses the ambient animation; focus resumes it.
+      await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.windowInactive), "true");
+      assert.equal(
+        await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationPlayState),
+        "paused",
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.windowInactive), "false");
+
+      // Reduced motion falls back to a static field.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(
+        await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+
+      await page.click("#nav-settings");
+      await page.waitForSelector("#settings-panel-general:not(.hidden)");
+
+      // UI scale setting updates tokens and persists through update_settings.
+      await page.click('#ui-scale-seg .seg-item[data-ui-scale="125"]');
+      await page.waitForFunction(() => document.documentElement.dataset.uiScale === "125");
+      const scaled = await page.evaluate(() => ({
+        scaleVar: getComputedStyle(document.documentElement).getPropertyValue("--ui-scale").trim(),
+        bodyFont: parseFloat(getComputedStyle(document.body).fontSize),
+        active: document.querySelector('#ui-scale-seg .seg-item[data-ui-scale="125"]').classList.contains("active"),
+      }));
+      assert.equal(scaled.scaleVar, "1.25");
+      assert.ok(scaled.bodyFont >= 16 && scaled.bodyFont <= 17, `expected 125% body font, got ${scaled.bodyFont}`);
+      assert.equal(scaled.active, true);
+      const savedScale = await page.evaluate(() =>
+        window.__VIBEBAR_E2E_LOG__.filter((e) => e.cmd === "update_settings").some((e) => e.args?.settings?.ui_scale === 125),
+      );
+      assert.equal(savedScale, true);
+
+      await page.click("#btn-ui-scale-reset");
+      await page.waitForFunction(() => document.documentElement.dataset.uiScale === "100");
+      assert.equal(
+        await page.evaluate(() => document.documentElement.style.getPropertyValue("--ui-scale")),
+        "1.00",
+      );
+
+      // Aurora toggle persists and hides the ambient stage.
+      assert.equal(await page.isChecked("#opt-aurora-enabled"), true);
+      await page.click("label[for='opt-aurora-enabled']");
+      await page.waitForFunction(() => document.documentElement.dataset.aurora === "off");
+      assert.equal(await page.$eval("#aurora-stage", (el) => getComputedStyle(el).display), "none");
+      const savedAurora = await page.evaluate(() =>
+        window.__VIBEBAR_E2E_LOG__.filter((e) => e.cmd === "update_settings").some((e) => e.args?.settings?.aurora_enabled === false),
+      );
+      assert.equal(savedAurora, true);
+      await page.click("label[for='opt-aurora-enabled']");
+      await page.waitForFunction(() => document.documentElement.dataset.aurora === "on");
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+
+    // Reduce Transparency: aurora becomes a static solid fallback.
+    const reduced = await openPage("index.html", { width: 1040, height: 640 }, {
+      platform: "MacIntel",
+      reduceTransparency: true,
+      initialSettings: { frosted_glass: true, aurora_enabled: true },
+    });
+    try {
+      await reduced.page.waitForSelector("#view-overview:not(.hidden)");
+      assert.equal(await reduced.page.evaluate(() => document.documentElement.dataset.reduceTransparency), "true");
+      assert.equal(await reduced.page.evaluate(() => document.documentElement.dataset.frosted), "off");
+      assert.equal(
+        await reduced.page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      assert.deepEqual(reduced.errors, []);
+    } finally {
+      await reduced.context.close();
+    }
+  });
+
+  it("stacks and scrolls cleanly without horizontal overflow across window sizes", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 }, {
+      platform: "MacIntel",
+      language: "zh",
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      const sizes = [
+        [700, 460],
+        [800, 600],
+        [1040, 640],
+        [1040, 720],
+        [1280, 800],
+        [1440, 900],
+      ];
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(120);
+        await page.click("#nav-overview");
+        await page.waitForSelector("#view-overview:not(.hidden)");
+        await assertNoHorizontalOverflow(page, `overview ${width}x${height}`);
+        if (width <= 900) {
+          const stacked = await page.evaluate(() => {
+            const gauge = document.querySelector(".gauge-card").getBoundingClientRect();
+            const analytics = document.querySelector(".analytics-card").getBoundingClientRect();
+            return { gaugeBottom: gauge.bottom, analyticsTop: analytics.top };
+          });
+          assert.ok(
+            stacked.analyticsTop >= stacked.gaugeBottom - 1,
+            `${width}x${height}: analytics card overlaps gauge (${JSON.stringify(stacked)})`,
+          );
+        }
+        await page.click("#nav-models");
+        await page.waitForSelector("#view-models:not(.hidden)");
+        await assertNoHorizontalOverflow(page, `models ${width}x${height}`);
+        await page.click("#nav-requests");
+        await page.waitForSelector("#view-requests:not(.hidden)");
+        await assertNoHorizontalOverflow(page, `requests ${width}x${height}`);
+        await page.click("#nav-settings");
+        await page.waitForSelector("#view-settings:not(.hidden)");
+        await assertNoHorizontalOverflow(page, `settings ${width}x${height}`);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("masks account and CLI paths when privacy mode is enabled", async () => {
+    const now = new Date().toISOString();
+    const accounts = [
+      { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/Library/Application Support/frostgauge/accounts/claude/work", enabled: true, main: true },
+    ];
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 720 }, {
+      platform: "MacIntel",
+      language: "zh",
+      initialSettings: { active_provider: "claude", accounts, mask_account: true },
+      accountRuntime: {
+        "claude:work": { snapshot: { provider: "claude", source: "official_cli", agy_binary: "", cli_version: "1.4.2", account: "demo@example.com", plan: "Pro", fetched_at: now, cached: false, groups: [{ name: "Claude", models: [], weekly: { remaining_percent: 72, used_percent: 28, status_text: "", resets_in: "3d 2h" }, five_hour: null }] }, refreshing: false, last_error: null, last_attempt_at: now },
+      },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#accounts-pool:not(.hidden)");
+      const masked = await page.evaluate(() => ({
+        dir: document.querySelector(".account-dir")?.textContent.trim(),
+        dirTitle: document.querySelector(".account-dir")?.getAttribute("title"),
+        rootHint: document.getElementById("accounts-root-hint")?.textContent.trim(),
+      }));
+      assert.equal(masked.dir, "••••••••••••");
+      assert.equal(masked.dirTitle, "");
+      assert.ok(masked.rootHint.includes("••••"), `root hint should be masked: ${masked.rootHint}`);
+      assert.equal(masked.rootHint.includes("/Users/"), false);
+
+      await page.click("#tab-settings-general");
+      await page.waitForSelector("#settings-panel-general:not(.hidden)");
+      await page.click("label[for='opt-mask-account']");
+      await page.waitForTimeout(120);
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#accounts-pool:not(.hidden)");
+      const revealed = await page.evaluate(() => ({
+        dir: document.querySelector(".account-dir")?.textContent.trim(),
+        rootHint: document.getElementById("accounts-root-hint")?.textContent.trim(),
+      }));
+      assert.equal(revealed.dir, "/Users/demo/Library/Application Support/frostgauge/accounts/claude/work");
+      assert.ok(revealed.rootHint.includes("/Users/demo"));
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

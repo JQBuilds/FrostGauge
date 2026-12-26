@@ -34,4 +34,24 @@
   document.documentElement.dataset.themePref = pref;
   document.documentElement.dataset.frosted = frosted && !reducedTransparency ? "on" : "off";
   document.documentElement.dataset.reduceTransparency = reducedTransparency ? "true" : "false";
+
+  // Main-window-only presentation preferences (hover/toast windows keep their native sizes).
+  const isAuxWindow = /(?:hover|toast)\.html/i.test(window.location.pathname || "");
+  if (!isAuxWindow) {
+    let scale = 100;
+    try {
+      const rawScale = Number(window.localStorage && window.localStorage.getItem("frostgauge.uiScale"));
+      if ([90, 100, 110, 125].includes(rawScale)) scale = rawScale;
+    } catch (_) {}
+    document.documentElement.style.setProperty("--ui-scale", (scale / 100).toFixed(2));
+    document.documentElement.dataset.uiScale = String(scale);
+
+    let aurora = true;
+    try {
+      const rawAurora = window.localStorage && window.localStorage.getItem("frostgauge.aurora");
+      if (rawAurora === "off") aurora = false;
+    } catch (_) {}
+    document.documentElement.dataset.aurora = aurora ? "on" : "off";
+    document.documentElement.dataset.windowInactive = "false";
+  }
 })();

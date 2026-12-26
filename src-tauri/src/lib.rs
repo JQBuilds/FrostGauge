@@ -3972,6 +3972,8 @@ async fn update_settings(
     language: Option<String>,
     theme: Option<String>,
     frosted_glass: Option<bool>,
+    ui_scale: Option<u16>,
+    aurora_enabled: Option<bool>,
     refresh_mode: Option<String>,
     random_refresh_tier: Option<String>,
     refresh_interval_minutes: Option<u32>,
@@ -4032,6 +4034,8 @@ async fn update_settings(
                 language: language.unwrap_or(current.language),
                 theme: theme.unwrap_or(current.theme),
                 frosted_glass: frosted_glass.unwrap_or(current.frosted_glass),
+                ui_scale: ui_scale.unwrap_or(current.ui_scale),
+                aurora_enabled: aurora_enabled.unwrap_or(current.aurora_enabled),
                 refresh_mode: refresh_mode.unwrap_or(current.refresh_mode),
                 random_refresh_tier: random_refresh_tier.unwrap_or(current.random_refresh_tier),
                 refresh_interval_minutes: refresh_interval_minutes

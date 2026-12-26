@@ -118,6 +118,18 @@ pub fn build_demo_settings() -> AppSettings {
             _ => {}
         }
     }
+    if let Ok(aurora) = std::env::var("FROSTGAUGE_DEMO_AURORA") {
+        match aurora.trim().to_ascii_lowercase().as_str() {
+            "0" | "false" | "off" | "no" => settings.aurora_enabled = false,
+            "1" | "true" | "on" | "yes" => settings.aurora_enabled = true,
+            _ => {}
+        }
+    }
+    if let Ok(scale) = std::env::var("FROSTGAUGE_DEMO_SCALE") {
+        if let Ok(parsed) = scale.trim().parse::<u16>() {
+            settings.ui_scale = storage::normalize_ui_scale(parsed);
+        }
+    }
     if let Ok(tray_preset) = std::env::var("FROSTGAUGE_DEMO_TRAY") {
         match tray_preset.trim().to_ascii_lowercase().as_str() {
             "dsh-only" => {

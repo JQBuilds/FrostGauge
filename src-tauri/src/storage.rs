@@ -140,6 +140,17 @@ pub fn sanitize_tray_quota_providers(raw: &[String], hidden_providers: &[String]
     selected
 }
 
+/// Allowed main-window UI scale percentages; anything else falls back to 100%.
+pub const ALLOWED_UI_SCALES: [u16; 4] = [90, 100, 110, 125];
+
+pub fn normalize_ui_scale(raw: u16) -> u16 {
+    if ALLOWED_UI_SCALES.contains(&raw) {
+        raw
+    } else {
+        100
+    }
+}
+
 pub fn normalize_theme(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "light" => "light".to_string(),
@@ -315,6 +326,10 @@ pub struct AppSettings {
     /// Enable native macOS frosted glass vibrancy (`NSVisualEffectView`) when supported and
     /// OS "Reduce Transparency" is not enabled. Set to `false` for crisp solid surfaces.
     pub frosted_glass: bool,
+    /// Main-window UI scale in percent: 90, 100, 110, or 125 (default 100).
+    pub ui_scale: u16,
+    /// Enable the ambient "Aurora Flow" background effect on the main window (default true).
+    pub aurora_enabled: bool,
     /// Refresh strategy: "random" (default), "fixed", or "manual".
     pub refresh_mode: String,
     /// Random refresh cadence tier, normalized by `normalize_random_tier`.
@@ -389,6 +404,8 @@ impl Default for AppSettings {
             language: "auto".to_string(),
             theme: "system".to_string(),
             frosted_glass: cfg!(target_os = "macos"),
+            ui_scale: 100,
+            aurora_enabled: true,
             refresh_mode: REFRESH_MODE_RANDOM.to_string(),
             random_refresh_tier: RANDOM_TIER_BALANCED.to_string(),
             refresh_interval_minutes: DEFAULT_FIXED_INTERVAL_MINUTES,
@@ -433,6 +450,7 @@ impl AppSettings {
             _ => "auto".to_string(),
         };
         self.theme = normalize_theme(&self.theme);
+        self.ui_scale = normalize_ui_scale(self.ui_scale);
         self.refresh_mode = normalize_refresh_mode(&self.refresh_mode).to_string();
         self.random_refresh_tier = normalize_random_tier(&self.random_refresh_tier).to_string();
         if !ALLOWED_FIXED_INTERVALS.contains(&self.refresh_interval_minutes) {
@@ -985,15 +1003,42 @@ mod tests {
             refresh_interval_minutes: 1,
             custom_agy_path: Some("   ".to_string()),
             alert_thresholds: vec![0, 99],
+            ui_scale: 137,
+            aurora_enabled: false,
             ..AppSettings::default()
         }
         .sanitize();
+        assert_eq!(bad.ui_scale, 100);
+        assert!(!bad.aurora_enabled);
         assert_eq!(bad.language, "auto");
         assert_eq!(bad.refresh_mode, REFRESH_MODE_RANDOM);
         assert_eq!(bad.random_refresh_tier, RANDOM_TIER_BALANCED);
         assert_eq!(bad.refresh_interval_minutes, 30);
         assert_eq!(bad.custom_agy_path, None);
         assert_eq!(bad.alert_thresholds, vec![10, 5]);
+    }
+
+    #[test]
+    fn preserves_supported_ui_scales_and_defaults_others() {
+        for scale in [90u16, 100, 110, 125] {
+            let settings = AppSettings {
+                ui_scale: scale,
+                ..AppSettings::default()
+            }
+            .sanitize();
+            assert_eq!(settings.ui_scale, scale);
+        }
+        for bad in [0u16, 80, 105, 150, 200] {
+            let settings = AppSettings {
+                ui_scale: bad,
+                ..AppSettings::default()
+            }
+            .sanitize();
+            assert_eq!(settings.ui_scale, 100);
+        }
+        let defaults = AppSettings::default();
+        assert_eq!(defaults.ui_scale, 100);
+        assert!(defaults.aurora_enabled);
     }
 
     #[test]
