@@ -197,3 +197,14 @@ pub struct AccountProfile {
 - OpenQuota：https://github.com/deviffyy/OpenQuota （MIT）
 - piaz-switch：https://github.com/benpiaz/piaz-switch （NOASSERTION：MIT + Commons Clause，不复制代码）
 - CodeZeno/Claude-Code-Usage-Monitor：https://github.com/CodeZeno/Claude-Code-Usage-Monitor （MIT）
+
+## 8. 直接读取 Orca 已添加的账号（v0.6）
+
+- **Orca 账号落盘位置（macOS）**：Electron `userData` 为 `~/Library/Application Support/orca`（Windows `%APPDATA%/orca`，Linux `~/.config/orca`）。
+  - **Codex 托管账号**：`codex-accounts/<uuid>/home`（即 `CODEX_HOME`，内含 `config.toml` / `auth.json` / `sessions`）。
+  - **Claude 托管账号**：`claude-profiles/<uuid>/home`（即 `CLAUDE_CONFIG_DIR`，新版可能使用 `claude-accounts/<uuid>/home`，两种都扫描）。
+  - **Antigravity 账号**：`antigravity-accounts/vault` 是 v10 加密文件，Orca 通过切换共享 `agy` 登录使用；不读取/不解密，保持 Zero-OAuth。
+- **FrostGauge 做法**：`accounts::discover_orca_accounts_in` 扫描上述 `codex-accounts` / `claude-profiles` / `claude-accounts` 目录，校验结构后作为额外账号返回（`codex:orca-<uuid8>` / `claude:orca-<uuid8>`）；`discover_accounts` 已合并 Orca 结果，设置页「扫描本地目录」直接可见并一键导入。
+- **标签来源**：只读 Orca `profiles/local-default/profile-state.db` 中 `settings` 文档的非敏感字段（`managedAccountDisplayNames`、`workspaceLabel`、`organizationName`、`email` 取 @ 前部分），数据库缺失/被锁/结构变化时回退为 `Orca Codex <id>`；绝不读取凭证文件或加密 vault。
+- **查询方式不变**：导入后仍是 `CODEX_HOME` / `CLAUDE_CONFIG_DIR` 指向该目录后调用未修改官方 CLI 查额度；不复制/不修改凭证，不切换 Orca 或本机登录。Orca 运行中同时查询可能共享其 `auth.lock`，官方 CLI 自身会处理。
+- **本机实测**：Orca 数据中仅发现 1 个 Codex 托管账号（`Personal (Plus)`，`.../orca/codex-accounts/df4149c9.../home`）；Claude 托管目录为空；Antigravity 的 3 个账号在加密 vault 中无法导入，需用 `~/.gemini-*` 独立登录。
