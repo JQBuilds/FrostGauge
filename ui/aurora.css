@@ -54,18 +54,18 @@ html[data-aurora="on"] .aurora-stage {
 
 .aurora-particle-layer.layer-a {
   animation-name: auroraFieldA;
-  animation-duration: 52s;
+  animation-duration: 34s;
 }
 
 @keyframes auroraFieldA {
   0% {
-    transform: translate3d(-1.6%, -1.1%, 0) rotate(-1.8deg) scale(1.03);
+    transform: translate3d(-4.2%, -3%, 0) rotate(-4deg) scale(1.02);
   }
   50% {
-    transform: translate3d(1.8%, 1.4%, 0) rotate(2deg) scale(1.09);
+    transform: translate3d(4.4%, 3.4%, 0) rotate(4.2deg) scale(1.13);
   }
   100% {
-    transform: translate3d(-0.8%, 1.6%, 0) rotate(0.4deg) scale(1.05);
+    transform: translate3d(-1.8%, 2.2%, 0) rotate(1.4deg) scale(1.06);
   }
 }
 
@@ -119,7 +119,7 @@ html[data-aurora="on"][data-frosted="on"] .shell {
     rgba(70, 140, 255, 0) 76%
   );
   animation-name: auroraDriftA;
-  animation-duration: 20s;
+  animation-duration: 16s;
 }
 
 .aurora-blob-b {
@@ -133,7 +133,7 @@ html[data-aurora="on"][data-frosted="on"] .shell {
     rgba(124, 104, 255, 0) 78%
   );
   animation-name: auroraDriftB;
-  animation-duration: 24s;
+  animation-duration: 19s;
   animation-delay: -6s;
 }
 
@@ -148,7 +148,7 @@ html[data-aurora="on"][data-frosted="on"] .shell {
     rgba(120, 150, 255, 0) 78%
   );
   animation-name: auroraDriftC;
-  animation-duration: 28s;
+  animation-duration: 22s;
   animation-delay: -12s;
 }
 
@@ -163,7 +163,7 @@ html[data-aurora="on"][data-frosted="on"] .shell {
     rgba(150, 120, 255, 0) 80%
   );
   animation-name: auroraDriftD;
-  animation-duration: 32s;
+  animation-duration: 26s;
   animation-delay: -18s;
 }
 
@@ -178,7 +178,7 @@ html[data-aurora="on"][data-frosted="on"] .shell {
     rgba(255, 120, 190, 0) 78%
   );
   animation-name: auroraDriftE;
-  animation-duration: 22s;
+  animation-duration: 17s;
   animation-delay: -9s;
 }
 
@@ -255,7 +255,7 @@ html[data-theme="dark"] .aurora-blob-e {
   );
   opacity: 0.85;
   will-change: transform;
-  animation: auroraSpin 58s linear infinite;
+  animation: auroraSpin 42s linear infinite;
   -webkit-mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.35) 58%, transparent 82%);
   mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.35) 58%, transparent 82%);
 }

@@ -770,6 +770,10 @@
       accountsAdded: (n) => `Added ${n} account(s)`,
       accountsInvalidDir: "Enter an account name or a config folder path",
       accountsRefreshing: "Refreshing…",
+      accountsSearchPlaceholder: "Search accounts or folders",
+      accountsNoMatch: "No accounts match your search",
+      accountsMenuTitle: "More actions",
+      accountsAddProviderTitle: "Add an account for this CLI",
       accountsSortLabel: "Sort",
       accountsSortDefault: "Main first",
       accountsSortTightest: "Tightest first",
@@ -1379,6 +1383,10 @@
       accountsAdded: (n) => `已添加 ${n} 个账号`,
       accountsInvalidDir: "请输入账号名称或配置目录路径",
       accountsRefreshing: "刷新中…",
+      accountsSearchPlaceholder: "搜索账号或目录",
+      accountsNoMatch: "没有匹配的账号",
+      accountsMenuTitle: "更多操作",
+      accountsAddProviderTitle: "为该 CLI 添加账号",
       accountsSortLabel: "排序",
       accountsSortDefault: "主账号优先",
       accountsSortTightest: "最紧优先",
@@ -1741,6 +1749,8 @@
     accountView: {}, // per-provider selected account id for the overview gauge ("__default__" = default account)
     accountsRoot: "", // dedicated FrostGauge-managed accounts folder (<app data>/accounts)
     accountsSort: "default", // account pool sort: default | tightest | earliest | name
+    accountsQuery: "", // client-side search filter for the multi-account panel
+    accountsCollapsed: {}, // provider sections collapsed in the multi-account panel
     tokenScope: "current", // "current" | "all"
     tokenRange: "last_7d", // "today" | "last_7d" | "last_30d" | "last_180d"
     tokenChartMode: "usage", // "usage" | "models"
@@ -2804,12 +2814,78 @@
     }
   }
 
+  function accountProviderIcon(pid) {
+    return pid === "codex"
+      ? "./icons/codex-color.svg"
+      : pid === "antigravity"
+        ? "./icons/antigravity-color.svg"
+        : "./icons/claude-color.svg";
+  }
+
+  let accountMenuOpenedAt = 0;
+
+  function closeAccountMenu() {
+    const menu = $("account-action-menu");
+    if (menu) {
+      menu.classList.add("hidden");
+      menu.innerHTML = "";
+    }
+    document.querySelectorAll("[data-account-menu-btn][aria-expanded='true']").forEach((btn) => {
+      btn.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function openAccountMenu(anchor, accountId) {
+    if (!state.view) return;
+    const accounts = Array.isArray(state.view.settings?.accounts) ? state.view.settings.accounts : [];
+    const acc = accounts.find((a) => a.id === accountId);
+    const menu = $("account-action-menu");
+    if (!acc || !menu) return;
+    const dict = t();
+    const disabled = acc.enabled === false;
+    const items = disabled
+      ? [
+          ["toggle", dict.accountsEnable, ""],
+          ["remove", dict.accountsRemove, " is-danger"],
+        ]
+      : [
+          ["login", dict.accountsLogin, ""],
+          ["refresh", dict.accountsRefresh, ""],
+          ...(acc.main ? [] : [["main", dict.accountsSetMain, ""]]),
+          ["copy-launch", dict.accountsCopyLaunch, ""],
+          ["toggle", dict.accountsDisable, ""],
+          ["remove", dict.accountsRemove, " is-danger"],
+        ];
+    menu.innerHTML = items
+      .map(
+        ([action, label, cls]) =>
+          `<button type="button" class="account-action-item${cls}" role="menuitem" data-account-action="${action}" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(label)}</button>`
+      )
+      .join("");
+    menu.classList.remove("hidden");
+    const rect = anchor.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    let left = rect.right - menuRect.width;
+    left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, left));
+    let top = rect.bottom + 6;
+    if (top + menuRect.height > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - menuRect.height - 6);
+    }
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    accountMenuOpenedAt = Date.now();
+    anchor.setAttribute("aria-expanded", "true");
+    const first = menu.querySelector("button");
+    if (first && typeof first.focus === "function") first.focus({ preventScroll: true });
+  }
+
   function renderAccountsSettings(view) {
     const dict = t();
     const s = view?.settings || {};
     const accounts = Array.isArray(s.accounts) ? s.accounts : [];
     const list = $("accounts-list");
     if (!list) return;
+    closeAccountMenu();
     const setLabel = (id, text) => {
       const el = $(id);
       if (el) el.textContent = text;
@@ -2820,9 +2896,19 @@
     setLabel("btn-account-add", dict.accountsAddBtn);
     setLabel("btn-account-add-login", dict.accountsAddLogin);
     setLabel("lbl-accounts-sort", dict.accountsSortLabel);
+    const searchInput = $("accounts-search");
+    if (searchInput) {
+      searchInput.placeholder = dict.accountsSearchPlaceholder;
+      searchInput.setAttribute("aria-label", dict.accountsSearchPlaceholder);
+      if (document.activeElement !== searchInput && searchInput.value !== (state.accountsQuery || "")) {
+        searchInput.value = state.accountsQuery || "";
+      }
+    }
     const rootHint = $("accounts-root-hint");
     if (rootHint) {
-      rootHint.textContent = state.accountsRoot ? dict.accountsRootHint(state.accountsRoot) : "";
+      const hintText = state.accountsRoot ? dict.accountsRootHint(state.accountsRoot) : "";
+      rootHint.textContent = hintText;
+      rootHint.title = hintText;
       rootHint.classList.toggle("hidden", !state.accountsRoot);
     }
     const dirInput = $("opt-account-dir");
@@ -2854,58 +2940,111 @@
     const pool = buildAccountPool(view);
     if (poolEl) poolEl.classList.remove("hidden");
     if (summaryEl) summaryEl.innerHTML = buildPoolSummaryHtml(pool, dict);
-    list.innerHTML = pool.items
-      .map(({ acc, st, win, status }) => {
-        const statusKey = status.key;
-        const statusClass = ` is-${statusKey.replace(/_/g, "-")}`;
-        const pctText = st.refreshing
-          ? "…"
-          : statusKey === "needs_login"
-            ? "!"
-            : accountPrimaryPct(st, acc.provider);
-        const pct = win && win.pct != null ? win.pct : null;
-        const showBar = pct != null && statusKey !== "disabled" && statusKey !== "idle";
-        const metaBits = [];
-        if (win && win.resetsIn && statusKey !== "disabled") {
-          metaBits.push(dict.accountsResetIn(win.resetsIn));
-        }
-        if (st.snapshot && st.snapshot.fetched_at) {
-          metaBits.push(dict.accountsLastSuccess(formatRelativeTime(st.snapshot.fetched_at)));
-        } else if (statusKey !== "disabled") {
-          metaBits.push(dict.accountsLastSuccessNever);
-        }
-        const isManaged =
-          !!state.accountsRoot &&
-          String(acc.config_dir || "")
-            .toLowerCase()
-            .startsWith(state.accountsRoot.toLowerCase());
-        const disabled = acc.enabled === false;
-        const actions = disabled
-          ? `<button type="button" class="pill-btn-light pill-btn-sm" data-account-action="toggle" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsEnable)}</button>
-             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>`
-          : `<button type="button" class="pill-btn-dark pill-btn-sm" data-account-action="login" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsLogin)}</button>
-             <button type="button" class="pill-btn-light pill-btn-sm" data-account-action="refresh" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRefresh)}</button>
-             ${acc.main ? "" : `<button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="main" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsSetMain)}</button>`}
-             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="copy-launch" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsCopyLaunch)}</button>
-             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="toggle" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsDisable)}</button>
-             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>`;
-        return `<div class="account-row${disabled ? " is-disabled" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(statusKey)}">
-          <div class="account-row-main">
-            <input type="text" class="account-label-input" data-account-label="${escapeHtml(acc.id)}" value="${escapeHtml(acc.label || "")}" maxlength="48" aria-label="${escapeHtml(dict.accountsAccountLabel)}" />
+
+    const query = String(state.accountsQuery || "").trim().toLowerCase();
+    const matchesQuery = (item) => {
+      if (!query) return true;
+      const acc = item.acc;
+      return [acc.label, acc.provider, accountProviderLabel(acc.provider), acc.config_dir, item.status.label]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    };
+    const collapsedMap = state.accountsCollapsed || {};
+    const sections = ACCOUNT_PROVIDERS.map((pid) => {
+      const all = pool.items.filter((item) => item.acc.provider === pid);
+      const items = query ? all.filter(matchesQuery) : all;
+      const enabledItems = all.filter((item) => item.acc.enabled !== false);
+      const okCount = enabledItems.filter((item) => item.status.key === "ok").length;
+      const attentionCount = enabledItems.filter((item) =>
+        ["tight", "exhausted", "needs_login", "error", "idle"].includes(item.status.key)
+      ).length;
+      return { pid, all, items, enabledItems, okCount, attentionCount };
+    }).filter((sec) => (query ? sec.items.length > 0 : true));
+
+    if (query && !sections.some((sec) => sec.items.length > 0)) {
+      list.innerHTML = `<div class="accounts-empty">${escapeHtml(dict.accountsNoMatch)}</div>`;
+      return;
+    }
+
+    const renderRow = ({ acc, st, win, status }) => {
+      const statusKey = status.key;
+      const statusClass = ` is-${statusKey.replace(/_/g, "-")}`;
+      const pctText = st.refreshing
+        ? "…"
+        : statusKey === "needs_login"
+          ? "!"
+          : accountPrimaryPct(st, acc.provider);
+      const pct = win && win.pct != null ? win.pct : null;
+      const showBar = pct != null && statusKey !== "disabled" && statusKey !== "idle";
+      const metaBits = [];
+      if (win && win.resetsIn && statusKey !== "disabled") {
+        metaBits.push(dict.accountsResetIn(win.resetsIn));
+      }
+      if (st.snapshot && st.snapshot.fetched_at) {
+        metaBits.push(dict.accountsLastSuccess(formatRelativeTime(st.snapshot.fetched_at)));
+      } else if (statusKey !== "disabled") {
+        metaBits.push(dict.accountsLastSuccessNever);
+      }
+      const isManaged =
+        !!state.accountsRoot &&
+        String(acc.config_dir || "")
+          .toLowerCase()
+          .startsWith(state.accountsRoot.toLowerCase());
+      const disabled = acc.enabled === false;
+      return `<div class="account-row${disabled ? " is-disabled" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(statusKey)}">
+        <div class="account-row-main">
+          <div class="account-row-identity">
+            <input type="text" class="account-label-input" data-account-label="${escapeHtml(acc.id)}" value="${escapeHtml(acc.label || "")}" maxlength="48" aria-label="${escapeHtml(dict.accountsAccountLabel)}" title="${escapeHtml(dict.accountsAccountLabel)}" />
             <span class="account-provider-tag">${escapeHtml(accountProviderLabel(acc.provider))}</span>
-            ${isManaged ? `<span class="account-managed-badge">${escapeHtml(dict.accountsManagedBadge)}</span>` : ""}
             ${acc.main ? `<span class="account-main-badge">${escapeHtml(dict.accountsMainBadge)}</span>` : ""}
-            <span class="account-status-pill${statusClass}">${escapeHtml(status.label)}</span>
+            ${isManaged ? `<span class="account-managed-badge">${escapeHtml(dict.accountsManagedBadge)}</span>` : ""}
+          </div>
+          <div class="account-row-quota">
             <span class="account-pct${statusClass}">${escapeHtml(pctText)}</span>
+            ${showBar ? `<div class="account-bar${statusClass}"><span style="width:${clampPct(pct)}%"></span></div>` : ""}
           </div>
-          ${showBar ? `<div class="account-bar${statusClass}"><span style="width:${clampPct(pct)}%"></span></div>` : ""}
-          ${metaBits.length ? `<div class="account-row-meta">${metaBits.map((bit) => `<span class="account-meta-item">${escapeHtml(bit)}</span>`).join("")}</div>` : ""}
-          <div class="account-row-sub">
-            <span class="account-dir" title="${escapeHtml(acc.config_dir || "")}">${escapeHtml(acc.config_dir || "")}</span>
-            ${st.last_error ? `<span class="account-error" title="${escapeHtml(st.last_error)}">${escapeHtml(st.last_error)}</span>` : ""}
-          </div>
-          <div class="account-row-actions">${actions}</div>
-        </div>`;
+          <button type="button" class="account-menu-btn" data-account-menu-btn="1" data-account-id="${escapeHtml(acc.id)}" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(dict.accountsMenuTitle)}" aria-label="${escapeHtml(dict.accountsMenuTitle)}">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>
+          </button>
+        </div>
+        <div class="account-row-meta">
+          <span class="account-status-pill${statusClass}">${escapeHtml(status.label)}</span>
+          ${metaBits.map((bit) => `<span class="account-meta-item">${escapeHtml(bit)}</span>`).join("")}
+          ${st.last_error ? `<span class="account-error" title="${escapeHtml(st.last_error)}">${escapeHtml(st.last_error)}</span>` : ""}
+        </div>
+        <div class="account-row-sub">
+          <span class="account-dir" title="${escapeHtml(acc.config_dir || "")}">${escapeHtml(acc.config_dir || "")}</span>
+        </div>
+      </div>`;
+    };
+
+    list.innerHTML = sections
+      .map((sec) => {
+        const { pid, all, items, enabledItems, okCount, attentionCount } = sec;
+        const collapsed = !query && !!collapsedMap[pid];
+        const statusBits = [];
+        if (enabledItems.length) {
+          statusBits.push(dict.accountsSummaryOk(okCount, enabledItems.length));
+          if (attentionCount) statusBits.push(dict.accountsSummaryAttention(attentionCount));
+        } else if (all.length) {
+          statusBits.push(dict.accountsStatusDisabled);
+        }
+        return `<section class="account-group${collapsed ? " is-collapsed" : ""}" data-account-group="${escapeHtml(pid)}">
+          <header class="account-group-head">
+            <button type="button" class="account-group-toggle" data-account-group-toggle="${escapeHtml(pid)}" aria-expanded="${String(!collapsed)}">
+              <svg class="account-group-chevron" viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <img class="account-group-icon" src="${accountProviderIcon(pid)}" width="17" height="17" alt="" />
+              <span class="account-group-name">${escapeHtml(accountProviderLabel(pid))}</span>
+              <span class="account-group-count">${all.length}</span>
+              <span class="account-group-status">${escapeHtml(statusBits.join(" · "))}</span>
+            </button>
+            <button type="button" class="account-group-add" data-account-group-add="${escapeHtml(pid)}" title="${escapeHtml(dict.accountsAddProviderTitle)}" aria-label="${escapeHtml(dict.accountsAddProviderTitle)}">
+              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true"><path d="M6 2.2v7.6M2.2 6h7.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </header>
+          <div class="account-group-body${collapsed || !items.length ? " hidden" : ""}">${collapsed ? "" : items.map(renderRow).join("")}</div>
+        </section>`;
       })
       .join("");
   }
@@ -11221,69 +11360,10 @@
         });
       });
 
-    // Multi-account settings: discover / add / refresh / remove / set main / rename
+    // Multi-account settings: grouped provider sections, row action menu, search, rename.
     const accountsList = $("accounts-list");
     if (accountsList && !accountsList.dataset.bound) {
       accountsList.dataset.bound = "1";
-      accountsList.addEventListener("click", async (ev) => {
-        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-account-action]") : null;
-        if (!btn || !state.view) return;
-        const action = btn.dataset.accountAction;
-        const id = btn.dataset.accountId;
-        const accounts = Array.isArray(state.view.settings?.accounts) ? state.view.settings.accounts : [];
-        const acc = accounts.find((a) => a.id === id);
-        if (!acc) return;
-        if (action === "refresh") {
-          try {
-            state.view = await invoke("refresh_account", { accountId: id });
-            renderAll(state.view);
-          } catch (err) {
-            state.uiError = String(err);
-            renderAll(state.view);
-          }
-          return;
-        }
-        if (action === "login") {
-          const originalLabel = btn.textContent;
-          btn.disabled = true;
-          btn.textContent = t().accountsLoggingIn;
-          setAccountsNotice(t().accountsLoginHint);
-          try {
-            await invoke("login_account", { accountId: id });
-            state.view = await invoke("refresh_account", { accountId: id });
-            setAccountsNotice("");
-            renderAll(state.view);
-          } catch (err) {
-            setAccountsNotice(t().accountsLoginFailed(String(err)));
-            btn.disabled = false;
-            btn.textContent = originalLabel;
-          }
-          return;
-        }
-        if (action === "remove") {
-          await saveSettingsPatch({ accounts: accounts.filter((a) => a.id !== id) });
-          return;
-        }
-        if (action === "main") {
-          const next = accounts.map((a) =>
-            a.provider === acc.provider ? { ...a, main: a.id === id } : a
-          );
-          await saveSettingsPatch({ accounts: next });
-        }
-        if (action === "copy-launch") {
-          const copied = await copyTextToClipboard(accountLaunchCommand(acc));
-          setAccountsNotice(copied ? t().accountsLaunchCopied : t().accountsCopyFailed);
-          return;
-        }
-        if (action === "toggle") {
-          const next = accounts.map((a) =>
-            a.id === id ? { ...a, enabled: a.enabled === false } : a
-          );
-          await saveSettingsPatch({ accounts: next });
-          setAccountsNotice("");
-          return;
-        }
-      });
       accountsList.addEventListener("change", async (ev) => {
         const input =
           ev.target && ev.target.matches && ev.target.matches(".account-label-input") ? ev.target : null;
@@ -11294,6 +11374,124 @@
         await saveSettingsPatch({
           accounts: accounts.map((a) => (a.id === id ? { ...a, label } : a)),
         });
+      });
+    }
+
+    const handleAccountAction = async (action, id) => {
+      if (!state.view) return;
+      const accounts = Array.isArray(state.view.settings?.accounts) ? state.view.settings.accounts : [];
+      const acc = accounts.find((a) => a.id === id);
+      if (!acc) return;
+      closeAccountMenu();
+      if (action === "refresh") {
+        try {
+          state.view = await invoke("refresh_account", { accountId: id });
+          renderAll(state.view);
+        } catch (err) {
+          state.uiError = String(err);
+          renderAll(state.view);
+        }
+        return;
+      }
+      if (action === "login") {
+        setAccountsNotice(t().accountsLoginHint);
+        try {
+          await invoke("login_account", { accountId: id });
+          state.view = await invoke("refresh_account", { accountId: id });
+          setAccountsNotice("");
+          renderAll(state.view);
+        } catch (err) {
+          setAccountsNotice(t().accountsLoginFailed(String(err)));
+        }
+        return;
+      }
+      if (action === "remove") {
+        await saveSettingsPatch({ accounts: accounts.filter((a) => a.id !== id) });
+        return;
+      }
+      if (action === "main") {
+        const next = accounts.map((a) =>
+          a.provider === acc.provider ? { ...a, main: a.id === id } : a
+        );
+        await saveSettingsPatch({ accounts: next });
+        return;
+      }
+      if (action === "copy-launch") {
+        const copied = await copyTextToClipboard(accountLaunchCommand(acc));
+        setAccountsNotice(copied ? t().accountsLaunchCopied : t().accountsCopyFailed);
+        return;
+      }
+      if (action === "toggle") {
+        const next = accounts.map((a) =>
+          a.id === id ? { ...a, enabled: a.enabled === false } : a
+        );
+        await saveSettingsPatch({ accounts: next });
+        setAccountsNotice("");
+      }
+    };
+
+    if (!document.body.dataset.accountsPanelBound) {
+      document.body.dataset.accountsPanelBound = "1";
+      document.addEventListener("click", (ev) => {
+        const target = ev.target && ev.target.closest ? ev.target : null;
+        if (!target) return;
+        const menuBtn = target.closest("[data-account-menu-btn]");
+        if (menuBtn) {
+          ev.preventDefault();
+          const id = menuBtn.dataset.accountId;
+          const alreadyOpen = menuBtn.getAttribute("aria-expanded") === "true";
+          closeAccountMenu();
+          if (!alreadyOpen) openAccountMenu(menuBtn, id);
+          return;
+        }
+        const actionBtn = target.closest("[data-account-action]");
+        if (actionBtn) {
+          ev.preventDefault();
+          void handleAccountAction(actionBtn.dataset.accountAction, actionBtn.dataset.accountId);
+          return;
+        }
+        const groupToggle = target.closest("[data-account-group-toggle]");
+        if (groupToggle) {
+          const pid = groupToggle.dataset.accountGroupToggle;
+          if (!state.accountsCollapsed) state.accountsCollapsed = {};
+          state.accountsCollapsed[pid] = !state.accountsCollapsed[pid];
+          if (state.view) renderAccountsSettings(state.view);
+          return;
+        }
+        const groupAdd = target.closest("[data-account-group-add]");
+        if (groupAdd) {
+          const pid = groupAdd.dataset.accountGroupAdd;
+          const sel = $("opt-account-provider");
+          if (sel) sel.value = pid;
+          const input = $("opt-account-dir");
+          if (input) {
+            input.focus();
+            if (input.scrollIntoView) input.scrollIntoView({ block: "nearest" });
+          }
+          return;
+        }
+        if (!target.closest("#account-action-menu")) closeAccountMenu();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") closeAccountMenu();
+      });
+      window.addEventListener("resize", closeAccountMenu);
+      document.addEventListener(
+        "scroll",
+        () => {
+          // Ignore the scroll event that browsers fire right after opening (focus/scroll-into-view).
+          if (Date.now() - accountMenuOpenedAt > 250) closeAccountMenu();
+        },
+        true
+      );
+    }
+
+    const accountsSearchInput = $("accounts-search");
+    if (accountsSearchInput && !accountsSearchInput.dataset.bound) {
+      accountsSearchInput.dataset.bound = "1";
+      accountsSearchInput.addEventListener("input", (ev) => {
+        state.accountsQuery = String(ev.target.value || "");
+        if (state.view) renderAccountsSettings(state.view);
       });
     }
 

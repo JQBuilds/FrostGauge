@@ -1527,6 +1527,13 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     return { context, page, errors };
   }
 
+  async function clickAccountAction(page, accountId, action) {
+    await page.click(`#accounts-list [data-account-menu-btn][data-account-id="${accountId}"]`);
+    await page.waitForSelector("#account-action-menu:not(.hidden)");
+    await page.click(`#account-action-menu [data-account-action="${action}"][data-account-id="${accountId}"]`);
+    await page.waitForTimeout(60);
+  }
+
   async function assertNoHorizontalOverflow(page, label) {
     const overflow = await page.evaluate(() => {
       const root = document.documentElement;
@@ -3914,12 +3921,12 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.ok(calls.includes("refresh_account"));
 
       // Sign-in button runs the official CLI login flow for that account and refreshes it
-      await page.click('#accounts-list [data-account-action="login"][data-account-id="claude:work"]');
+      await clickAccountAction(page, "claude:work", "login");
       await page.waitForFunction(() => window.__VIBEBAR_E2E_LOG__.some((event) => event.cmd === "login_account"));
       const loginCalls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
       assert.ok(loginCalls.includes("login_account"));
 
-      await page.click('#accounts-list [data-account-action="main"][data-account-id="claude:work"]');
+      await clickAccountAction(page, "claude:work", "main");
       await page.waitForSelector("#accounts-list .account-main-badge");
 
       const labelInput = page.locator('#accounts-list [data-account-label="claude:work"]');
@@ -3927,7 +3934,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await labelInput.dispatchEvent("change");
       await page.waitForTimeout(80);
 
-      await page.click('#accounts-list [data-account-action="remove"][data-account-id="codex:personal"]');
+      await clickAccountAction(page, "codex:personal", "remove");
       await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 2);
       assert.deepEqual(errors, []);
     } finally {
@@ -4092,9 +4099,22 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
             hasMeta: !!el.querySelector(".account-row-meta"),
           })),
         );
+      const groupOrder = await page.$$eval("#accounts-list [data-account-group]", (els) =>
+        els.map((el) => el.dataset.accountGroup),
+      );
+      assert.deepEqual(groupOrder, ["claude", "codex", "antigravity"]);
+      const groupCounts = await page.$$eval("#accounts-list .account-group-count", (els) =>
+        els.map((el) => el.textContent.trim()),
+      );
+      assert.deepEqual(groupCounts, ["2", "2", "1"]);
+
       let rows = await readRows();
       assert.equal(rows[0].id, "claude:work", "main account should sort first by default");
-      assert.equal(rows[rows.length - 1].id, "codex:old", "disabled account should sort last");
+      assert.equal(rows[rows.length - 1].id, "antigravity:login", "last provider group's account should be last");
+      assert.deepEqual(
+        rows.map((r) => r.id),
+        ["claude:work", "claude:zero", "codex:personal", "codex:old", "antigravity:login"],
+      );
       const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
       assert.equal(byId["claude:work"].status, "ok");
       assert.equal(byId["codex:personal"].status, "tight");
@@ -4105,15 +4125,14 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(byId["antigravity:login"].hasBar, false);
       assert.equal(byId["claude:work"].hasMeta, true);
 
-      // Sorting by tightest quota puts the exhausted and tight accounts first
+      // Sorting by tightest quota sorts inside each provider group (exhausted first, disabled last)
       await page.selectOption("#opt-accounts-sort", "tightest");
       await page.waitForFunction(() => document.querySelector("#accounts-list .account-row")?.dataset.accountId === "claude:zero");
       rows = await readRows();
       assert.deepEqual(
-        rows.slice(0, 3).map((r) => r.id),
-        ["claude:zero", "codex:personal", "claude:work"],
+        rows.map((r) => r.id),
+        ["claude:zero", "claude:work", "codex:personal", "codex:old", "antigravity:login"],
       );
-      assert.equal(rows[rows.length - 1].id, "codex:old");
 
       // Copy launch command builds the provider-specific env override
       await page.evaluate(() => {
@@ -4123,7 +4142,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           value: { writeText: async (text) => { window.__copied = text; } },
         });
       });
-      await page.click('#accounts-list [data-account-action="copy-launch"][data-account-id="claude:work"]');
+      await clickAccountAction(page, "claude:work", "copy-launch");
       await page.waitForFunction(() => typeof window.__copied === "string");
       const copied = await page.evaluate(() => window.__copied);
       assert.equal(copied, 'CLAUDE_CONFIG_DIR="/Users/demo/.claude-work" claude');
@@ -4131,7 +4150,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.ok(copyNotice.includes("Launch command copied"), `unexpected notice: ${copyNotice}`);
 
       // Disabling an account hides it from the pool counts and dims the row
-      await page.click('#accounts-list [data-account-action="toggle"][data-account-id="claude:zero"]');
+      await clickAccountAction(page, "claude:zero", "toggle");
       await page.waitForFunction(() => {
         const row = document.querySelector('#accounts-list .account-row[data-account-id="claude:zero"]');
         return row && row.dataset.accountStatus === "disabled";
@@ -4155,6 +4174,75 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         const el = document.querySelector("#accounts-notice");
         return el && el.textContent.includes("Refreshed 3 account(s)");
       });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("filters and collapses provider groups in the account panel", async () => {
+    const now = new Date().toISOString();
+    const accounts = [
+      { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/.claude-work", enabled: true, main: true },
+      { id: "claude:backup", provider: "claude", label: "Backup", config_dir: "/Users/demo/.claude-backup", enabled: true, main: false },
+      { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/Users/demo/.codex-personal", enabled: true, main: false },
+    ];
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 720 }, {
+      platform: "MacIntel",
+      language: "en",
+      initialSettings: { active_provider: "claude", accounts },
+      accountRuntime: {
+        "claude:work": { snapshot: null, refreshing: false, last_error: null, last_attempt_at: now },
+        "claude:backup": { snapshot: null, refreshing: false, last_error: null, last_attempt_at: now },
+        "codex:personal": { snapshot: null, refreshing: false, last_error: null, last_attempt_at: now },
+      },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#accounts-list .account-row");
+
+      // Three provider sections are always shown, with counts.
+      assert.equal(await page.$$eval("#accounts-list .account-group", (els) => els.length), 3);
+
+      // Collapsing a provider hides its rows; expanding restores them.
+      await page.click('[data-account-group-toggle="claude"]');
+      await page.waitForFunction(() => {
+        const body = document.querySelector('.account-group[data-account-group="claude"] .account-group-body');
+        return body && body.classList.contains("hidden");
+      });
+      assert.equal(await page.locator("#accounts-list .account-row").count(), 1);
+      await page.click('[data-account-group-toggle="claude"]');
+      await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 3);
+
+      // Search filters across labels/folders and shows an empty state when nothing matches.
+      await page.fill("#accounts-search", "backup");
+      await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 1);
+      assert.equal(
+        await page.$eval("#accounts-list .account-row", (el) => el.dataset.accountId),
+        "claude:backup",
+      );
+      await page.fill("#accounts-search", "zzzz-no-match");
+      await page.waitForSelector("#accounts-list .accounts-empty");
+      assert.match(await page.textContent("#accounts-list .accounts-empty"), /No accounts match/);
+      await page.fill("#accounts-search", "");
+      await page.waitForFunction(() => document.querySelectorAll("#accounts-list .account-row").length === 3);
+
+      // Provider "+" focuses the add row with that provider preselected.
+      await page.click('[data-account-group-add="codex"]');
+      assert.equal(await page.inputValue("#opt-account-provider"), "codex");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "opt-account-dir");
+
+      // Row action menu opens as a portal, lists the expected actions and closes on Escape.
+      await page.click('#accounts-list [data-account-menu-btn][data-account-id="claude:backup"]');
+      await page.waitForSelector("#account-action-menu:not(.hidden)");
+      const menuActions = await page.$$eval("#account-action-menu [data-account-action]", (els) =>
+        els.map((el) => el.dataset.accountAction),
+      );
+      assert.deepEqual(menuActions, ["login", "refresh", "main", "copy-launch", "toggle", "remove"]);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#account-action-menu", { state: "hidden" });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

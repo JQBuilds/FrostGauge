@@ -7,6 +7,7 @@
     <script src="./theme-init.js"></script>
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./aurora.css" />
+    <link rel="stylesheet" href="./accounts.css" />
     <link rel="stylesheet" href="./replay.css" />
   </head>
   <body>
@@ -1092,6 +1093,13 @@
                 <div class="accounts-pool hidden" id="accounts-pool">
                   <div class="accounts-pool-summary" id="accounts-pool-summary"></div>
                   <div class="accounts-pool-toolbar">
+                    <div class="accounts-search-wrap">
+                      <svg class="accounts-search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                        <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.5" />
+                        <path d="m10.6 10.6 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                      <input type="text" class="accounts-search-input" id="accounts-search" spellcheck="false" autocomplete="off" placeholder="" />
+                    </div>
                     <label class="accounts-sort-wrap">
                       <span class="accounts-sort-label" id="lbl-accounts-sort"></span>
                       <select class="settings-select accounts-sort-select" id="opt-accounts-sort" aria-label="Account sort order">
@@ -1504,6 +1512,8 @@
         <button type="button" id="replay-cancel" hidden></button>
       </footer>
     </dialog>
+
+    <div class="account-action-menu hidden" id="account-action-menu" role="menu"></div>
 
     <script src="./aurora-particles.js"></script>
     <script src="./share-card.js"></script>

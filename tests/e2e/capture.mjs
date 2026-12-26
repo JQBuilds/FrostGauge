@@ -88,6 +88,21 @@ const mkSnap = (provider, pct, resetsIn, plan = "Pro") => ({
   ],
 });
 
+const poolAccounts = [
+  { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/Library/Application Support/frostgauge/accounts/claude/work", enabled: true, main: true },
+  { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/Users/demo/Library/Application Support/frostgauge/accounts/codex/personal", enabled: true, main: false },
+  { id: "claude:backup", provider: "claude", label: "Backup", config_dir: "/Users/demo/.claude-backup", enabled: true, main: false },
+  { id: "antigravity:login", provider: "antigravity", label: "Agy Work", config_dir: "/Users/demo/.gemini-work", enabled: true, main: false },
+  { id: "codex:old", provider: "codex", label: "Old", config_dir: "/Users/demo/.codex-old", enabled: false, main: false },
+];
+const poolRuntime = {
+  "claude:work": { snapshot: mkSnap("claude", 82, "3d 4h"), refreshing: false, last_error: null, last_attempt_at: now },
+  "codex:personal": { snapshot: mkSnap("codex", 8, "5h 10m"), refreshing: false, last_error: null, last_attempt_at: now },
+  "claude:backup": { snapshot: mkSnap("claude", 0, "1h 2m"), refreshing: false, last_error: null, last_attempt_at: now },
+  "antigravity:login": { snapshot: null, refreshing: false, last_error: "Not logged in. Run agy login.", last_attempt_at: now },
+  "codex:old": { snapshot: mkSnap("codex", 60, "2d 1h"), refreshing: false, last_error: null, last_attempt_at: now },
+};
+
 const base = { platform: "MacIntel", language: "zh" };
 
 const scenarios = [
@@ -101,6 +116,8 @@ const scenarios = [
   { name: "settings-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-settings", wait: "#view-settings:not(.hidden)" },
   { name: "models-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-models", wait: "#pools-card .card-head, #pools-card .pool-box" },
   { name: "requests-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-requests", wait: "#req-table-card table, #req-table-card .req-empty" },
+  { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
+  { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
 ];
 
 for (const sc of scenarios) {
@@ -148,6 +165,13 @@ async function main() {
             await page.waitForSelector(sc.wait, { timeout: 10000 }).catch(() => {});
           }
           await page.waitForTimeout(450);
+          if (sc.scrollTo) {
+            await page.evaluate((sel) => {
+              const el = document.querySelector(sel);
+              if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
+            }, sc.scrollTo);
+            await page.waitForTimeout(300);
+          }
         }
         const file = path.join(OUT_DIR, `${sc.name}.png`);
         await page.screenshot({ path: file });

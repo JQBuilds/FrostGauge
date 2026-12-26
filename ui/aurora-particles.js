@@ -115,8 +115,8 @@
         const v = band * weight;
         if (v < 0.03) continue;
         const vv = v > 1 ? 1 : v;
-        const radius = 0.48 + 3.1 * Math.pow(vv, 1.05);
-        const alpha = (0.16 + 0.8 * vv) * palette.maxAlpha;
+        const radius = 0.38 + 2.35 * Math.pow(vv, 1.05);
+        const alpha = (0.14 + 0.78 * vv) * palette.maxAlpha;
 
         let sprite = sprites.cool;
         if (bottom > 0.56 && nx > 0.06) sprite = sprites.warm;
