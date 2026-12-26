@@ -455,6 +455,7 @@ function installMockTauriInitScript(mockOptions = {}) {
   const settings = {
     language: opts.language || "zh",
     theme: "light",
+    aurora_enabled: true,
     refresh_mode: "random",
     random_refresh_tier: "balanced",
     refresh_interval_minutes: 30,
@@ -1096,6 +1097,7 @@ function installMockTauriInitScript(mockOptions = {}) {
     settings: { ...settings, hidden_providers: [...settings.hidden_providers] },
     resolved_language: settings.language === "en" ? "en" : "zh",
     resolved_theme: getResolvedTheme(),
+    reduce_transparency: !!opts.reduceTransparency,
     refreshing: false,
     last_error: null,
     cooldown_remaining_secs: null,
@@ -4156,6 +4158,92 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
+    }
+  });
+
+  it("toggles Aurora Flow with pause and reduced-motion/transparency fallbacks", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 }, {
+      platform: "MacIntel",
+      language: "en",
+      initialSettings: { frosted_glass: false },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.aurora), "on");
+      assert.equal(await page.$eval("#aurora-stage", (el) => el.querySelectorAll(".aurora-blob").length), 4);
+      const animName = await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName);
+      assert.equal(animName, "auroraDriftA");
+      const sheenAnim = await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName);
+      assert.equal(sheenAnim, "auroraSpin");
+      const opacity = await page.$eval(".aurora-blob-a", (el) => parseFloat(getComputedStyle(el).opacity));
+      assert.ok(opacity > 0.7, `expected strong aurora blob opacity, got ${opacity}`);
+
+      // Blur pauses both blob and sheen animations; focus resumes.
+      await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.windowInactive), "true");
+      assert.equal(
+        await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationPlayState),
+        "paused",
+      );
+      assert.equal(
+        await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationPlayState),
+        "paused",
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.windowInactive), "false");
+
+      // Reduced motion keeps the light field but stops motion.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(
+        await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      assert.equal(
+        await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+
+      // Appearance toggle persists and hides the stage.
+      await page.click("#nav-settings");
+      await page.waitForSelector("#settings-panel-general:not(.hidden)");
+      assert.equal(await page.isChecked("#opt-aurora-enabled"), true);
+      await page.click("label[for='opt-aurora-enabled']");
+      await page.waitForFunction(() => document.documentElement.dataset.aurora === "off");
+      assert.equal(await page.$eval("#aurora-stage", (el) => getComputedStyle(el).display), "none");
+      const savedOff = await page.evaluate(() =>
+        window.__VIBEBAR_E2E_LOG__
+          .filter((e) => e.cmd === "update_settings")
+          .some((e) => e.args?.settings?.aurora_enabled === false),
+      );
+      assert.equal(savedOff, true);
+      await page.click("label[for='opt-aurora-enabled']");
+      await page.waitForFunction(() => document.documentElement.dataset.aurora === "on");
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+
+    // Reduce Transparency: static light field (no motion).
+    const reduced = await openPage("index.html", { width: 1040, height: 640 }, {
+      platform: "MacIntel",
+      reduceTransparency: true,
+      initialSettings: { frosted_glass: true, aurora_enabled: true },
+    });
+    try {
+      await reduced.page.waitForSelector("#view-overview:not(.hidden)");
+      assert.equal(await reduced.page.evaluate(() => document.documentElement.dataset.reduceTransparency), "true");
+      assert.equal(
+        await reduced.page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      assert.equal(
+        await reduced.page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      assert.deepEqual(reduced.errors, []);
+    } finally {
+      await reduced.context.close();
     }
   });
 });

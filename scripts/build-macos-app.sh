@@ -2,9 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="FrostGauge"
+APP_NAME="${FROSTGAUGE_APP_NAME:-FrostGauge}"
 BIN_NAME="frostgauge"
-BUNDLE_ID="com.jqbuilds.FrostGauge"
+BUNDLE_ID="${FROSTGAUGE_BUNDLE_ID:-com.jqbuilds.FrostGauge}"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
 BIN_PATH="${ROOT_DIR}/src-tauri/target/release/${BIN_NAME}"

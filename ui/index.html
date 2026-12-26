@@ -6,9 +6,18 @@
     <title>FrostGauge</title>
     <script src="./theme-init.js"></script>
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./aurora.css" />
     <link rel="stylesheet" href="./replay.css" />
   </head>
   <body>
+    <div class="aurora-stage" id="aurora-stage" aria-hidden="true">
+      <div class="aurora-blob aurora-blob-a"></div>
+      <div class="aurora-blob aurora-blob-b"></div>
+      <div class="aurora-blob aurora-blob-c"></div>
+      <div class="aurora-blob aurora-blob-d"></div>
+      <div class="aurora-sheen"></div>
+      <div class="aurora-dots"></div>
+    </div>
     <div class="shell" id="app">
       <!-- Left Primary Sidebar: Brand + Usage Sources + Global Actions -->
       <aside class="sidebar" id="sidebar" aria-label="Usage Sources">
@@ -760,6 +769,16 @@
                       </div>
                     </div>
                   </div>
+
+                  <label class="settings-row settings-row-clickable" for="opt-aurora-enabled">
+                    <span class="settings-row-copy">
+                      <span class="settings-row-title" id="lbl-aurora"></span>
+                      <span class="settings-row-sub" id="sub-aurora"></span>
+                    </span>
+                    <span class="mini-switch">
+                      <input type="checkbox" id="opt-aurora-enabled" />
+                    </span>
+                  </label>
 
                   <div class="settings-row">
                     <div class="settings-row-copy">

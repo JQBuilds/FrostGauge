@@ -315,6 +315,8 @@ pub struct AppSettings {
     /// Enable native macOS frosted glass vibrancy (`NSVisualEffectView`) when supported and
     /// OS "Reduce Transparency" is not enabled. Set to `false` for crisp solid surfaces.
     pub frosted_glass: bool,
+    /// Enable the animated "Aurora Flow" ambient background on the main window (default true).
+    pub aurora_enabled: bool,
     /// Refresh strategy: "random" (default), "fixed", or "manual".
     pub refresh_mode: String,
     /// Random refresh cadence tier, normalized by `normalize_random_tier`.
@@ -389,6 +391,7 @@ impl Default for AppSettings {
             language: "auto".to_string(),
             theme: "system".to_string(),
             frosted_glass: cfg!(target_os = "macos"),
+            aurora_enabled: true,
             refresh_mode: REFRESH_MODE_RANDOM.to_string(),
             random_refresh_tier: RANDOM_TIER_BALANCED.to_string(),
             refresh_interval_minutes: DEFAULT_FIXED_INTERVAL_MINUTES,
@@ -985,15 +988,32 @@ mod tests {
             refresh_interval_minutes: 1,
             custom_agy_path: Some("   ".to_string()),
             alert_thresholds: vec![0, 99],
+            aurora_enabled: false,
             ..AppSettings::default()
         }
         .sanitize();
+        assert!(!bad.aurora_enabled);
         assert_eq!(bad.language, "auto");
         assert_eq!(bad.refresh_mode, REFRESH_MODE_RANDOM);
         assert_eq!(bad.random_refresh_tier, RANDOM_TIER_BALANCED);
         assert_eq!(bad.refresh_interval_minutes, 30);
         assert_eq!(bad.custom_agy_path, None);
         assert_eq!(bad.alert_thresholds, vec![10, 5]);
+    }
+
+    #[test]
+    fn aurora_enabled_defaults_on_and_roundtrips_through_json() {
+        let defaults = AppSettings::default();
+        assert!(defaults.aurora_enabled);
+        let off = AppSettings {
+            aurora_enabled: false,
+            ..AppSettings::default()
+        };
+        let parsed = parse_settings_json(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert!(!parsed.aurora_enabled);
+        // Older settings files without the field default to on.
+        let legacy = parse_settings_json(r#"{"language":"en"}"#).unwrap();
+        assert!(legacy.aurora_enabled);
     }
 
     #[test]

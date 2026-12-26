@@ -1,0 +1,32 @@
+{
+  "measuredAt": "2026-12-26T20:40:11.346Z",
+  "phaseSeconds": 60,
+  "results": [
+    {
+      "label": "aurora-off",
+      "aurora": false,
+      "seconds": 60,
+      "mainThreadCpuMsPerMin": 28.5,
+      "scriptMsPerMin": 1.7,
+      "layoutMsPerMin": 3.3,
+      "styleMsPerMin": 0.1,
+      "layoutCountPerMin": 2,
+      "styleRecalcCountPerMin": 2,
+      "jsHeapMB": 3.52,
+      "animationName": "auroraDriftA"
+    },
+    {
+      "label": "aurora-on",
+      "aurora": true,
+      "seconds": 60,
+      "mainThreadCpuMsPerMin": 52.3,
+      "scriptMsPerMin": 0.4,
+      "layoutMsPerMin": 0.8,
+      "styleMsPerMin": 0.1,
+      "layoutCountPerMin": 2,
+      "styleRecalcCountPerMin": 2,
+      "jsHeapMB": 3.52,
+      "animationName": "auroraDriftA"
+    }
+  ]
+}

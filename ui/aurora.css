@@ -1,0 +1,327 @@
+/* ============================================================================
+   AURORA FLOW — stronger ambient light field for FrostGauge (v0.8.x look kept)
+   Loaded after styles.css. Only paints the window background layer: four
+   pre-softened radial blobs + one slow rotating ribbon sheen + static dot
+   grain. Animation uses transform/opacity only (compositor-friendly, no blur
+   filters, no network assets, no per-card animation).
+   ============================================================================ */
+
+.shell {
+  position: relative;
+  z-index: 1;
+}
+
+.aurora-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+html[data-aurora="on"] .aurora-stage {
+  opacity: 1;
+}
+
+html[data-aurora="off"] .aurora-stage {
+  display: none;
+}
+
+/* When Aurora Flow is on, replace the old static glacier backdrop with a calm base
+   so the animated light field is the star. Turning the effect off restores the
+   original static Liquid Glass backdrop untouched. */
+html[data-aurora="on"][data-frosted="off"],
+html[data-aurora="on"][data-frosted="off"] body {
+  background-color: #e8eef9;
+  background-image: none;
+  background-attachment: scroll;
+}
+
+html[data-theme="dark"][data-aurora="on"][data-frosted="off"],
+html[data-theme="dark"][data-aurora="on"][data-frosted="off"] body {
+  background-color: #0a0f1a;
+}
+
+/* Native frosted mode: let the aurora show through the native vibrancy layer. */
+html[data-aurora="on"][data-frosted="on"] .shell {
+  background-color: transparent;
+  background-image: none;
+}
+
+/* ---------- Blobs ---------- */
+.aurora-blob {
+  position: absolute;
+  width: 74vmax;
+  height: 74vmax;
+  border-radius: 50%;
+  will-change: transform, opacity;
+  transform: translate3d(0, 0, 0);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-play-state: running;
+}
+
+.aurora-blob-a {
+  top: -34vmax;
+  left: -24vmax;
+  background: radial-gradient(
+    closest-side,
+    rgba(70, 140, 255, 0.88) 0%,
+    rgba(70, 140, 255, 0.46) 38%,
+    rgba(70, 140, 255, 0.12) 62%,
+    rgba(70, 140, 255, 0) 76%
+  );
+  animation-name: auroraDriftA;
+  animation-duration: 20s;
+}
+
+.aurora-blob-b {
+  top: -32vmax;
+  right: -28vmax;
+  background: radial-gradient(
+    closest-side,
+    rgba(124, 104, 255, 0.8) 0%,
+    rgba(124, 104, 255, 0.4) 40%,
+    rgba(124, 104, 255, 0.1) 64%,
+    rgba(124, 104, 255, 0) 78%
+  );
+  animation-name: auroraDriftB;
+  animation-duration: 24s;
+  animation-delay: -6s;
+}
+
+.aurora-blob-c {
+  bottom: -40vmax;
+  left: 4%;
+  background: radial-gradient(
+    closest-side,
+    rgba(60, 200, 255, 0.72) 0%,
+    rgba(90, 180, 255, 0.36) 42%,
+    rgba(120, 150, 255, 0.08) 66%,
+    rgba(120, 150, 255, 0) 78%
+  );
+  animation-name: auroraDriftC;
+  animation-duration: 28s;
+  animation-delay: -12s;
+}
+
+.aurora-blob-d {
+  bottom: -38vmax;
+  right: -20vmax;
+  background: radial-gradient(
+    closest-side,
+    rgba(176, 120, 255, 0.62) 0%,
+    rgba(150, 120, 255, 0.3) 44%,
+    rgba(150, 120, 255, 0.08) 66%,
+    rgba(150, 120, 255, 0) 80%
+  );
+  animation-name: auroraDriftD;
+  animation-duration: 32s;
+  animation-delay: -18s;
+}
+
+html[data-theme="dark"] .aurora-blob-a {
+  background: radial-gradient(
+    closest-side,
+    rgba(54, 104, 235, 0.8) 0%,
+    rgba(54, 104, 235, 0.4) 40%,
+    rgba(54, 104, 235, 0.12) 64%,
+    rgba(54, 104, 235, 0) 78%
+  );
+}
+
+html[data-theme="dark"] .aurora-blob-b {
+  background: radial-gradient(
+    closest-side,
+    rgba(92, 76, 225, 0.74) 0%,
+    rgba(92, 76, 225, 0.36) 42%,
+    rgba(92, 76, 225, 0.1) 66%,
+    rgba(92, 76, 225, 0) 80%
+  );
+}
+
+html[data-theme="dark"] .aurora-blob-c {
+  background: radial-gradient(
+    closest-side,
+    rgba(32, 160, 225, 0.62) 0%,
+    rgba(48, 130, 215, 0.3) 44%,
+    rgba(60, 110, 210, 0.08) 68%,
+    rgba(60, 100, 200, 0) 80%
+  );
+}
+
+html[data-theme="dark"] .aurora-blob-d {
+  background: radial-gradient(
+    closest-side,
+    rgba(138, 90, 235, 0.6) 0%,
+    rgba(116, 90, 225, 0.28) 46%,
+    rgba(116, 90, 225, 0.08) 68%,
+    rgba(108, 84, 210, 0) 82%
+  );
+}
+
+/* Slow rotating ribbon sheen adds flowing direction without harsh bands. */
+.aurora-sheen {
+  position: absolute;
+  top: -45vmax;
+  left: -30vmax;
+  width: 150vmax;
+  height: 150vmax;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(120, 172, 255, 0.34) 52deg,
+    rgba(255, 255, 255, 0) 112deg,
+    rgba(168, 136, 255, 0.3) 186deg,
+    rgba(255, 255, 255, 0) 250deg,
+    rgba(96, 214, 255, 0.28) 318deg,
+    rgba(255, 255, 255, 0) 360deg
+  );
+  opacity: 0.85;
+  will-change: transform;
+  animation: auroraSpin 58s linear infinite;
+  -webkit-mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.35) 58%, transparent 82%);
+  mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.35) 58%, transparent 82%);
+}
+
+html[data-theme="dark"] .aurora-sheen {
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(72, 124, 240, 0.38) 52deg,
+    rgba(255, 255, 255, 0) 112deg,
+    rgba(128, 96, 245, 0.34) 186deg,
+    rgba(255, 255, 255, 0) 250deg,
+    rgba(40, 174, 230, 0.32) 318deg,
+    rgba(255, 255, 255, 0) 360deg
+  );
+  opacity: 0.9;
+}
+
+/* Static dot grain at the edges, fading out toward the center. */
+.aurora-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(24, 33, 45, 0.16) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(ellipse 82% 74% at 50% 48%, transparent 22%, rgba(0, 0, 0, 0.75) 100%);
+  mask-image: radial-gradient(ellipse 82% 74% at 50% 48%, transparent 22%, rgba(0, 0, 0, 0.75) 100%);
+}
+
+html[data-theme="dark"] .aurora-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1.2px);
+  opacity: 0.45;
+}
+
+@keyframes auroraDriftA {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(0.94) rotate(0deg);
+    opacity: 0.82;
+  }
+  50% {
+    transform: translate3d(9%, 7%, 0) scale(1.14) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-2%, 2%, 0) scale(1.04) rotate(2deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes auroraDriftB {
+  0% {
+    transform: translate3d(5%, -3%, 0) scale(1.06) rotate(0deg);
+    opacity: 0.84;
+  }
+  50% {
+    transform: translate3d(-9%, 8%, 0) scale(0.94) rotate(-8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(2%, 2%, 0) scale(1.1) rotate(-2deg);
+    opacity: 0.86;
+  }
+}
+
+@keyframes auroraDriftC {
+  0% {
+    transform: translate3d(-7%, 4%, 0) scale(0.96) rotate(0deg);
+    opacity: 0.74;
+  }
+  50% {
+    transform: translate3d(10%, -6%, 0) scale(1.16) rotate(10deg);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(0, 3%, 0) scale(1.02) rotate(2deg);
+    opacity: 0.8;
+  }
+}
+
+@keyframes auroraDriftD {
+  0% {
+    transform: translate3d(4%, 5%, 0) scale(1.02) rotate(0deg);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(-8%, -7%, 0) scale(0.92) rotate(-10deg);
+    opacity: 0.94;
+  }
+  100% {
+    transform: translate3d(-2%, 0, 0) scale(1.08) rotate(-2deg);
+    opacity: 0.76;
+  }
+}
+
+@keyframes auroraSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Pause / static fallbacks ---------- */
+html[data-window-inactive="true"] .aurora-blob,
+html[data-window-inactive="true"] .aurora-sheen {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob,
+  .aurora-sheen {
+    animation: none;
+  }
+  .aurora-blob {
+    opacity: 0.92;
+  }
+  .aurora-sheen {
+    opacity: 0.6;
+    transform: rotate(24deg);
+  }
+}
+
+/* Reduce Transparency: solid base + static light field (no motion). */
+html[data-reduce-transparency="true"] .aurora-blob,
+html[data-reduce-transparency="true"] .aurora-sheen {
+  animation: none;
+}
+
+html[data-reduce-transparency="true"] .aurora-blob {
+  opacity: 0.8;
+}
+
+html[data-reduce-transparency="true"] .aurora-sheen {
+  opacity: 0.5;
+  transform: rotate(24deg);
+}
+
+html[data-reduce-transparency="true"] .aurora-dots {
+  opacity: 0.3;
+}

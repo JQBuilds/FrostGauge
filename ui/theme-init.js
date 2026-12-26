@@ -34,4 +34,16 @@
   document.documentElement.dataset.themePref = pref;
   document.documentElement.dataset.frosted = frosted && !reducedTransparency ? "on" : "off";
   document.documentElement.dataset.reduceTransparency = reducedTransparency ? "true" : "false";
+
+  // Aurora Flow (main window only; hover/toast windows never load aurora.css).
+  const isAuxWindow = /(?:hover|toast)\.html/i.test(window.location.pathname || "");
+  if (!isAuxWindow) {
+    let aurora = true;
+    try {
+      const rawAurora = window.localStorage && window.localStorage.getItem("frostgauge.aurora");
+      if (rawAurora === "off") aurora = false;
+    } catch (_) {}
+    document.documentElement.dataset.aurora = aurora ? "on" : "off";
+    document.documentElement.dataset.windowInactive = "false";
+  }
 })();

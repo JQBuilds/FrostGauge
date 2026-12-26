@@ -427,6 +427,8 @@
       surfaceSub: "Native macOS frosted glass (auto-solid when Reduce Transparency is on)",
       surfaceFrosted: "Frosted",
       surfaceSolid: "Solid",
+      auroraLabel: "Aurora Flow",
+      auroraSub: "Animated ambient light field behind the interface. Pauses when the window is hidden or unfocused; static under Reduce Motion / Reduce Transparency.",
       updateProxySystem: "System Proxy",
       updateProxyCustom: "Custom",
       updateProxyDirect: "Direct",
@@ -1040,6 +1042,8 @@
       surfaceSub: "macOS 原生磨砂玻璃（系统开启减少透明度时自动回退实色）",
       surfaceFrosted: "磨砂玻璃",
       surfaceSolid: "实色标准",
+      auroraLabel: "流光氛围",
+      auroraSub: "界面背后缓慢流动的氛围光场；窗口隐藏或失焦时暂停，开启「减少动态效果 / 减少透明度」时保持静态。",
       updateProxySystem: "系统代理",
       updateProxyCustom: "自定义",
       updateProxyDirect: "直连",
@@ -2183,6 +2187,45 @@
       window.matchMedia &&
       window.matchMedia("(prefers-reduced-transparency: reduce)").matches
     );
+  }
+
+  const AURORA_STORAGE_KEY = "frostgauge.aurora";
+  let auroraWindowActive = true;
+  let auroraActivityBound = false;
+
+  function applyAuroraWindowActivity() {
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    document.documentElement.dataset.windowInactive = hidden || !auroraWindowActive ? "true" : "false";
+  }
+
+  function bindAuroraWindowActivity() {
+    if (auroraActivityBound) return;
+    auroraActivityBound = true;
+    window.addEventListener("focus", () => {
+      auroraWindowActive = true;
+      applyAuroraWindowActivity();
+    });
+    window.addEventListener("blur", () => {
+      auroraWindowActive = false;
+      applyAuroraWindowActivity();
+    });
+    document.addEventListener("visibilitychange", () => {
+      auroraWindowActive = document.visibilityState !== "hidden";
+      applyAuroraWindowActivity();
+    });
+    applyAuroraWindowActivity();
+  }
+
+  function applyAuroraSetting(enabled) {
+    const on = enabled !== false;
+    document.documentElement.dataset.aurora = on ? "on" : "off";
+    const checkbox = $("opt-aurora-enabled");
+    if (checkbox) checkbox.checked = on;
+    try {
+      window.localStorage?.setItem(AURORA_STORAGE_KEY, on ? "on" : "off");
+    } catch (_) {}
+    bindAuroraWindowActivity();
+    return on;
   }
 
   function applyFrostedSurface(enabled, reduceTransparency = isSystemReducedTransparency()) {
@@ -3367,6 +3410,8 @@
     setText("sub-surface", dict.surfaceSub);
     setText("btn-frosted-on", dict.surfaceFrosted);
     setText("btn-frosted-off", dict.surfaceSolid);
+    setText("lbl-aurora", dict.auroraLabel);
+    setText("sub-aurora", dict.auroraSub);
     syncThemeControls();
 
     setText("lbl-refresh", dict.settingsRefresh);
@@ -8057,6 +8102,7 @@
       ? view.settings.frosted_glass
       : IS_MAC;
     applyFrostedSurface(defaultFrosted, view?.reduce_transparency === true || isSystemReducedTransparency());
+    applyAuroraSetting(view?.settings?.aurora_enabled);
     applyStaticStrings();
 
     // Hydrate cached scoped token report BEFORE rendering so returning providers show instantly
@@ -11024,6 +11070,14 @@
         await saveSettingsPatch({ frosted_glass: nextFrosted });
       });
     });
+
+    const auroraCheckbox = $("opt-aurora-enabled");
+    if (auroraCheckbox) {
+      auroraCheckbox.addEventListener("change", async () => {
+        const nextAurora = applyAuroraSetting(auroraCheckbox.checked);
+        await saveSettingsPatch({ aurora_enabled: nextAurora });
+      });
+    }
 
     if (typeof window !== "undefined" && window.matchMedia) {
       const rtQuery = window.matchMedia("(prefers-reduced-transparency: reduce)");
