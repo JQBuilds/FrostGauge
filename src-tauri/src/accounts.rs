@@ -10,8 +10,15 @@
 //! folders, so FrostGauge can monitor them with the same environment-variable override.
 //! Only non-secret account labels (display name / workspace label / email local part) are
 //! read from Orca's `profile-state.db`; Orca's encrypted Antigravity vault is never touched.
+//!
+//! FrostGauge also keeps its own dedicated account folders under
+//! `<app data>/accounts/<provider>/<slug>` (like Orca's managed account homes) so users do not
+//! have to scatter `~/.claude-*` folders in their home directory.
 
-use crate::storage::{AccountProfile, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE, PROVIDER_CODEX};
+use crate::storage::{
+    accounts_root_dir, AccountProfile, ACCOUNT_PROVIDERS, PROVIDER_ANTIGRAVITY, PROVIDER_CLAUDE,
+    PROVIDER_CODEX,
+};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use serde_json::Value;
@@ -27,20 +34,154 @@ pub struct DiscoveredAccount {
     pub suggested_id: String,
 }
 
-/// Discover `~/.claude-*` / `~/.codex-*` / `~/.gemini-*` folders plus Orca-managed account homes.
+/// Discover `~/.claude-*` / `~/.codex-*` / `~/.gemini-*` folders, Orca-managed account homes and
+/// FrostGauge's own managed account folders.
 pub fn discover_local_accounts() -> Vec<DiscoveredAccount> {
-    let Some(home) = dirs::home_dir() else {
-        return Vec::new();
-    };
-    let mut found = discover_accounts_in(&home);
-    if let Some(user_data) = orca_user_data_dir() {
-        for item in discover_orca_accounts_in(&user_data) {
-            let duplicate = found
-                .iter()
-                .any(|existing| existing.config_dir.eq_ignore_ascii_case(&item.config_dir));
-            if !duplicate {
-                found.push(item);
+    let mut found = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        found = discover_accounts_in(&home);
+    }
+    for item in discover_orca_accounts_in_all() {
+        let duplicate = found
+            .iter()
+            .any(|existing| existing.config_dir.eq_ignore_ascii_case(&item.config_dir));
+        if !duplicate {
+            found.push(item);
+        }
+    }
+    for item in discover_managed_accounts_in(&managed_accounts_root()) {
+        let duplicate = found
+            .iter()
+            .any(|existing| existing.config_dir.eq_ignore_ascii_case(&item.config_dir));
+        if !duplicate {
+            found.push(item);
+        }
+    }
+    found
+}
+
+fn discover_orca_accounts_in_all() -> Vec<DiscoveredAccount> {
+    match orca_user_data_dir() {
+        Some(user_data) => discover_orca_accounts_in(&user_data),
+        None => Vec::new(),
+    }
+}
+
+/// Root folder for FrostGauge-managed account config directories.
+pub fn managed_accounts_root() -> PathBuf {
+    accounts_root_dir()
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct CreatedManagedAccount {
+    pub config_dir: String,
+    pub label: String,
+}
+
+/// Create a unique dedicated account folder for `provider` named after `name`.
+/// The folder lives under `<app data>/accounts/<provider>/<slug>` and is returned together
+/// with the display label so the caller can register it as an account profile.
+pub fn create_managed_account_dir(
+    provider: &str,
+    name: &str,
+) -> Result<CreatedManagedAccount, String> {
+    create_managed_account_dir_in(&managed_accounts_root(), provider, name)
+}
+
+pub fn create_managed_account_dir_in(
+    root: &Path,
+    provider: &str,
+    name: &str,
+) -> Result<CreatedManagedAccount, String> {
+    let provider = provider.trim().to_ascii_lowercase();
+    if !ACCOUNT_PROVIDERS.contains(&provider.as_str()) {
+        return Err(format!("Unsupported account provider: {provider}"));
+    }
+    let label = name.trim();
+    if label.is_empty() {
+        return Err("Account name is required".to_string());
+    }
+    if label.chars().count() > 48 {
+        return Err("Account name is too long (max 48 characters)".to_string());
+    }
+    let provider_dir = root.join(&provider);
+    fs::create_dir_all(&provider_dir)
+        .map_err(|err| format!("Could not create {}: {err}", provider_dir.display()))?;
+    let base_slug = slugify_account_name(label);
+    let mut slug = base_slug.clone();
+    let mut suffix = 2;
+    while provider_dir.join(&slug).exists() {
+        slug = format!("{base_slug}-{suffix}");
+        suffix += 1;
+    }
+    let dir = provider_dir.join(&slug);
+    fs::create_dir_all(&dir).map_err(|err| format!("Could not create {}: {err}", dir.display()))?;
+    Ok(CreatedManagedAccount {
+        config_dir: dir.to_string_lossy().into_owned(),
+        label: label.to_string(),
+    })
+}
+
+fn slugify_account_name(name: &str) -> String {
+    let mut slug = String::new();
+    let mut pending_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            if pending_dash && !slug.is_empty() {
+                slug.push('-');
             }
+            pending_dash = false;
+            slug.push(ch.to_ascii_lowercase());
+        } else {
+            pending_dash = true;
+        }
+    }
+    if slug.is_empty() {
+        "account".to_string()
+    } else {
+        slug
+    }
+}
+
+/// Discover accounts inside FrostGauge's own `<app data>/accounts/<provider>/<slug>` tree.
+pub fn discover_managed_accounts_in(root: &Path) -> Vec<DiscoveredAccount> {
+    let mut found = Vec::new();
+    for &provider in ACCOUNT_PROVIDERS {
+        let provider_dir = root.join(provider);
+        let Ok(entries) = fs::read_dir(&provider_dir) else {
+            continue;
+        };
+        let mut dirs: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let path = entry.path();
+                if path.is_dir() {
+                    Some((name, path))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        for (slug, path) in dirs {
+            let looks_valid = match provider {
+                PROVIDER_CLAUDE => looks_like_claude_dir(&path),
+                PROVIDER_CODEX => looks_like_codex_dir(&path),
+                PROVIDER_ANTIGRAVITY => looks_like_antigravity_dir(&path),
+                _ => false,
+            };
+            if !looks_valid {
+                continue;
+            }
+            let label = slug.replace(['-', '_'], " ");
+            let label = title_case(label.trim());
+            found.push(DiscoveredAccount {
+                provider: provider.to_string(),
+                config_dir: path.to_string_lossy().into_owned(),
+                label: if label.is_empty() { slug.clone() } else { label },
+                suggested_id: format!("{provider}:{slug}"),
+            });
         }
     }
     found
@@ -492,5 +633,58 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("does-not-exist");
         assert!(discover_orca_accounts_in(&missing).is_empty());
+    }
+
+    #[test]
+    fn create_managed_account_dir_creates_unique_sanitized_provider_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("accounts");
+        let first = create_managed_account_dir_in(&root, "claude", "Work Team").unwrap();
+        assert_eq!(first.label, "Work Team");
+        assert_eq!(
+            Path::new(&first.config_dir),
+            root.join("claude").join("work-team")
+        );
+        assert!(Path::new(&first.config_dir).is_dir());
+
+        let second = create_managed_account_dir_in(&root, "claude", "Work Team").unwrap();
+        assert_eq!(
+            Path::new(&second.config_dir),
+            root.join("claude").join("work-team-2")
+        );
+
+        let chinese = create_managed_account_dir_in(&root, "codex", "工作号").unwrap();
+        assert_eq!(chinese.label, "工作号");
+        assert_eq!(
+            Path::new(&chinese.config_dir),
+            root.join("codex").join("account")
+        );
+
+        assert!(create_managed_account_dir_in(&root, "kimi", "Work").is_err());
+        assert!(create_managed_account_dir_in(&root, "claude", "   ").is_err());
+    }
+
+    #[test]
+    fn discovers_frostgauge_managed_account_folders_by_provider() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("accounts");
+        fs::create_dir_all(root.join("claude/work/projects")).unwrap();
+        fs::create_dir_all(root.join("codex/personal")).unwrap();
+        fs::write(root.join("codex/personal/config.toml"), b"").unwrap();
+        fs::create_dir_all(root.join("antigravity/agy/antigravity-cli")).unwrap();
+        // Empty folder (created but never signed in) is ignored; unsupported provider ignored.
+        fs::create_dir_all(root.join("claude/empty")).unwrap();
+        fs::create_dir_all(root.join("kimi/ignored/projects")).unwrap();
+
+        let found = discover_managed_accounts_in(&root);
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0].provider, PROVIDER_CLAUDE);
+        assert_eq!(found[0].suggested_id, "claude:work");
+        assert_eq!(found[0].label, "Work");
+        assert!(found[0].config_dir.ends_with("accounts/claude/work"));
+        assert_eq!(found[1].provider, PROVIDER_CODEX);
+        assert_eq!(found[1].suggested_id, "codex:personal");
+        assert_eq!(found[2].provider, PROVIDER_ANTIGRAVITY);
+        assert_eq!(found[2].suggested_id, "antigravity:agy");
     }
 }

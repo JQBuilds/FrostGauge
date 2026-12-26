@@ -4815,6 +4815,24 @@ fn discover_accounts() -> Vec<accounts::DiscoveredAccount> {
     accounts::discover_local_accounts()
 }
 
+/// Root folder where FrostGauge keeps its own managed account config directories.
+#[tauri::command]
+fn get_accounts_root() -> String {
+    accounts::managed_accounts_root()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Create a dedicated account folder under `<app data>/accounts/<provider>/<slug>` so users
+/// can add an isolated account by name without scattering folders in their home directory.
+#[tauri::command]
+fn create_managed_account_dir(
+    provider: String,
+    name: String,
+) -> Result<accounts::CreatedManagedAccount, String> {
+    accounts::create_managed_account_dir(&provider, &name)
+}
+
 /// Refresh one secondary account by pointing the unmodified official CLI at its isolated
 /// config folder (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`). Read-only: no credentials touched.
 #[tauri::command]
@@ -5846,6 +5864,8 @@ pub fn run() {
             replay::reveal_replay_video,
             update_settings,
             discover_accounts,
+            get_accounts_root,
+            create_managed_account_dir,
             refresh_account,
             login_account,
             get_launch_at_login,

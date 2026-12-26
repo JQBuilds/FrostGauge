@@ -749,8 +749,10 @@
       accountsDiscoverBtn: "Scan Local Folders",
       accountsAddBtn: "Add",
       accountsAddLogin: "Add & Sign in",
-      accountsAddPlaceholder: "~/.claude-work, ~/.codex-personal or ~/.gemini-work",
-      accountsEmpty: "No extra accounts yet. Scan local folders, or enter a config folder above and click Add & Sign in.",
+      accountsAddPlaceholder: "Account name (e.g. work) or a config folder path like ~/.claude-work",
+      accountsRootHint: (root) => `Managed accounts folder: ${root}`,
+      accountsManagedBadge: "Managed",
+      accountsEmpty: "No extra accounts yet. Enter an account name above and click Add & Sign in (FrostGauge creates a dedicated folder under its own data directory), or scan local folders.",
       accountsRefresh: "Refresh",
       accountsLogin: "Sign in",
       accountsLoggingIn: "Signing in…",
@@ -764,7 +766,7 @@
       accountsFound: (n) => `Found ${n} folder(s)`,
       accountsNoneFound: "No local account folders found",
       accountsAdded: (n) => `Added ${n} account(s)`,
-      accountsInvalidDir: "Enter a config folder path",
+      accountsInvalidDir: "Enter an account name or a config folder path",
       accountsRefreshing: "Refreshing…",
       saveBtn: "Save",
       backBtn: "Back",
@@ -1323,8 +1325,10 @@
       accountsDiscoverBtn: "扫描本地目录",
       accountsAddBtn: "添加",
       accountsAddLogin: "添加并登录",
-      accountsAddPlaceholder: "~/.claude-work、~/.codex-personal 或 ~/.gemini-work",
-      accountsEmpty: "暂无额外账号。可扫描本地目录，或在上方填写配置目录后点击「添加并登录」。",
+      accountsAddPlaceholder: "账号名称（如 work）或配置目录路径，如 ~/.claude-work",
+      accountsRootHint: (root) => `专用账号目录：${root}`,
+      accountsManagedBadge: "专用",
+      accountsEmpty: "暂无额外账号。在上方输入账号名称后点击「添加并登录」（FrostGauge 会在自己的数据目录下创建专用文件夹），或扫描本地目录。",
       accountsRefresh: "刷新",
       accountsLogin: "登录",
       accountsLoggingIn: "登录中…",
@@ -1338,7 +1342,7 @@
       accountsFound: (n) => `发现 ${n} 个目录`,
       accountsNoneFound: "未发现本地账号目录",
       accountsAdded: (n) => `已添加 ${n} 个账号`,
-      accountsInvalidDir: "请输入配置目录路径",
+      accountsInvalidDir: "请输入账号名称或配置目录路径",
       accountsRefreshing: "刷新中…",
       saveBtn: "保存",
       backBtn: "返回",
@@ -1669,6 +1673,7 @@
     lastCustomTrayProviders: [],
     gaugeWindow: "weekly", // "weekly" | "5h" (weekly prioritized by default)
     accountView: {}, // per-provider selected account id for the overview gauge ("__default__" = default account)
+    accountsRoot: "", // dedicated FrostGauge-managed accounts folder (<app data>/accounts)
     tokenScope: "current", // "current" | "all"
     tokenRange: "last_7d", // "today" | "last_7d" | "last_30d" | "last_180d"
     tokenChartMode: "usage", // "usage" | "models"
@@ -2517,8 +2522,13 @@
     setLabel("btn-accounts-discover", dict.accountsDiscoverBtn);
     setLabel("btn-account-add", dict.accountsAddBtn);
     setLabel("btn-account-add-login", dict.accountsAddLogin);
+    const rootHint = $("accounts-root-hint");
+    if (rootHint) {
+      rootHint.textContent = state.accountsRoot ? dict.accountsRootHint(state.accountsRoot) : "";
+      rootHint.classList.toggle("hidden", !state.accountsRoot);
+    }
     const dirInput = $("opt-account-dir");
-    if (dirInput && !dirInput.placeholder) dirInput.placeholder = dict.accountsAddPlaceholder;
+    if (dirInput) dirInput.placeholder = dict.accountsAddPlaceholder;
     const live = getAccountsMap(view);
     if (!accounts.length) {
       list.innerHTML = `<div class="accounts-empty">${escapeHtml(dict.accountsEmpty)}</div>`;
@@ -2535,10 +2545,16 @@
             : acc.provider === "antigravity"
               ? "Antigravity"
               : "Claude Code";
+        const isManaged =
+          !!state.accountsRoot &&
+          String(acc.config_dir || "")
+            .toLowerCase()
+            .startsWith(state.accountsRoot.toLowerCase());
         return `<div class="account-row" data-account-id="${escapeHtml(acc.id)}">
           <div class="account-row-main">
             <input type="text" class="account-label-input" data-account-label="${escapeHtml(acc.id)}" value="${escapeHtml(acc.label || "")}" maxlength="48" aria-label="${escapeHtml(dict.accountsAccountLabel)}" />
             <span class="account-provider-tag">${escapeHtml(providerLabel)}</span>
+            ${isManaged ? `<span class="account-managed-badge">${escapeHtml(dict.accountsManagedBadge)}</span>` : ""}
             ${acc.main ? `<span class="account-main-badge">${escapeHtml(dict.accountsMainBadge)}</span>` : ""}
             <span class="account-pct${statusClass}">${escapeHtml(pct)}</span>
           </div>
@@ -10975,10 +10991,26 @@
       const providerSel = $("opt-account-provider");
       const dirInput = $("opt-account-dir");
       const provider = providerSel ? providerSel.value : "claude";
-      const dir = dirInput ? String(dirInput.value || "").trim() : "";
-      if (!dir) {
+      const raw = dirInput ? String(dirInput.value || "").trim() : "";
+      if (!raw) {
         setAccountsNotice(t().accountsInvalidDir);
         return;
+      }
+      // Plain names create a dedicated folder under FrostGauge's own accounts root
+      // (<app data>/accounts/<provider>/<slug>); explicit paths keep pointing at existing dirs.
+      const looksLikePath = raw.startsWith("~") || raw.startsWith(".") || /[\\/:]/.test(raw);
+      let dir = raw;
+      let managedLabel = "";
+      if (!looksLikePath) {
+        try {
+          const created = await invoke("create_managed_account_dir", { provider, name: raw });
+          if (!created || !created.config_dir) throw new Error("Could not create account folder");
+          dir = created.config_dir;
+          managedLabel = created.label || raw;
+        } catch (err) {
+          setAccountsNotice(String(err));
+          return;
+        }
       }
       const accounts = Array.isArray(state.view.settings?.accounts)
         ? [...state.view.settings.accounts]
@@ -10992,7 +11024,7 @@
         id = existing.id;
       } else {
         id = makeAccountId(provider, dir, accounts);
-        const base = dir.split(/[\\/]/).filter(Boolean).pop() || "Account";
+        const base = managedLabel || dir.split(/[\\/]/).filter(Boolean).pop() || "Account";
         accounts.push({ id, provider, label: base, config_dir: dir, enabled: true, main: false });
         if (dirInput) dirInput.value = "";
         await saveSettingsPatch({ accounts });
@@ -11449,6 +11481,15 @@
         if (snap) {
           state.updateStatus = snap;
           renderUpdateSection(state.view);
+        }
+      })
+      .catch(() => {});
+
+    invoke("get_accounts_root")
+      .then((root) => {
+        if (root) {
+          state.accountsRoot = String(root);
+          if (state.view) renderAccountsSettings(state.view);
         }
       })
       .catch(() => {});

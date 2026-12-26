@@ -208,3 +208,10 @@ pub struct AccountProfile {
 - **标签来源**：只读 Orca `profiles/local-default/profile-state.db` 中 `settings` 文档的非敏感字段（`managedAccountDisplayNames`、`workspaceLabel`、`organizationName`、`email` 取 @ 前部分），数据库缺失/被锁/结构变化时回退为 `Orca Codex <id>`；绝不读取凭证文件或加密 vault。
 - **查询方式不变**：导入后仍是 `CODEX_HOME` / `CLAUDE_CONFIG_DIR` 指向该目录后调用未修改官方 CLI 查额度；不复制/不修改凭证，不切换 Orca 或本机登录。Orca 运行中同时查询可能共享其 `auth.lock`，官方 CLI 自身会处理。
 - **本机实测**：Orca 数据中仅发现 1 个 Codex 托管账号（`Personal (Plus)`，`.../orca/codex-accounts/df4149c9.../home`）；Claude 托管目录为空；Antigravity 的 3 个账号在加密 vault 中无法导入，需用 `~/.gemini-*` 独立登录。
+
+## 9. FrostGauge 专用账号管理文件夹（v0.7）
+
+- **目录**：`<app data>/accounts/<provider>/<slug>`（macOS：`~/Library/Application Support/frostgauge/accounts/…`；可用 `FROSTGAUGE_DATA_DIR` 覆盖根目录）。与 Orca 的 `codex-accounts/<id>/home` 思路一致，但目录本身就是配置目录，不再往 home 根散落 `~/.claude-*`。
+- **添加**：设置 → 多账号的输入框支持两种输入——纯名称（如 `work`）调用 `create_managed_account_dir` 在专用目录下创建唯一文件夹并作为账号；含 `~` / `.` / `/` / `:` 的输入仍按外部路径处理。创建后「添加并登录」直接以该目录跑官方 CLI 登录。
+- **发现**：`discover_managed_accounts_in` 扫描专用目录并合并进 `discover_accounts`；账号行对专用目录显示「专用」徽标，设置页显示专用目录路径。
+- **边界**：目录内凭证仍完全由官方 CLI 自己写入；FrostGauge 只创建空文件夹、保存路径与名称，不读写凭证。

@@ -1242,6 +1242,20 @@ function installMockTauriInitScript(mockOptions = {}) {
           }
           case "discover_accounts":
             return Array.isArray(opts.discoveredAccounts) ? opts.discoveredAccounts : [];
+          case "get_accounts_root":
+            return opts.accountsRoot || "/Users/demo/Library/Application Support/frostgauge/accounts";
+          case "create_managed_account_dir": {
+            const provider = String(args.provider || "claude").toLowerCase();
+            const name = String(args.name || "").trim();
+            if (!name) throw new Error("Account name is required");
+            const slug =
+              name
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "") || "account";
+            const root = opts.accountsRoot || "/Users/demo/Library/Application Support/frostgauge/accounts";
+            return { config_dir: `${root}/${provider}/${slug}`, label: name };
+          }
           case "login_account":
             return getAppState();
           case "refresh_account": {
@@ -3967,6 +3981,39 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
       assert.ok(calls.includes("login_account"));
       assert.ok(calls.includes("refresh_account"));
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("creates a dedicated managed account folder when adding by name", async () => {
+    const { context, page, errors } = await openPage("index.html", undefined, { platform: "MacIntel" });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#settings-panel-clis:not(.hidden)");
+      await page.waitForSelector("#accounts-root-hint:not(.hidden)");
+      const hint = await page.$eval("#accounts-root-hint", (el) => el.textContent);
+      assert.ok(hint.includes("frostgauge/accounts"), `hint should show managed folder, got ${hint}`);
+
+      await page.selectOption("#opt-account-provider", "claude");
+      await page.fill("#opt-account-dir", "Work Team");
+      await page.click("#btn-account-add-login");
+      await page.waitForSelector("#accounts-list .account-row");
+      await page.waitForFunction(() => window.__VIBEBAR_E2E_LOG__.some((event) => event.cmd === "login_account"));
+      const row = await page.$eval("#accounts-list .account-row", (el) => ({
+        label: el.querySelector(".account-label-input")?.value,
+        dir: el.querySelector(".account-dir")?.textContent,
+        managed: !!el.querySelector(".account-managed-badge"),
+      }));
+      assert.equal(row.label, "Work Team");
+      assert.ok(row.dir.endsWith("/claude/work-team"), `expected managed folder, got ${row.dir}`);
+      assert.equal(row.managed, true);
+      const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
+      assert.ok(calls.includes("create_managed_account_dir"));
+      assert.ok(calls.includes("login_account"));
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

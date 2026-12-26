@@ -521,6 +521,13 @@ pub(crate) fn app_data_dir() -> PathBuf {
         .join("frostgauge")
 }
 
+/// Dedicated FrostGauge-managed multi-account root: `<app data>/accounts/<provider>/<slug>`.
+/// Keeping every managed account folder under the app's own data directory avoids scattering
+/// `~/.claude-*` / `~/.codex-*` folders across the user's home directory.
+pub(crate) fn accounts_root_dir() -> PathBuf {
+    app_data_dir().join("accounts")
+}
+
 fn settings_path() -> PathBuf {
     app_data_dir().join("settings.json")
 }
