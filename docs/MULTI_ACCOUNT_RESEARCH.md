@@ -215,3 +215,11 @@ pub struct AccountProfile {
 - **添加**：设置 → 多账号的输入框支持两种输入——纯名称（如 `work`）调用 `create_managed_account_dir` 在专用目录下创建唯一文件夹并作为账号；含 `~` / `.` / `/` / `:` 的输入仍按外部路径处理。创建后「添加并登录」直接以该目录跑官方 CLI 登录。
 - **发现**：`discover_managed_accounts_in` 扫描专用目录并合并进 `discover_accounts`；账号行对专用目录显示「专用」徽标，设置页显示专用目录路径。
 - **边界**：目录内凭证仍完全由官方 CLI 自己写入；FrostGauge 只创建空文件夹、保存路径与名称，不读写凭证。
+
+## 10. 号池面板（v0.8）
+
+- **状态机**（前端由账号运行时状态推导）：`ok`（剩余 > 15%）、`tight`（≤ 15%）、`exhausted`（0%）、`needs_login`（错误匹配登录态）、`error`、`idle`（尚无快照）、`disabled`（enabled=false）、`refreshing`。
+- **池摘要**：可用 n/总数、偏紧、耗尽、需处理、已停用计数；「建议使用」= 已启用且有额度数据中剩余最高者（并列取最早重置）。
+- **排序**：主账号优先（默认）/ 最紧优先（剩余升序）/ 最早重置（解析 `resets_in`）/ 名称；停用账号始终排最后。
+- **行**：状态徽标、剩余进度条、重置倒计时（`resets_in`）、上次成功相对时间、目录、错误信息；操作：登录、刷新、设为主账号、复制启动命令（`CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`ANTIGRAVITY_GEMINI_DIR + AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`）、停用/启用、移除。
+- **批量刷新**：`#btn-accounts-refresh-all` 顺序调用 `refresh_account`（跳过停用账号），完成后提示已刷新数量。

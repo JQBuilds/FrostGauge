@@ -768,6 +768,37 @@
       accountsAdded: (n) => `Added ${n} account(s)`,
       accountsInvalidDir: "Enter an account name or a config folder path",
       accountsRefreshing: "Refreshing…",
+      accountsSortLabel: "Sort",
+      accountsSortDefault: "Main first",
+      accountsSortTightest: "Tightest first",
+      accountsSortEarliest: "Earliest reset",
+      accountsSortName: "Name",
+      accountsRefreshAll: "Refresh all",
+      accountsRefreshingAll: "Refreshing all accounts…",
+      accountsRefreshedAll: (n) => `Refreshed ${n} account(s)`,
+      accountsSummaryOk: (n, total) => `Available ${n}/${total}`,
+      accountsSummaryTight: (n) => `Tight ${n}`,
+      accountsSummaryExhausted: (n) => `Exhausted ${n}`,
+      accountsSummaryAttention: (n) => `Needs attention ${n}`,
+      accountsSummaryDisabled: (n) => `Disabled ${n}`,
+      accountsBest: (label, pct) => `Suggested: ${label} (${pct})`,
+      accountsBestNone: "No quota data yet",
+      accountsResetIn: (t) => `Resets in ${t}`,
+      accountsLastSuccess: (t) => `Last OK ${t}`,
+      accountsLastSuccessNever: "Never refreshed",
+      accountsStatusOk: "Available",
+      accountsStatusTight: "Tight",
+      accountsStatusExhausted: "Exhausted",
+      accountsStatusNeedsLogin: "Sign-in needed",
+      accountsStatusError: "Error",
+      accountsStatusIdle: "Not checked",
+      accountsStatusDisabled: "Disabled",
+      accountsStatusRefreshing: "Refreshing",
+      accountsCopyLaunch: "Copy launch command",
+      accountsLaunchCopied: "Launch command copied",
+      accountsCopyFailed: "Copy failed",
+      accountsDisable: "Disable",
+      accountsEnable: "Enable",
       saveBtn: "Save",
       backBtn: "Back",
       quitBtn: "Quit App",
@@ -1344,6 +1375,37 @@
       accountsAdded: (n) => `已添加 ${n} 个账号`,
       accountsInvalidDir: "请输入账号名称或配置目录路径",
       accountsRefreshing: "刷新中…",
+      accountsSortLabel: "排序",
+      accountsSortDefault: "主账号优先",
+      accountsSortTightest: "最紧优先",
+      accountsSortEarliest: "最早重置",
+      accountsSortName: "名称",
+      accountsRefreshAll: "全部刷新",
+      accountsRefreshingAll: "正在刷新全部账号…",
+      accountsRefreshedAll: (n) => `已刷新 ${n} 个账号`,
+      accountsSummaryOk: (n, total) => `可用 ${n}/${total}`,
+      accountsSummaryTight: (n) => `偏紧 ${n}`,
+      accountsSummaryExhausted: (n) => `耗尽 ${n}`,
+      accountsSummaryAttention: (n) => `需处理 ${n}`,
+      accountsSummaryDisabled: (n) => `已停用 ${n}`,
+      accountsBest: (label, pct) => `建议使用：${label}（${pct}）`,
+      accountsBestNone: "暂无额度数据",
+      accountsResetIn: (t) => `${t} 后重置`,
+      accountsLastSuccess: (t) => `上次成功 ${t}`,
+      accountsLastSuccessNever: "尚未刷新",
+      accountsStatusOk: "可用",
+      accountsStatusTight: "偏紧",
+      accountsStatusExhausted: "耗尽",
+      accountsStatusNeedsLogin: "未登录",
+      accountsStatusError: "查询失败",
+      accountsStatusIdle: "待刷新",
+      accountsStatusDisabled: "已停用",
+      accountsStatusRefreshing: "刷新中",
+      accountsCopyLaunch: "复制启动命令",
+      accountsLaunchCopied: "已复制启动命令",
+      accountsCopyFailed: "复制失败",
+      accountsDisable: "停用",
+      accountsEnable: "启用",
       saveBtn: "保存",
       backBtn: "返回",
       quitBtn: "退出程序",
@@ -1674,6 +1736,7 @@
     gaugeWindow: "weekly", // "weekly" | "5h" (weekly prioritized by default)
     accountView: {}, // per-provider selected account id for the overview gauge ("__default__" = default account)
     accountsRoot: "", // dedicated FrostGauge-managed accounts folder (<app data>/accounts)
+    accountsSort: "default", // account pool sort: default | tightest | earliest | name
     tokenScope: "current", // "current" | "all"
     tokenRange: "last_7d", // "today" | "last_7d" | "last_30d" | "last_180d"
     tokenChartMode: "usage", // "usage" | "models"
@@ -2507,6 +2570,197 @@
     });
   }
 
+  function accountProviderLabel(pid) {
+    return pid === "codex" ? "Codex" : pid === "antigravity" ? "Antigravity" : "Claude Code";
+  }
+
+  function parseDurationMinutes(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return null;
+    const re = /(\d+(?:\.\d+)?)\s*([dhms])/gi;
+    let total = 0;
+    let matched = false;
+    let m;
+    while ((m = re.exec(text))) {
+      matched = true;
+      const n = parseFloat(m[1]);
+      const unit = m[2].toLowerCase();
+      total += unit === "d" ? n * 1440 : unit === "h" ? n * 60 : unit === "m" ? n : n / 60;
+    }
+    return matched ? total : null;
+  }
+
+  function accountPrimaryWindow(account, pid) {
+    const snap = account && account.snapshot;
+    if (!snap) return null;
+    const bal = getBalanceInfo(snap);
+    if (bal && bal.amount) return { balance: bal.amount, pct: null, resetsIn: "" };
+    const group = getPrimaryGroup(snap, pid);
+    if (!group) return null;
+    const weekly = getWindowRemainingPct(group.weekly) != null ? group.weekly : null;
+    const five = getWindowRemainingPct(group.five_hour) != null ? group.five_hour : null;
+    const win = weekly || five;
+    if (!win) return null;
+    const pctRaw = Number(win.remaining_percent);
+    return {
+      pct: Number.isFinite(pctRaw) ? Math.round(clampPct(pctRaw)) : null,
+      resetsIn: String(win.resets_in || "").trim(),
+    };
+  }
+
+  function accountPoolStatus(account, runtime, pid) {
+    const st = runtime || {};
+    const dict = t();
+    if (account.enabled === false) return { key: "disabled", label: dict.accountsStatusDisabled };
+    if (st.refreshing) return { key: "refreshing", label: dict.accountsStatusRefreshing };
+    if (st.last_error) {
+      if (isAuthRequiredError(st.last_error)) {
+        return { key: "needs_login", label: dict.accountsStatusNeedsLogin };
+      }
+      return { key: "error", label: dict.accountsStatusError };
+    }
+    if (!st.snapshot) return { key: "idle", label: dict.accountsStatusIdle };
+    const win = accountPrimaryWindow(st, pid);
+    if (!win || win.pct == null) return { key: "ok", label: dict.accountsStatusOk };
+    if (win.pct <= 0) return { key: "exhausted", label: dict.accountsStatusExhausted };
+    if (win.pct <= 15) return { key: "tight", label: dict.accountsStatusTight };
+    return { key: "ok", label: dict.accountsStatusOk };
+  }
+
+  function buildAccountPool(view) {
+    const s = view?.settings || {};
+    const accounts = Array.isArray(s.accounts) ? s.accounts : [];
+    const live = getAccountsMap(view);
+    const sort = state.accountsSort || "default";
+    const providerOrder = { claude: 0, codex: 1, antigravity: 2 };
+    const items = accounts.map((acc) => {
+      const st = live[acc.id] || {};
+      const win = accountPrimaryWindow(st, acc.provider);
+      const status = accountPoolStatus(acc, st, acc.provider);
+      return { acc, st, win, status };
+    });
+    const disabledRank = (item) => (item.acc.enabled === false ? 1 : 0);
+    const pctRank = (item) => (item.win && item.win.pct != null ? item.win.pct : 101);
+    const resetRank = (item) => {
+      const mins = item.win ? parseDurationMinutes(item.win.resetsIn) : null;
+      return mins == null ? 1e9 : mins;
+    };
+    items.sort((a, b) => {
+      if (sort === "default") {
+        const mainDiff = (b.acc.main ? 1 : 0) - (a.acc.main ? 1 : 0);
+        if (mainDiff) return mainDiff;
+      }
+      const disabledDiff = disabledRank(a) - disabledRank(b);
+      if (disabledDiff) return disabledDiff;
+      if (sort === "tightest") {
+        const diff = pctRank(a) - pctRank(b);
+        if (diff) return diff;
+      } else if (sort === "earliest") {
+        const diff = resetRank(a) - resetRank(b);
+        if (diff) return diff;
+      } else if (sort === "name") {
+        const cmp = String(a.acc.label || "").localeCompare(String(b.acc.label || ""));
+        if (cmp) return cmp;
+      }
+      const providerDiff =
+        (providerOrder[a.acc.provider] ?? 9) - (providerOrder[b.acc.provider] ?? 9);
+      if (providerDiff) return providerDiff;
+      return String(a.acc.label || "").localeCompare(String(b.acc.label || ""));
+    });
+    const counts = { total: 0, ok: 0, tight: 0, exhausted: 0, attention: 0, disabled: 0 };
+    let best = null;
+    for (const item of items) {
+      if (item.acc.enabled === false) {
+        counts.disabled += 1;
+        continue;
+      }
+      counts.total += 1;
+      const key = item.status.key;
+      if (key === "ok") counts.ok += 1;
+      else if (key === "tight") counts.tight += 1;
+      else if (key === "exhausted") counts.exhausted += 1;
+      else if (key === "needs_login" || key === "error" || key === "idle") counts.attention += 1;
+      if (item.win && item.win.pct != null && item.win.pct > 0) {
+        const rank = resetRank(item);
+        const better =
+          !best || item.win.pct > best.pct || (item.win.pct === best.pct && rank < best.resetRank);
+        if (better) {
+          best = {
+            label: item.acc.label || accountProviderLabel(item.acc.provider),
+            pct: item.win.pct,
+            resetRank: rank,
+          };
+        }
+      }
+    }
+    return { items, counts, best };
+  }
+
+  function buildPoolSummaryHtml(pool, dict) {
+    const { counts, best } = pool;
+    const chips = [];
+    chips.push(
+      `<span class="pool-chip is-ok">${escapeHtml(dict.accountsSummaryOk(counts.ok, counts.total))}</span>`
+    );
+    if (counts.tight) {
+      chips.push(
+        `<span class="pool-chip is-tight">${escapeHtml(dict.accountsSummaryTight(counts.tight))}</span>`
+      );
+    }
+    if (counts.exhausted) {
+      chips.push(
+        `<span class="pool-chip is-exhausted">${escapeHtml(dict.accountsSummaryExhausted(counts.exhausted))}</span>`
+      );
+    }
+    if (counts.attention) {
+      chips.push(
+        `<span class="pool-chip is-attention">${escapeHtml(dict.accountsSummaryAttention(counts.attention))}</span>`
+      );
+    }
+    if (counts.disabled) {
+      chips.push(
+        `<span class="pool-chip is-disabled">${escapeHtml(dict.accountsSummaryDisabled(counts.disabled))}</span>`
+      );
+    }
+    const bestHtml = best
+      ? `<span class="pool-best">${escapeHtml(dict.accountsBest(best.label, `${best.pct}%`))}</span>`
+      : `<span class="pool-best is-muted">${escapeHtml(dict.accountsBestNone)}</span>`;
+    return `${chips.join("")}${bestHtml}`;
+  }
+
+  function accountLaunchCommand(acc) {
+    const dir = String(acc.config_dir || "").replace(/"/g, '\\"');
+    const quoted = `"${dir}"`;
+    if (acc.provider === "codex") return `CODEX_HOME=${quoted} codex`;
+    if (acc.provider === "antigravity") {
+      return `ANTIGRAVITY_GEMINI_DIR=${quoted} AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`;
+    }
+    return `CLAUDE_CONFIG_DIR=${quoted} claude`;
+  }
+
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function renderAccountsSettings(view) {
     const dict = t();
     const s = view?.settings || {};
@@ -2522,6 +2776,7 @@
     setLabel("btn-accounts-discover", dict.accountsDiscoverBtn);
     setLabel("btn-account-add", dict.accountsAddBtn);
     setLabel("btn-account-add-login", dict.accountsAddLogin);
+    setLabel("lbl-accounts-sort", dict.accountsSortLabel);
     const rootHint = $("accounts-root-hint");
     if (rootHint) {
       rootHint.textContent = state.accountsRoot ? dict.accountsRootHint(state.accountsRoot) : "";
@@ -2529,45 +2784,84 @@
     }
     const dirInput = $("opt-account-dir");
     if (dirInput) dirInput.placeholder = dict.accountsAddPlaceholder;
-    const live = getAccountsMap(view);
+    const poolEl = $("accounts-pool");
+    const summaryEl = $("accounts-pool-summary");
+    const sortSel = $("opt-accounts-sort");
+    if (sortSel) {
+      sortSel.value = state.accountsSort || "default";
+      const sortLabels = {
+        default: dict.accountsSortDefault,
+        tightest: dict.accountsSortTightest,
+        earliest: dict.accountsSortEarliest,
+        name: dict.accountsSortName,
+      };
+      Array.from(sortSel.options).forEach((opt) => {
+        opt.textContent = sortLabels[opt.value] || opt.value;
+      });
+    }
+    const refreshAllBtn = $("btn-accounts-refresh-all");
+    if (refreshAllBtn && !refreshAllBtn.dataset.busy) {
+      refreshAllBtn.textContent = dict.accountsRefreshAll;
+    }
     if (!accounts.length) {
+      if (poolEl) poolEl.classList.add("hidden");
       list.innerHTML = `<div class="accounts-empty">${escapeHtml(dict.accountsEmpty)}</div>`;
       return;
     }
-    list.innerHTML = accounts
-      .map((acc) => {
-        const st = live[acc.id] || {};
-        const pct = st.refreshing ? "…" : st.last_error ? "!" : accountPrimaryPct(st, acc.provider);
-        const statusClass = st.last_error ? " is-error" : st.refreshing ? " is-refreshing" : "";
-        const providerLabel =
-          acc.provider === "codex"
-            ? "Codex"
-            : acc.provider === "antigravity"
-              ? "Antigravity"
-              : "Claude Code";
+    const pool = buildAccountPool(view);
+    if (poolEl) poolEl.classList.remove("hidden");
+    if (summaryEl) summaryEl.innerHTML = buildPoolSummaryHtml(pool, dict);
+    list.innerHTML = pool.items
+      .map(({ acc, st, win, status }) => {
+        const statusKey = status.key;
+        const statusClass = ` is-${statusKey.replace(/_/g, "-")}`;
+        const pctText = st.refreshing
+          ? "…"
+          : statusKey === "needs_login"
+            ? "!"
+            : accountPrimaryPct(st, acc.provider);
+        const pct = win && win.pct != null ? win.pct : null;
+        const showBar = pct != null && statusKey !== "disabled" && statusKey !== "idle";
+        const metaBits = [];
+        if (win && win.resetsIn && statusKey !== "disabled") {
+          metaBits.push(dict.accountsResetIn(win.resetsIn));
+        }
+        if (st.snapshot && st.snapshot.fetched_at) {
+          metaBits.push(dict.accountsLastSuccess(formatRelativeTime(st.snapshot.fetched_at)));
+        } else if (statusKey !== "disabled") {
+          metaBits.push(dict.accountsLastSuccessNever);
+        }
         const isManaged =
           !!state.accountsRoot &&
           String(acc.config_dir || "")
             .toLowerCase()
             .startsWith(state.accountsRoot.toLowerCase());
-        return `<div class="account-row" data-account-id="${escapeHtml(acc.id)}">
+        const disabled = acc.enabled === false;
+        const actions = disabled
+          ? `<button type="button" class="pill-btn-light pill-btn-sm" data-account-action="toggle" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsEnable)}</button>
+             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>`
+          : `<button type="button" class="pill-btn-dark pill-btn-sm" data-account-action="login" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsLogin)}</button>
+             <button type="button" class="pill-btn-light pill-btn-sm" data-account-action="refresh" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRefresh)}</button>
+             ${acc.main ? "" : `<button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="main" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsSetMain)}</button>`}
+             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="copy-launch" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsCopyLaunch)}</button>
+             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="toggle" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsDisable)}</button>
+             <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>`;
+        return `<div class="account-row${disabled ? " is-disabled" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(statusKey)}">
           <div class="account-row-main">
             <input type="text" class="account-label-input" data-account-label="${escapeHtml(acc.id)}" value="${escapeHtml(acc.label || "")}" maxlength="48" aria-label="${escapeHtml(dict.accountsAccountLabel)}" />
-            <span class="account-provider-tag">${escapeHtml(providerLabel)}</span>
+            <span class="account-provider-tag">${escapeHtml(accountProviderLabel(acc.provider))}</span>
             ${isManaged ? `<span class="account-managed-badge">${escapeHtml(dict.accountsManagedBadge)}</span>` : ""}
             ${acc.main ? `<span class="account-main-badge">${escapeHtml(dict.accountsMainBadge)}</span>` : ""}
-            <span class="account-pct${statusClass}">${escapeHtml(pct)}</span>
+            <span class="account-status-pill${statusClass}">${escapeHtml(status.label)}</span>
+            <span class="account-pct${statusClass}">${escapeHtml(pctText)}</span>
           </div>
+          ${showBar ? `<div class="account-bar${statusClass}"><span style="width:${clampPct(pct)}%"></span></div>` : ""}
+          ${metaBits.length ? `<div class="account-row-meta">${metaBits.map((bit) => `<span class="account-meta-item">${escapeHtml(bit)}</span>`).join("")}</div>` : ""}
           <div class="account-row-sub">
             <span class="account-dir" title="${escapeHtml(acc.config_dir || "")}">${escapeHtml(acc.config_dir || "")}</span>
             ${st.last_error ? `<span class="account-error" title="${escapeHtml(st.last_error)}">${escapeHtml(st.last_error)}</span>` : ""}
           </div>
-          <div class="account-row-actions">
-            <button type="button" class="pill-btn-dark pill-btn-sm" data-account-action="login" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsLogin)}</button>
-            <button type="button" class="pill-btn-light pill-btn-sm" data-account-action="refresh" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRefresh)}</button>
-            ${acc.main ? "" : `<button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="main" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsSetMain)}</button>`}
-            <button type="button" class="pill-btn-ghost pill-btn-sm" data-account-action="remove" data-account-id="${escapeHtml(acc.id)}">${escapeHtml(dict.accountsRemove)}</button>
-          </div>
+          <div class="account-row-actions">${actions}</div>
         </div>`;
       })
       .join("");
@@ -10922,6 +11216,19 @@
           );
           await saveSettingsPatch({ accounts: next });
         }
+        if (action === "copy-launch") {
+          const copied = await copyTextToClipboard(accountLaunchCommand(acc));
+          setAccountsNotice(copied ? t().accountsLaunchCopied : t().accountsCopyFailed);
+          return;
+        }
+        if (action === "toggle") {
+          const next = accounts.map((a) =>
+            a.id === id ? { ...a, enabled: a.enabled === false } : a
+          );
+          await saveSettingsPatch({ accounts: next });
+          setAccountsNotice("");
+          return;
+        }
       });
       accountsList.addEventListener("change", async (ev) => {
         const input =
@@ -10933,6 +11240,43 @@
         await saveSettingsPatch({
           accounts: accounts.map((a) => (a.id === id ? { ...a, label } : a)),
         });
+      });
+    }
+
+    const accountsSortSelect = $("opt-accounts-sort");
+    if (accountsSortSelect && !accountsSortSelect.dataset.bound) {
+      accountsSortSelect.dataset.bound = "1";
+      accountsSortSelect.addEventListener("change", (ev) => {
+        state.accountsSort = ev.target.value || "default";
+        if (state.view) renderAccountsSettings(state.view);
+      });
+    }
+
+    const accountsRefreshAllBtn = $("btn-accounts-refresh-all");
+    if (accountsRefreshAllBtn && !accountsRefreshAllBtn.dataset.bound) {
+      accountsRefreshAllBtn.dataset.bound = "1";
+      accountsRefreshAllBtn.addEventListener("click", async () => {
+        if (!state.view || accountsRefreshAllBtn.dataset.busy) return;
+        const accounts = Array.isArray(state.view.settings?.accounts)
+          ? state.view.settings.accounts.filter((a) => a.enabled !== false)
+          : [];
+        if (!accounts.length) return;
+        accountsRefreshAllBtn.dataset.busy = "1";
+        accountsRefreshAllBtn.disabled = true;
+        accountsRefreshAllBtn.textContent = t().accountsRefreshingAll;
+        setAccountsNotice(t().accountsRefreshingAll);
+        let refreshed = 0;
+        for (const acc of accounts) {
+          try {
+            state.view = await invoke("refresh_account", { accountId: acc.id });
+            refreshed += 1;
+          } catch (_) {}
+          renderAll(state.view);
+        }
+        delete accountsRefreshAllBtn.dataset.busy;
+        accountsRefreshAllBtn.disabled = false;
+        accountsRefreshAllBtn.textContent = t().accountsRefreshAll;
+        setAccountsNotice(t().accountsRefreshedAll(refreshed));
       });
     }
 

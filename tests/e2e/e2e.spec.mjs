@@ -1055,6 +1055,11 @@ function installMockTauriInitScript(mockOptions = {}) {
   };
 
   const accountRuntime = new Map();
+  if (opts.accountRuntime && typeof opts.accountRuntime === "object") {
+    for (const [id, rt] of Object.entries(opts.accountRuntime)) {
+      accountRuntime.set(id, rt || {});
+    }
+  }
   const buildAccountsMap = () => {
     const list = Array.isArray(settings.accounts) ? settings.accounts : [];
     const out = {};
@@ -4014,6 +4019,140 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const calls = await page.evaluate(() => window.__VIBEBAR_E2E_LOG__.map((event) => event.cmd));
       assert.ok(calls.includes("create_managed_account_dir"));
       assert.ok(calls.includes("login_account"));
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("shows the account pool panel with statuses, sorting, copy-launch, disable and bulk refresh", async () => {
+    const now = new Date().toISOString();
+    const mkSnap = (provider, pct, resetsIn) => ({
+      provider,
+      source: "official_cli",
+      agy_binary: "",
+      cli_version: null,
+      account: "demo@example.com",
+      plan: "Pro",
+      fetched_at: now,
+      cached: false,
+      groups: [
+        {
+          name: provider === "codex" ? "Codex" : provider === "antigravity" ? "Gemini" : "Claude",
+          models: [],
+          weekly: { remaining_percent: pct, used_percent: 100 - pct, status_text: "", resets_in: resetsIn },
+          five_hour: null,
+        },
+      ],
+    });
+    const accounts = [
+      { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/.claude-work", enabled: true, main: true },
+      { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/Users/demo/.codex-personal", enabled: true, main: false },
+      { id: "claude:zero", provider: "claude", label: "Zero", config_dir: "/Users/demo/.claude-zero", enabled: true, main: false },
+      { id: "antigravity:login", provider: "antigravity", label: "Login", config_dir: "/Users/demo/.gemini-login", enabled: true, main: false },
+      { id: "codex:old", provider: "codex", label: "Old", config_dir: "/Users/demo/.codex-old", enabled: false, main: false },
+    ];
+    const { context, page, errors } = await openPage("index.html", undefined, {
+      platform: "MacIntel",
+      language: "en",
+      initialSettings: { active_provider: "claude", accounts },
+      accountRuntime: {
+        "claude:work": { snapshot: mkSnap("claude", 82, "3d 4h"), refreshing: false, last_error: null, last_attempt_at: now },
+        "codex:personal": { snapshot: mkSnap("codex", 8, "5h 10m"), refreshing: false, last_error: null, last_attempt_at: now },
+        "claude:zero": { snapshot: mkSnap("claude", 0, "1h 2m"), refreshing: false, last_error: null, last_attempt_at: now },
+        "antigravity:login": { snapshot: null, refreshing: false, last_error: "Not logged in. Run agy login.", last_attempt_at: now },
+        "codex:old": { snapshot: mkSnap("codex", 60, "2d 1h"), refreshing: false, last_error: null, last_attempt_at: now },
+      },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#settings-panel-clis:not(.hidden)");
+      await page.waitForSelector("#accounts-pool:not(.hidden)");
+      await page.waitForSelector("#accounts-list .account-row");
+
+      const summary = await page.$eval("#accounts-pool-summary", (el) => el.textContent.replace(/\s+/g, " ").trim());
+      assert.ok(summary.includes("Available 1/4"), `summary missing available count: ${summary}`);
+      assert.ok(summary.includes("Tight 1"), `summary missing tight count: ${summary}`);
+      assert.ok(summary.includes("Exhausted 1"), `summary missing exhausted count: ${summary}`);
+      assert.ok(summary.includes("Needs attention 1"), `summary missing attention count: ${summary}`);
+      assert.ok(summary.includes("Disabled 1"), `summary missing disabled count: ${summary}`);
+      assert.ok(summary.includes("Suggested: Work (82%)"), `summary missing suggestion: ${summary}`);
+
+      const readRows = () =>
+        page.$$eval("#accounts-list .account-row", (els) =>
+          els.map((el) => ({
+            id: el.dataset.accountId,
+            status: el.dataset.accountStatus,
+            pill: el.querySelector(".account-status-pill")?.textContent,
+            hasBar: !!el.querySelector(".account-bar"),
+            hasMeta: !!el.querySelector(".account-row-meta"),
+          })),
+        );
+      let rows = await readRows();
+      assert.equal(rows[0].id, "claude:work", "main account should sort first by default");
+      assert.equal(rows[rows.length - 1].id, "codex:old", "disabled account should sort last");
+      const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+      assert.equal(byId["claude:work"].status, "ok");
+      assert.equal(byId["codex:personal"].status, "tight");
+      assert.equal(byId["claude:zero"].status, "exhausted");
+      assert.equal(byId["antigravity:login"].status, "needs_login");
+      assert.equal(byId["codex:old"].status, "disabled");
+      assert.equal(byId["claude:work"].hasBar, true);
+      assert.equal(byId["antigravity:login"].hasBar, false);
+      assert.equal(byId["claude:work"].hasMeta, true);
+
+      // Sorting by tightest quota puts the exhausted and tight accounts first
+      await page.selectOption("#opt-accounts-sort", "tightest");
+      await page.waitForFunction(() => document.querySelector("#accounts-list .account-row")?.dataset.accountId === "claude:zero");
+      rows = await readRows();
+      assert.deepEqual(
+        rows.slice(0, 3).map((r) => r.id),
+        ["claude:zero", "codex:personal", "claude:work"],
+      );
+      assert.equal(rows[rows.length - 1].id, "codex:old");
+
+      // Copy launch command builds the provider-specific env override
+      await page.evaluate(() => {
+        window.__copied = null;
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: { writeText: async (text) => { window.__copied = text; } },
+        });
+      });
+      await page.click('#accounts-list [data-account-action="copy-launch"][data-account-id="claude:work"]');
+      await page.waitForFunction(() => typeof window.__copied === "string");
+      const copied = await page.evaluate(() => window.__copied);
+      assert.equal(copied, 'CLAUDE_CONFIG_DIR="/Users/demo/.claude-work" claude');
+      const copyNotice = await page.$eval("#accounts-notice", (el) => el.textContent);
+      assert.ok(copyNotice.includes("Launch command copied"), `unexpected notice: ${copyNotice}`);
+
+      // Disabling an account hides it from the pool counts and dims the row
+      await page.click('#accounts-list [data-account-action="toggle"][data-account-id="claude:zero"]');
+      await page.waitForFunction(() => {
+        const row = document.querySelector('#accounts-list .account-row[data-account-id="claude:zero"]');
+        return row && row.dataset.accountStatus === "disabled";
+      });
+      const summaryAfterDisable = await page.$eval("#accounts-pool-summary", (el) => el.textContent);
+      assert.ok(summaryAfterDisable.includes("Disabled 2"), `expected 2 disabled: ${summaryAfterDisable}`);
+      assert.ok(summaryAfterDisable.includes("Available 1/3"), `expected available 1/3: ${summaryAfterDisable}`);
+
+      // Refresh all refreshes every enabled account sequentially
+      await page.click("#btn-accounts-refresh-all");
+      await page.waitForFunction(
+        () => window.__VIBEBAR_E2E_LOG__.filter((event) => event.cmd === "refresh_account").length >= 3,
+      );
+      const refreshedIds = await page.evaluate(() =>
+        window.__VIBEBAR_E2E_LOG__
+          .filter((event) => event.cmd === "refresh_account")
+          .map((event) => event.args.accountId),
+      );
+      assert.deepEqual(refreshedIds.sort(), ["antigravity:login", "claude:work", "codex:personal"]);
+      await page.waitForFunction(() => {
+        const el = document.querySelector("#accounts-notice");
+        return el && el.textContent.includes("Refreshed 3 account(s)");
+      });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
