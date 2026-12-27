@@ -739,28 +739,9 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    // 1. Studio Mat + Architectural Micro-Dot Grid + Subtle Obsidian Ember Wash
-    ctx.fillStyle = th.matBg;
-    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-
-    ctx.fillStyle = th.matDot;
-    for (let x = 12; x <= LOGICAL_W - 12; x += 24) {
-      for (let y = 12; y <= LOGICAL_H - 12; y += 24) {
-        ctx.beginPath();
-        ctx.arc(x, y, 0.75, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    if (th.isDark) {
-      const glow = ctx.createRadialGradient(220, 130, 0, 220, 130, 420);
-      glow.addColorStop(0, "rgba(255, 69, 34, 0.088)");
-      glow.addColorStop(1, "rgba(255, 69, 34, 0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-    }
-
-    // 2. Card Chassis (24, 24, 912, 552, rx=24) with 2-Layer Shadow + Specular Top Rim
+    // 1. Card Chassis only — transparent outside the rounded card so the preview sits directly
+    // on the window background (no grey mat layer) and exported PNGs keep a transparent margin.
+    // Card Chassis (24, 24, 912, 552, rx=24) with 2-Layer Shadow + Specular Top Rim
     const cardX = 24;
     const cardY = 24;
     const cardW = 912;
@@ -878,8 +859,10 @@
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, targetW, targetH);
 
-    // 1 & 2. Blit cached Studio Mat + Card Chassis in ~0.3ms
+    // 1 & 2. Blit cached transparent Card Chassis in ~0.3ms
     const cachedChassis = getOrBuildChassisCanvas(themeKey, th, targetW, targetH);
     if (cachedChassis) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);

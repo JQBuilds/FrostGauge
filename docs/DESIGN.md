@@ -53,5 +53,5 @@ FrostGauge (`com.jqbuilds.FrostGauge`) is an independent open-source derivative 
 
 ## 8. Share Preview Simplification & Replay Removal (v0.9.6)
 
-- **Share preview**: removed the nested `.share-stage` frame (gradient background, border, inset shadow, 7px padding) and the double canvas shadow/ring; the share card canvas now sits directly on the window background with only its own painted card surface, eliminating the stacked-frame look.
+- **Share preview**: removed the nested `.share-stage` frame (gradient background, border, inset shadow, 7px padding), the double canvas shadow/ring, and the grey "studio mat" background + dot grid painted inside the share-card canvas (the canvas is now transparent outside the rounded card). The share card sits directly on the window background; exported PNGs keep a transparent margin.
 - **Replay removed**: the Year in Review ("年度报告" / Replay) feature was deleted end-to-end — sidebar button, replay dialog markup, `replay.css` / `replay.js` / `replay-film.js`, `ui/replay/` assets, the Rust `replay` module and its IPC commands (`build_replay`, `cancel_replay`, `save_replay_video`, `reveal_replay_video`), plus the replay-only `TokenIndexManager::scan_replay` projection and its tests.
