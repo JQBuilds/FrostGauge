@@ -394,7 +394,6 @@
       navOverview: "Overview",
       navModels: "Models",
       navShare: "Share",
-      replay: "Year in review",
       navRequests: "Requests",
       navSettings: "Settings",
       sidebarProviders: "Usage Sources",
@@ -1013,7 +1012,6 @@
       navOverview: "概览",
       navModels: "模型详情",
       navShare: "分享",
-      replay: "年度报告",
       navRequests: "请求",
       navSettings: "设置",
       sidebarProviders: "数据来源",
@@ -3451,7 +3449,6 @@
     const navReqLbl = $("nav-requests-label");
     if (navReqLbl) navReqLbl.textContent = dict.navRequests;
     $("nav-settings-label").textContent = dict.navSettings;
-    $("btn-replay-label").textContent = dict.replay;
 
     const reqScopeAllLbl = $("req-scope-all-label");
     if (reqScopeAllLbl) reqScopeAllLbl.textContent = dict.reqScopeAll;
@@ -10963,16 +10960,6 @@
       shareCopyBtn.addEventListener("click", () => handleCopyShareImage());
     }
 
-    $("btn-replay").addEventListener("click", () => {
-      window.openReplay({
-        invoke,
-        zh: state.lang === "zh",
-        platform: IS_MAC ? "mac" : IS_WINDOWS ? "windows" : "other",
-        providers: PROVIDERS.map(getProviderMeta),
-        visible: getVisibleProviders(),
-      });
-    });
-
     const shareSaveBtn = $("btn-share-save");
     if (shareSaveBtn) {
       shareSaveBtn.addEventListener("click", () => handleSaveSharePng());
@@ -11915,7 +11902,6 @@
     });
 
     window.addEventListener("keydown", (e) => {
-      if ($("replay-dialog").open) return;
       if (e.isComposing) return;
       if (
         state.activeView === "share" &&

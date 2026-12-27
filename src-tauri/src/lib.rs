@@ -27,7 +27,6 @@ mod refresh_policy;
 mod request_metrics;
 mod retention_audit;
 mod storage;
-mod replay;
 mod token_index;
 mod token_usage;
 mod trae_quota;
@@ -5522,8 +5521,6 @@ pub fn run() {
     let app = builder
         .manage(shared.clone())
         .manage(token_index)
-        .manage(replay::ReplayControl::default())
-        .manage(replay::ReplayVideo::default())
         .manage(request_metrics)
         .manage(update_manager)
         .setup(move |app| {
@@ -5864,10 +5861,6 @@ pub fn run() {
             get_request_metrics,
             copy_png_to_clipboard,
             save_share_png,
-            replay::build_replay,
-            replay::cancel_replay,
-            replay::save_replay_video,
-            replay::reveal_replay_video,
             update_settings,
             discover_accounts,
             get_accounts_root,

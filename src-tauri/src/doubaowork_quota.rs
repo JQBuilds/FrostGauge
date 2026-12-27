@@ -174,6 +174,7 @@ fn source_paths(roots: &Roots) -> Vec<(PathBuf, bool)> {
 
 // Replay is a read-only snapshot. Include live tasks even between watcher
 // ticks, without advancing its cursors or creating/updating the capture DB.
+#[allow(dead_code)]
 pub fn replay_records(roots: &Roots) -> (Vec<Record>, bool) {
     let mut incomplete = false;
     let mut rows = HashMap::new();

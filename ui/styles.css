@@ -5339,25 +5339,26 @@ html[data-theme="dark"] .prov-vis-chip.active {
   }
 }
 
+/* Simplified share preview: no extra stage frame around the card (the card canvas already
+   paints its own surface and shadow), so the preview sits directly on the window background. */
 .share-stage {
   position: relative;
   flex: 1;
   min-height: 0;
-  border-radius: 18px;
-  background: var(--share-stage-bg);
-  border: 1px solid var(--share-stage-border);
-  box-shadow: var(--share-stage-shadow);
-  padding: 7px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  transition: background 180ms ease, border-color 180ms ease;
+  overflow: visible;
 }
 
 .share-stage[data-card-theme="obsidian"] {
-  background: var(--share-stage-obsidian-bg);
-  border-color: var(--share-stage-obsidian-border);
+  background: transparent;
+  border-color: transparent;
 }
 
 #share-canvas {
@@ -5367,17 +5368,12 @@ html[data-theme="dark"] .prov-vis-chip.active {
   max-width: 100%;
   max-height: 100%;
   aspect-ratio: 16 / 10;
-  border-radius: 14px;
-  box-shadow:
-    0 12px 30px rgba(15, 23, 42, 0.13),
-    0 2px 6px rgba(15, 23, 42, 0.06),
-    0 0 0 1px rgba(15, 23, 42, 0.078);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .share-stage[data-card-theme="obsidian"] #share-canvas {
-  box-shadow:
-    0 14px 32px rgba(9, 10, 13, 0.24),
-    0 2px 8px rgba(9, 10, 13, 0.14);
+  box-shadow: none;
 }
 
 /* Subtle SWR top sweep bar + corner badge when refreshing cached Share card in background */

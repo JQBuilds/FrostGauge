@@ -263,6 +263,7 @@ impl RequestDetail {
         }
     }
 
+    #[allow(dead_code)]
     pub fn writes(self) -> Option<claude_quota::CacheWrites> {
         match self {
             Self::Writes(writes) => Some(writes),
@@ -3503,23 +3504,6 @@ pub struct TokenIndexManager {
     freshness_ttl: Duration,
 }
 
-// Keep session identity across project moves. The same subagent filename
-// can occur under different parent sessions, so include its parent and suffix.
-fn replay_transcript_key(path: &Path) -> &Path {
-    for dir in path.ancestors().skip(1) {
-        if dir
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|n| n.eq_ignore_ascii_case("subagents"))
-        {
-            if let Some(project) = dir.parent().and_then(Path::parent) {
-                return path.strip_prefix(project).unwrap_or(path);
-            }
-        }
-    }
-    path.file_name().map(Path::new).unwrap_or(path)
-}
-
 impl TokenIndexManager {
     pub fn new_default() -> Self {
         let index_path = crate::storage::app_data_dir().join(TOKEN_INDEX_FILENAME);
@@ -3563,171 +3547,6 @@ impl TokenIndexManager {
         self.custom_roots
             .clone()
             .unwrap_or_else(ScanRoots::from_env)
-    }
-
-    /// Separate read-only projection. The rolling dashboard index intentionally limits
-    /// retention. Reusing that horizon for Replay would lose the start of the year.
-    pub(crate) fn scan_replay(
-        &self,
-        scan: &mut crate::replay::Scan,
-        providers: &[&'static str],
-    ) -> Result<(), String> {
-        let roots = self.resolve_roots();
-        let today = Local::now().date_naive();
-        // Deduplicate streaming snapshots that straddle local New Year's midnight
-        // before applying the strict calendar filter to totals and pricing.
-        let cutoff = scan.start.pred_opt().unwrap_or(scan.start);
-        let horizon = (today - cutoff).num_days() + 1;
-        let mut scratch = TokenIndex::default();
-        // Carry forward settled native daily summaries and deduplicable
-        // request archives as well as compacted rows. Each successfully read
-        // live entry replaces the snapshot for that key before projection.
-        let settled = archive_preserve_cutoff(SystemTime::now());
-        let mut copy_archives = |index: &TokenIndex| {
-            for &id in providers {
-                if let Some(section) = index.providers.get(id) {
-                    let entries = &mut scratch.providers.get_mut(id).unwrap().entries;
-                    for (key, entry) in &section.entries {
-                        let retained = matches!(
-                            (id, &entry.payload),
-                            (PROVIDER_DSH, IndexedPayload::Dsh { .. })
-                                | (PROVIDER_KIMI, IndexedPayload::Kimi { .. })
-                                | (PROVIDER_ANTIGRAVITY, IndexedPayload::Antigravity { .. })
-                                | (PROVIDER_COMMANDCODE, IndexedPayload::CommandCode { .. })
-                                | (PROVIDER_WORKBUDDY, IndexedPayload::Desktop { .. })
-                        ) && !entry.modified_since(settled);
-                        if retained
-                            || matches!(entry.payload, IndexedPayload::CompactedDaily { .. })
-                        {
-                            let mut archived = entry.clone();
-                            if let IndexedPayload::Dsh { turns, .. } = &mut archived.payload {
-                                // Disk snapshots omit transient pricing information.
-                                // Treat in-memory archives identically after deletion.
-                                for turn in turns {
-                                    turn.detail = RequestDetail::Missing;
-                                }
-                            }
-                            entries.insert(key.clone(), archived);
-                        }
-                    }
-                }
-            }
-        };
-        {
-            let guard = self.inner.0.lock().unwrap();
-            if guard.loaded {
-                copy_archives(&guard.index);
-            } else {
-                drop(guard);
-                if let Some(index) = load_index_from_disk(&self.index_path) {
-                    copy_archives(&index);
-                }
-            }
-        }
-        discard_workbuddy_aliases(&mut scratch, &roots);
-        for &provider in providers {
-            scan.check()?;
-            if provider == PROVIDER_DOUBAOWORK {
-                let (rows, incomplete) = crate::doubaowork_quota::replay_records(&roots.desktop);
-                if incomplete {
-                    scan.note_issue(provider, crate::replay::ReadProblem::Discovery);
-                }
-                let mut events = Vec::new();
-                desktop_usage::project(provider, rows.iter(), cutoff, &mut events);
-                for event in events {
-                    scan.record(event.local_date, provider, &event.model, &event.totals);
-                }
-                continue;
-            }
-            let plan = discover_provider_plan(
-                provider,
-                horizon,
-                today,
-                SystemTime::now(),
-                &roots,
-                &HashMap::new(),
-            );
-            if plan.discovery_incomplete {
-                scan.note_issue(provider, crate::replay::ReadProblem::Discovery);
-            }
-            let entries = &mut scratch.providers.get_mut(provider).unwrap().entries;
-            let mut live_transcripts = HashSet::new();
-            for spec in plan.dirty_specs {
-                scan.check()?;
-                let job = DirtyJob {
-                    provider_idx: 0,
-                    provider,
-                    spec,
-                };
-                if let Some((_, key, entry)) = job.parse(cutoff, true) {
-                    // Preserve compacted daily summaries when a transcript is empty.
-                    // For per-request archives the live generation always wins, even
-                    // if a rewind leaves no active requests.
-                    let in_year = |date| (scan.start..=scan.end).contains(&date);
-                    let story_path = match &entry.payload {
-                        IndexedPayload::Claude { path, turns }
-                        | IndexedPayload::Codebuddy { path, turns }
-                        | IndexedPayload::Qoder { path, turns } => {
-                            if turns.is_empty() {
-                                continue;
-                            }
-                            live_transcripts
-                                .insert(replay_transcript_key(Path::new(path)).to_owned());
-                            (provider == PROVIDER_CLAUDE && turns.iter().any(|t| in_year(t.local_date)))
-                                .then_some(path)
-                        }
-                        IndexedPayload::Codex { path, turns, .. }
-                        | IndexedPayload::Trae { path, turns, .. } => {
-                            if turns.is_empty() {
-                                continue;
-                            }
-                            (provider == PROVIDER_CODEX && turns.iter().any(|t| in_year(t.local_date)))
-                                .then_some(path)
-                        }
-                        IndexedPayload::Gemini { turns, .. } if turns.is_empty() => continue,
-                        IndexedPayload::Dsh { path, turns, .. } => {
-                            turns.iter().any(|t| in_year(t.local_date)).then_some(path)
-                        }
-                        _ => None,
-                    };
-                    if scan.stories {
-                        if let Some(path) = story_path {
-                            scan.read_moments(provider, Path::new(path))?;
-                        }
-                    }
-                    entries.insert(key, entry);
-                } else {
-                    scan.note_issue(provider, crate::replay::ReadProblem::UsageFile);
-                }
-            }
-            if !live_transcripts.is_empty() {
-                entries.retain(|key, entry| {
-                    !matches!(entry.payload, IndexedPayload::CompactedDaily { .. })
-                        || !live_transcripts.contains(replay_transcript_key(Path::new(key)))
-                });
-            }
-            scan.check()?;
-            let projection = project_with_usage(
-                &scratch,
-                provider,
-                cutoff,
-                SystemTime::UNIX_EPOCH,
-                |_, event, writes| {
-                    scan.record_usage(
-                        event.local_date,
-                        event.source,
-                        &event.model,
-                        &event.totals,
-                        writes,
-                    );
-                },
-            );
-            scratch.providers.remove(provider);
-            for event in projection.events {
-                scan.record(event.local_date, event.source, &event.model, &event.totals);
-            }
-        }
-        Ok(())
     }
 
     fn providers_for_filter(filter: &str) -> Vec<&'static str> {
