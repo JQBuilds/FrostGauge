@@ -69,3 +69,9 @@ FrostGauge (`com.jqbuilds.FrostGauge`) is an independent open-source derivative 
 
 - **No more dark contrast cards**: the overview "Models & Quota Pools" card (`.obsidian-card`), the requests hero KPI card (`.req-kpi-card.kpi-hero`) and the models #1 leaderboard row (`.model-leader-row.top-one`) now use the same glass surface tokens (`--lg-bg` / `--lg-bg-strong`, `--lg-gloss`, `--lg-border`, `--lg-inner`, `--lg-shadow-soft`) and theme ink colors as their sibling cards in both light and dark themes; the models #1 row keeps a subtle accent tint (`--accent-soft`) for hierarchy.
 - **Bar geometry**: analytics bars keep a flat bottom on the baseline with a small 4px top-corner radius (`topRoundedBarPath`), so neither short nor tall bars look like domes/capsules; skeleton capsules match.
+
+## 11. Requests Data Presentation (v0.10.0)
+
+- **Trend card**: Avg/Peak/Latest summary strip; SVG combo chart with gradient bars (`reqBarGrad` / `reqBarGradPeak` / `reqBarGradEst`), gradient area + line + data-point dots, three gridlines and Y ticks, up to four X ticks with "Now" on the last intraday tick, and a glass tooltip positioned above the hovered bucket.
+- **Table**: rounded glass data-grid scroll frame, tinted sticky header, 8px cell padding, hover tint with 2px accent bar, 22px `.req-model-icon` wells, semantic cache-hit colors, footer loaded/total progress bar and rounded load-more button. Data semantics (`≈`, `—`, precision badges, drill-down) unchanged.
+- **Research**: `docs/DATA_VIZ_RESEARCH.md`.

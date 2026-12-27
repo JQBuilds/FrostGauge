@@ -893,6 +893,10 @@
       reqTrendTps: "tok/s",
       reqTrendTtft: "TTFT",
       reqTrendEmpty: "No timed requests in this window",
+      reqTrendAvg: "Avg",
+      reqTrendPeak: "Peak",
+      reqTrendLatest: "Latest",
+      reqNowLabel: "Now",
       reqTableLogs: "Request Log",
       reqTableModels: "By Model",
       reqLegendHint: "Native = streaming decode · ≈ = end-to-end (incl. TTFT / buffered)",
@@ -1505,6 +1509,10 @@
       reqTrendTps: "tok/s",
       reqTrendTtft: "首字 TTFT",
       reqTrendEmpty: "当前周期内暂无有效计时样本",
+      reqTrendAvg: "均值",
+      reqTrendPeak: "峰值",
+      reqTrendLatest: "最新",
+      reqNowLabel: "现在",
       reqTableLogs: "请求明细",
       reqTableModels: "模型测速",
       reqLegendHint: "无 ≈ 为流式解码速度 · ≈ 为端到端吞吐（含首字/缓冲）",
@@ -9443,6 +9451,11 @@
     if (summaryEl) {
       summaryEl.textContent = dict.reqLoadedSummary(state.reqRows.length, state.reqTotalRows);
     }
+    const progressFill = $("req-foot-progress-fill");
+    if (progressFill) {
+      const total = Number(state.reqTotalRows || 0);
+      progressFill.style.width = `${total > 0 ? Math.min(100, Math.round((state.reqRows.length / total) * 100)) : 100}%`;
+    }
     const hintEl = $("req-foot-hint");
     if (hintEl) {
       hintEl.textContent =
@@ -9643,7 +9656,6 @@
     if (!card) return;
     const buckets = report?.buckets || [];
     const metric = state.reqTrendMetric;
-    const mode = report?.speed_mode || state.reqSpeedMode || "e2e";
     const values = buckets.map((b) =>
       metric === "tps"
         ? b.tps != null && b.tps > 0
@@ -9700,21 +9712,52 @@
       return;
     }
 
+    const fmtTick = (v) =>
+      metric === "tps"
+        ? String(Math.round(v))
+        : v >= 10
+          ? `${v.toFixed(0)}s`
+          : `${v.toFixed(1)}s`;
+    const fmtStat = (v) => (metric === "tps" ? formatTpsNum(v) || "—" : `${v.toFixed(2)}s`);
+    const statUnit = metric === "tps" ? "tok/s" : "s";
+    const avgVal = nonNull.length ? nonNull.reduce((a, b) => a + b, 0) / nonNull.length : 0;
+    const latestVal = nonNull.length ? nonNull[nonNull.length - 1] : 0;
+    const statsHtml = `
+      <div class="req-trend-stats">
+        <div class="req-trend-stat">
+          <span class="req-trend-stat-label">${escapeHtml(dict.reqTrendAvg)}</span>
+          <span class="req-trend-stat-val">${escapeHtml(fmtStat(avgVal))}<small>${escapeHtml(statUnit)}</small></span>
+        </div>
+        <div class="req-trend-stat">
+          <span class="req-trend-stat-label">${escapeHtml(dict.reqTrendPeak)}</span>
+          <span class="req-trend-stat-val">${escapeHtml(fmtStat(maxVal))}<small>${escapeHtml(statUnit)}</small></span>
+        </div>
+        <div class="req-trend-stat">
+          <span class="req-trend-stat-label">${escapeHtml(dict.reqTrendLatest)}</span>
+          <span class="req-trend-stat-val">${escapeHtml(fmtStat(latestVal))}<small>${escapeHtml(statUnit)}</small></span>
+        </div>
+      </div>
+    `;
+
     const svgW = 420;
-    const svgH = 80;
-    const padLeft = 28;
-    const padTop = 8;
-    const padBot = 2;
-    const plotW = svgW - padLeft;
+    const svgH = 100;
+    const padLeft = 32;
+    const padRight = 4;
+    const padTop = 12;
+    const padBot = 8;
+    const plotW = svgW - padLeft - padRight;
     const plotH = svgH - padTop - padBot;
+    const baseY = svgH - padBot;
     const count = buckets.length;
     const step = plotW / Math.max(count, 1);
-    const barW = Math.max(4, Math.min(20, step * 0.62));
+    const barW = Math.max(4, Math.min(15, step * 0.46));
+    const activeBucket = state.reqBucketKey;
+    const peakIdx = values.indexOf(maxVal);
 
     let barsSvg = "";
     let hitsSvg = "";
-    const points = [];
-    const activeBucket = state.reqBucketKey;
+    const segments = [];
+    let currentSeg = [];
     for (let i = 0; i < count; i++) {
       const val = values[i];
       const b = buckets[i];
@@ -9723,63 +9766,111 @@
       const stateCls = activeBucket ? (isSelected ? " is-active" : " is-dim") : "";
       if (val != null) {
         const norm = Math.max(0, Math.min(1, (val - scaleMin) / scaleRange));
-        const h = Math.max(6, Math.min(plotH, 6 + norm * (plotH - 6)));
-        const y = svgH - padBot - h;
+        const h = Math.max(5, 6 + norm * (plotH - 8));
+        const y = baseY - h;
+        const isPeak = i === peakIdx;
         const isExact =
           metric === "tps"
             ? b.tps_precision === "exact" || b.tps_precision === "mixed"
             : b.ttft_precision === "exact" || b.ttft_precision === "mixed";
-        const fill =
-          metric === "tps"
-            ? isExact
-              ? "var(--accent)"
-              : "var(--bar-fill)"
-            : isExact
-              ? "var(--bar-fill)"
-              : "var(--ink-3)";
-        barsSvg += `<path class="req-chart-bar${stateCls}" pointer-events="none" d="${topRoundedBarPath(cx - barW / 2, y, barW, h, 3)}" fill="${fill}" fill-opacity="0.86" />`;
-        points.push(`${cx.toFixed(1)},${y.toFixed(1)}`);
+        const fill = isPeak ? "url(#reqBarGradPeak)" : isExact ? "url(#reqBarGrad)" : "url(#reqBarGradEst)";
+        barsSvg += `<path class="req-chart-bar${stateCls}${isPeak ? " is-peak" : ""}" pointer-events="none" d="${topRoundedBarPath(cx - barW / 2, y, barW, h, 3)}" fill="${fill}" />`;
+        currentSeg.push({ cx, y, isPeak, isSelected });
       } else {
-        barsSvg += `<rect class="req-chart-bar${stateCls}" pointer-events="none" x="${(cx - barW / 2).toFixed(1)}" y="${(svgH - padBot - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="var(--chart-bar-zero)" />`;
+        if (currentSeg.length) {
+          segments.push(currentSeg);
+          currentSeg = [];
+        }
+        barsSvg += `<rect class="req-chart-bar${stateCls}" pointer-events="none" x="${(cx - barW / 2).toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="var(--chart-bar-zero)" />`;
       }
       const clickable = b.requests > 0 ? "cursor:pointer" : "cursor:default";
       hitsSvg += `<rect class="req-chart-hit" data-bidx="${i}" x="${(padLeft + i * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${svgH}" fill="transparent" style="${clickable}" />`;
     }
+    if (currentSeg.length) segments.push(currentSeg);
 
-    const midY = (padTop + plotH / 2).toFixed(1);
-    const fmtTick = (v) =>
-      metric === "tps"
-        ? String(Math.round(v))
-        : v >= 10
-          ? `${v.toFixed(0)}s`
-          : `${v.toFixed(1)}s`;
-    const topTickLbl = fmtTick(scaleMax);
-    const botTickLbl = fmtTick(scaleMin);
-    const polylineSvg =
-      points.length >= 2
-        ? `<polyline points="${points.join(" ")}" fill="none" stroke="${metric === "tps" ? "var(--accent-glow)" : "var(--chart-avg-line)"}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" pointer-events="none" />`
-        : "";
+    let areaSvg = "";
+    let lineSvg = "";
+    let dotsSvg = "";
+    for (const seg of segments) {
+      if (seg.length >= 2) {
+        const lineD = seg
+          .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.cx.toFixed(1)},${p.y.toFixed(1)}`)
+          .join(" ");
+        areaSvg += `<path class="req-chart-area" d="${lineD} L${seg[seg.length - 1].cx.toFixed(1)},${baseY} L${seg[0].cx.toFixed(1)},${baseY} Z" fill="url(#reqAreaGrad)" pointer-events="none" />`;
+        lineSvg += `<path class="req-chart-line" d="${lineD}" fill="none" stroke="url(#reqLineGrad)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none" />`;
+      }
+      for (const p of seg) {
+        dotsSvg += `<circle class="req-chart-dot${p.isPeak ? " is-peak" : ""}${p.isSelected ? " is-selected" : ""}" cx="${p.cx.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.isPeak ? 2.8 : 2}" pointer-events="none" />`;
+      }
+    }
 
-    const firstLbl = buckets[0]?.label || "";
-    const midLbl = buckets[Math.floor(count / 2)]?.label || "";
-    const lastLbl = buckets[count - 1]?.label || "";
+    const midY = padTop + plotH / 2;
+    const gridSvg = `
+      <line class="req-chart-grid" x1="${padLeft}" y1="${padTop}" x2="${svgW - padRight}" y2="${padTop}" />
+      <line class="req-chart-grid" x1="${padLeft}" y1="${midY.toFixed(1)}" x2="${svgW - padRight}" y2="${midY.toFixed(1)}" />
+      <line class="req-chart-baseline" x1="${padLeft}" y1="${baseY}" x2="${svgW - padRight}" y2="${baseY}" />
+    `;
+    const yLabelsSvg = `
+      <text class="req-chart-y-label" x="0" y="${(padTop + 4).toFixed(1)}">${escapeHtml(fmtTick(scaleMax))}</text>
+      <text class="req-chart-y-label" x="0" y="${(midY + 3).toFixed(1)}">${escapeHtml(fmtTick(scaleMin + scaleRange / 2))}</text>
+      <text class="req-chart-y-label" x="0" y="${(baseY + 3).toFixed(1)}">${escapeHtml(fmtTick(scaleMin))}</text>
+    `;
+
+    const tickIdxs =
+      count <= 4
+        ? Array.from({ length: count }, (_, i) => i)
+        : [0, Math.round((count - 1) / 3), Math.round(((count - 1) * 2) / 3), count - 1];
+    const seenTick = new Set();
+    const tickLabels = [];
+    for (const idx of tickIdxs) {
+      let label = buckets[idx]?.label || "";
+      if (idx === count - 1 && (state.reqRange === "today" || state.reqRange === "24h")) {
+        label = dict.reqNowLabel;
+      }
+      if (!label || seenTick.has(label)) continue;
+      seenTick.add(label);
+      tickLabels.push(label);
+    }
 
     card.innerHTML = `
       ${headHtml}
+      ${statsHtml}
       <div class="req-chart-wrap" id="req-chart-wrap">
         <div class="req-chart-tooltip hidden" id="req-chart-tooltip"></div>
         <svg class="req-chart-svg" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">
-          <line x1="${padLeft}" y1="${midY}" x2="${svgW}" y2="${midY}" stroke="var(--chart-baseline)" stroke-dasharray="3 3" />
-          <text class="req-chart-y-label" x="0" y="${padTop + 5}">${escapeHtml(topTickLbl)}</text>
-          <text class="req-chart-y-label" x="0" y="${svgH - padBot - 1}">${escapeHtml(botTickLbl)}</text>
-          ${polylineSvg}
+          <defs>
+            <linearGradient id="reqBarGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.4" />
+            </linearGradient>
+            <linearGradient id="reqBarGradPeak" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="1" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.55" />
+            </linearGradient>
+            <linearGradient id="reqBarGradEst" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.55" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.18" />
+            </linearGradient>
+            <linearGradient id="reqAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="reqLineGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.5" />
+              <stop offset="55%" stop-color="var(--accent)" stop-opacity="1" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.7" />
+            </linearGradient>
+          </defs>
+          ${gridSvg}
+          ${yLabelsSvg}
+          ${areaSvg}
           ${barsSvg}
+          ${lineSvg}
+          ${dotsSvg}
           ${hitsSvg}
         </svg>
-        <div class="req-chart-axis-row" style="padding-left:28px">
-          <span>${escapeHtml(firstLbl)}</span>
-          <span>${escapeHtml(midLbl)}</span>
-          <span>${escapeHtml(lastLbl)}</span>
+        <div class="req-chart-axis-row" style="padding-left:${((padLeft / svgW) * 100).toFixed(1)}%">
+          ${tickLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join("")}
         </div>
       </div>
     `;
@@ -9793,18 +9884,25 @@
         if (!b || !tip) return;
         const tpsTxt = formatTpsNum(b.tps);
         const ttftTxt = formatSecFromMs(b.ttft_p50_ms);
-        const parts = [b.label];
-        if (tpsTxt) {
-          parts.push(`${b.tps_precision === "estimated" ? "≈" : ""}${tpsTxt} tok/s`);
+        const primaryVal =
+          metric === "tps"
+            ? tpsTxt
+              ? `${b.tps_precision === "estimated" ? "≈" : ""}${tpsTxt} tok/s`
+              : "—"
+            : ttftTxt
+              ? `${b.ttft_precision === "estimated" ? "≈" : ""}${ttftTxt}`
+              : "—";
+        const secondary = [];
+        if (metric === "tps" && ttftTxt) {
+          secondary.push(`TTFT ${b.ttft_precision === "estimated" ? "≈" : ""}${ttftTxt}`);
+        } else if (metric !== "tps" && tpsTxt) {
+          secondary.push(`${b.tps_precision === "estimated" ? "≈" : ""}${tpsTxt} tok/s`);
         }
-        if (ttftTxt) {
-          parts.push(`TTFT ${b.ttft_precision === "estimated" ? "≈" : ""}${ttftTxt}`);
-        }
-        parts.push(`${b.requests} reqs`);
-        if (b.requests > 0) {
-          parts.push(dict.reqBucketTipHint);
-        }
-        tip.textContent = parts.join(" · ");
+        secondary.push(`${b.requests} reqs`);
+        if (b.requests > 0) secondary.push(dict.reqBucketTipHint);
+        const pct = ((padLeft + idx * step + step / 2) / svgW) * 100;
+        tip.style.left = `${Math.min(86, Math.max(14, pct))}%`;
+        tip.innerHTML = `<span class="req-tip-label">${escapeHtml(b.label)}</span><span class="req-tip-val">${escapeHtml(primaryVal)}</span><span class="req-tip-sub">${escapeHtml(secondary.join(" · "))}</span>`;
         tip.classList.remove("hidden");
       });
       hit.addEventListener("mouseleave", () => {
@@ -9853,6 +9951,8 @@
     const timingApproxSpan = isTimingEst ? `<span class="req-approx">≈</span>` : "";
     const speedApproxSpan = isSpeedEst ? `<span class="req-approx">≈</span>` : "";
     const hitStr = r.cache_hit_rate != null ? `${r.cache_hit_rate.toFixed(1)}%` : "—";
+    const hitCls =
+      r.cache_hit_rate == null ? "" : r.cache_hit_rate >= 80 ? " is-high" : r.cache_hit_rate < 50 ? " is-low" : "";
 
     const altDecodeStr = r.decode_tps != null ? formatTpsNum(r.decode_tps) : null;
     const altE2eStr = r.e2e_tps != null ? formatTpsNum(r.e2e_tps) : null;
@@ -9893,7 +9993,7 @@
         <td class="req-cell-time" title="${escapeHtml(formatReqFullTimestamp(r.ts_ms))}">${escapeHtml(formatReqTimestamp(r.ts_ms))}</td>
         <td>
           <div class="req-cell-model" title="${escapeHtml(`${formatSourceShortTag(r.source)} · ${r.model}`)}">
-            <img class="share-mini-icon" src="${providerIconPath(r.source)}" width="13" height="13" alt="" />
+            <span class="req-model-icon"><img class="share-mini-icon" src="${providerIconPath(r.source)}" width="13" height="13" alt="" /></span>
             <span class="req-cell-model-text">${escapeHtml(r.model)}</span>
           </div>
         </td>
@@ -9909,7 +10009,7 @@
         <td class="num" title="${escapeHtml(rowTip)}">${
           latStr ? `${timingApproxSpan}${escapeHtml(latStr)}` : `<span class="req-cell-muted">—</span>`
         }</td>
-        <td class="num ${r.cache_hit_rate == null ? "req-cell-muted" : ""}">${escapeHtml(hitStr)}</td>
+        <td class="num req-cell-hit${hitCls}${r.cache_hit_rate == null ? " req-cell-muted" : ""}">${escapeHtml(hitStr)}</td>
       </tr>
     `;
   }
@@ -10037,7 +10137,7 @@
             <tr class="req-model-row-clickable" data-pick-model="${escapeHtml(m.model)}" data-pick-provider="${escapeHtml(m.provider || "")}" data-pick-source="${escapeHtml(m.source || "")}" style="cursor:pointer">
               <td>
                 <div class="req-cell-model" title="${escapeHtml(`${formatSourceShortTag(m.source)} · ${m.model}`)}">
-                  <img class="share-mini-icon" src="${providerIconPath(m.source)}" width="13" height="13" alt="" />
+                  <span class="req-model-icon"><img class="share-mini-icon" src="${providerIconPath(m.source)}" width="13" height="13" alt="" /></span>
                   <span class="req-cell-model-text">${escapeHtml(m.model)}</span>
                 </div>
               </td>
@@ -10162,6 +10262,7 @@
         </table>
       </div>
       <div class="req-table-foot">
+        <div class="req-foot-progress" aria-hidden="true"><span id="req-foot-progress-fill" style="width:${totalRows > 0 ? Math.min(100, Math.round((rows.length / totalRows) * 100)) : 100}%"></span></div>
         <div>
           <span id="req-foot-summary">${escapeHtml(dict.reqLoadedSummary(rows.length, totalRows))}</span>
           <span class="req-foot-hint" id="req-foot-hint">${escapeHtml(state.reqHasMore && rows.length < 400 ? dict.reqScrollHint : "")}</span>
