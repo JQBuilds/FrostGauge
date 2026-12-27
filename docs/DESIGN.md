@@ -64,3 +64,8 @@ FrostGauge (`com.jqbuilds.FrostGauge`) is an independent open-source derivative 
 ### Toast style (v0.9.8)
 
 - In-app alert toasts use `--lg-bg-strong` + `--lg-gloss` + `--lg-border` + `--lg-inner/--lg-shadow-soft` glass surfaces instead of opaque white/red cards. Severity is a 2.5px left rail (`--stale-ink` / `--danger-ink`), matching soft icon tile and percentage pill, a 2px inset progress bar, neutral "demo" tag and a ghost close button; light/dark and solid/frosted modes inherit tokens automatically.
+
+## 10. Theme-Consistent Cards & Bar Polish (v0.9.9)
+
+- **No more dark contrast cards**: the overview "Models & Quota Pools" card (`.obsidian-card`), the requests hero KPI card (`.req-kpi-card.kpi-hero`) and the models #1 leaderboard row (`.model-leader-row.top-one`) now use the same glass surface tokens (`--lg-bg` / `--lg-bg-strong`, `--lg-gloss`, `--lg-border`, `--lg-inner`, `--lg-shadow-soft`) and theme ink colors as their sibling cards in both light and dark themes; the models #1 row keeps a subtle accent tint (`--accent-soft`) for hierarchy.
+- **Bar geometry**: analytics bars keep a flat bottom on the baseline with a small 4px top-corner radius (`topRoundedBarPath`), so neither short nor tall bars look like domes/capsules; skeleton capsules match.

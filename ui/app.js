@@ -5347,7 +5347,7 @@
     const count = series.length;
     const slotW = plotW / Math.max(count, 1);
     const barW = Math.min(28, Math.max(18, slotW * 0.52));
-    const barRadius = barW / 2;
+    const barRadius = 4;
     const minBarH = Math.max(18, barW * 0.72);
 
     let barsSvg = "";

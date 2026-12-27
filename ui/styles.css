@@ -4569,7 +4569,7 @@ html[data-theme="dark"] .prov-vis-chip.active {
   width: 100%;
   max-width: 26px;
   min-width: 14px;
-  border-radius: 13px 13px 2px 2px;
+  border-radius: 4px 4px 0 0;
   background: repeating-linear-gradient(
     -45deg,
     var(--analytics-skel-stripe) 0px,
@@ -9014,4 +9014,162 @@ html {
 
 .tray-preview-bar {
   clip-path: inset(0 round 15px);
+}
+
+/* ============================================================================
+   THEME-CONSISTENT SURFACES (v0.9.9)
+   Replace legacy dark-contrast cards (overview "Models & Quota Pools" card,
+   requests hero KPI card, models #1 leaderboard row) with the same glass
+   surface used by sibling cards, in both light and dark themes.
+   ============================================================================ */
+
+/* Overview: pool card */
+.bento-card.obsidian-card,
+html[data-frosted="off"] .bento-card.obsidian-card,
+html[data-frosted="on"] .bento-card.obsidian-card {
+  background-color: var(--lg-bg);
+  background-image: var(--lg-gloss);
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-inner), var(--lg-shadow-soft);
+  color: var(--ink);
+}
+
+.bento-card.obsidian-card:hover,
+html[data-frosted="off"] .bento-card.obsidian-card:hover,
+html[data-frosted="on"] .bento-card.obsidian-card:hover {
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-inner), var(--lg-shadow);
+}
+
+.obsidian-title {
+  color: var(--ink);
+}
+
+.obsidian-detail-hint {
+  color: var(--ink-2);
+}
+
+.obsidian-card:hover .obsidian-detail-hint {
+  color: var(--ink);
+}
+
+.obsidian-outline-pill {
+  border-color: var(--lg-border);
+  background: var(--lg-chip-bg);
+  color: var(--ink-2);
+}
+
+.obsidian-pool-name {
+  color: var(--ink-2);
+}
+
+.obsidian-pool-vals {
+  color: var(--ink);
+}
+
+.obsidian-pool-dim {
+  color: var(--ink-3);
+}
+
+.obsidian-circle-btn {
+  background: var(--lg-bg-strong);
+  border: 1px solid var(--lg-border);
+  color: var(--ink);
+}
+
+.obsidian-dot {
+  background: var(--lg-track-border);
+}
+
+.obsidian-dot.active {
+  background: var(--accent);
+}
+
+/* Requests: hero KPI card */
+.req-kpi-card.kpi-hero {
+  background-color: var(--lg-bg-strong);
+  background-image: var(--lg-gloss);
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-inner), var(--lg-shadow-soft);
+  color: var(--ink);
+}
+
+.req-kpi-card.kpi-hero .req-kpi-label,
+.req-kpi-card.kpi-hero .req-kpi-sub {
+  color: var(--ink-2);
+}
+
+.req-kpi-card.kpi-hero .req-kpi-num {
+  color: var(--ink);
+}
+
+.req-kpi-card.kpi-hero .req-kpi-unit {
+  color: var(--ink-3);
+}
+
+.req-kpi-card.kpi-hero .req-prec-pill.exact {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.req-kpi-card.kpi-hero .req-prec-pill.estimated,
+.req-kpi-card.kpi-hero .req-prec-pill.mixed {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.req-kpi-card.kpi-hero .req-prec-pill.none {
+  background: var(--surface-muted);
+  color: var(--ink-3);
+}
+
+.req-kpi-card.kpi-hero .req-kpi-slice-tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.req-kpi-live {
+  color: var(--ink);
+}
+
+.req-kpi-count {
+  color: var(--ink-3);
+}
+
+/* Models: #1 leaderboard row */
+.model-leader-row.top-one {
+  background-color: var(--lg-bg-strong);
+  background-image: linear-gradient(180deg, var(--accent-soft), transparent 78%), var(--lg-gloss);
+  border-color: rgba(37, 99, 235, 0.22);
+  box-shadow: var(--lg-inner), var(--lg-shadow-soft);
+  color: var(--ink);
+}
+
+.model-leader-row.top-one .hatched-bar-label,
+.model-leader-row.top-one .hatched-bar-val {
+  color: var(--ink);
+}
+
+.model-leader-row.top-one .hatched-bar-sub {
+  color: var(--ink-2);
+}
+
+.model-leader-row.top-one .hatched-track {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--accent-soft) 0px,
+    var(--accent-soft) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+}
+
+.model-leader-row.top-one .model-src-tag {
+  background: var(--pill-subtle-strong);
+  color: var(--ink-2);
+}
+
+.model-leader-row.top-one .model-speed-badge {
+  background: var(--surface-muted);
+  color: var(--ink-2);
 }
