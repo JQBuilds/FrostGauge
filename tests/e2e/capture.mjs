@@ -118,6 +118,8 @@ const scenarios = [
   { name: "requests-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-requests", wait: "#req-table-card table, #req-table-card .req-empty" },
   { name: "share-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-share", wait: "#view-share:not(.hidden)" },
   { name: "share-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: "#nav-share", wait: "#view-share:not(.hidden)" },
+  { name: "toast-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "warning", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
+  { name: "toast-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "critical", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
   { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
   { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
 ];
@@ -167,6 +169,10 @@ async function main() {
             await page.waitForSelector(sc.wait, { timeout: 10000 }).catch(() => {});
           }
           await page.waitForTimeout(450);
+          if (sc.evalBefore) {
+            await page.evaluate(sc.evalBefore);
+            await page.waitForTimeout(650);
+          }
           if (sc.scrollTo) {
             await page.evaluate((sel) => {
               const el = document.querySelector(sel);

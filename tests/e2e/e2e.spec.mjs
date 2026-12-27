@@ -1126,6 +1126,10 @@ function installMockTauriInitScript(mockOptions = {}) {
     );
   };
 
+  window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__ = (payload) => {
+    emit("quota-alert", payload);
+  };
+
   window.__VIBEBAR_E2E_EMIT_PROVIDER_PATCH__ = (pid, patch) => {
     if (providers[pid] && patch && typeof patch === "object") {
       Object.assign(providers[pid], patch);

@@ -55,3 +55,12 @@ FrostGauge (`com.jqbuilds.FrostGauge`) is an independent open-source derivative 
 
 - **Share preview**: removed the nested `.share-stage` frame (gradient background, border, inset shadow, 7px padding), the double canvas shadow/ring, and the grey "studio mat" background + dot grid painted inside the share-card canvas (the canvas is now transparent outside the rounded card). The share card sits directly on the window background; exported PNGs keep a transparent margin.
 - **Replay removed**: the Year in Review ("年度报告" / Replay) feature was deleted end-to-end — sidebar button, replay dialog markup, `replay.css` / `replay.js` / `replay-film.js`, `ui/replay/` assets, the Rust `replay` module and its IPC commands (`build_replay`, `cancel_replay`, `save_replay_video`, `reveal_replay_video`), plus the replay-only `TokenIndexManager::scan_replay` projection and its tests.
+
+## 9. Bar & Pill Polish (v0.9.8)
+
+- **Share filter pills**: the sliding active thumb is now inset 2px inside a 30px track with a 24px button height, so the thumb's rounded bottom corners stay concentric with the track (radius 12 inside 15) instead of being clipped flat by the scroll container.
+- **Bar charts**: analytics capsule bars and request trend bars are drawn as SVG paths with a flat bottom anchored on the baseline and a rounded top only (`topRoundedBarPath`), so short bars no longer look like awkward pills with a curved bottom; the loading skeleton capsules use matching top-rounded corners.
+
+### Toast style (v0.9.8)
+
+- In-app alert toasts use `--lg-bg-strong` + `--lg-gloss` + `--lg-border` + `--lg-inner/--lg-shadow-soft` glass surfaces instead of opaque white/red cards. Severity is a 2.5px left rail (`--stale-ink` / `--danger-ink`), matching soft icon tile and percentage pill, a 2px inset progress bar, neutral "demo" tag and a ghost close button; light/dark and solid/frosted modes inherit tokens automatically.

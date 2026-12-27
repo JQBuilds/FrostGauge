@@ -5347,17 +5347,17 @@
     const count = series.length;
     const slotW = plotW / Math.max(count, 1);
     const barW = Math.min(28, Math.max(18, slotW * 0.52));
-    const rx = (barW / 2).toFixed(1);
+    const barRadius = barW / 2;
     const minBarH = Math.max(18, barW * 0.72);
 
     let barsSvg = "";
     series.forEach((item, i) => {
       const cx = padL + slotW * (i + 0.5);
-      const x = (cx - barW / 2).toFixed(1);
+      const x = cx - barW / 2;
       const hasBar = item.value > 0;
       const rawH = hasBar ? (item.value / maxVal) * plotH : 0;
       const barH = hasBar ? Math.max(minBarH, rawH) : 10;
-      const y = (padT + plotH - barH).toFixed(1);
+      const y = padT + plotH - barH;
       const isSelected = i === selectedIdx;
       const barStateClass = !hasBar
         ? "chart-bar-zero"
@@ -5381,7 +5381,7 @@
         valOnlyActive = !isSelected && i !== peakIdx;
       }
 
-      const valLabelY = Math.max(11, Number(y) - 6).toFixed(1);
+      const valLabelY = Math.max(11, y - 6).toFixed(1);
       const valLabelSvg = valLabelText
         ? `<text class="bar-val chart-bar-val ${isSelected ? "is-selected" : ""} ${valOnlyActive ? "only-active" : ""}" x="${cx.toFixed(1)}" y="${valLabelY}" text-anchor="middle" font-size="${count > 6 ? "8.5" : "9.5"}">${escapeHtml(valLabelText)}</text>`
         : "";
@@ -5389,7 +5389,7 @@
       barsSvg += `
         <g class="bar-hit ${isSelected ? "selected" : ""}" data-bar-idx="${i}">
           <rect x="${(cx - slotW / 2).toFixed(1)}" y="${padT - 12}" width="${slotW.toFixed(1)}" height="${plotH + padB + 12}" fill="transparent" />
-          <rect class="bar-shape ${barStateClass} ${animateBars ? "bar-rise" : ""}" style="--bar-idx:${i}" x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="${rx}" ry="${rx}"${fillAttr} />
+          <path class="bar-shape ${barStateClass} ${animateBars ? "bar-rise" : ""}" style="--bar-idx:${i}" d="${topRoundedBarPath(x, y, barW, barH, barRadius)}"${fillAttr} />
           ${valLabelSvg}
           <text class="bar-label chart-bar-label ${item.isToday ? "is-today" : ""} ${isSelected ? "is-selected" : ""}" x="${cx.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="${fontSize}">${escapeHtml(item.label)}</text>
         </g>
@@ -5673,6 +5673,20 @@
         </div>
       </div>
     `;
+  }
+
+  // Bar geometry: flat bottom anchored to the baseline, rounded top only (avoids the
+  // awkward pill-bottom look when a bar is short).
+  function topRoundedBarPath(x, y, w, h, radius) {
+    const r = Math.max(0, Math.min(radius, w / 2, h));
+    const x0 = x;
+    const x1 = x + w;
+    const y0 = y;
+    const y1 = y + h;
+    if (r <= 0.05) {
+      return `M${x0.toFixed(1)},${y0.toFixed(1)}H${x1.toFixed(1)}V${y1.toFixed(1)}H${x0.toFixed(1)}Z`;
+    }
+    return `M${x0.toFixed(1)},${y1.toFixed(1)}L${x0.toFixed(1)},${(y0 + r).toFixed(1)}Q${x0.toFixed(1)},${y0.toFixed(1)} ${(x0 + r).toFixed(1)},${y0.toFixed(1)}L${(x1 - r).toFixed(1)},${y0.toFixed(1)}Q${x1.toFixed(1)},${y0.toFixed(1)} ${x1.toFixed(1)},${(y0 + r).toFixed(1)}L${x1.toFixed(1)},${y1.toFixed(1)}Z`;
   }
 
   function renderAnalyticsCard() {
@@ -9723,7 +9737,7 @@
             : isExact
               ? "var(--bar-fill)"
               : "var(--ink-3)";
-        barsSvg += `<rect class="req-chart-bar${stateCls}" pointer-events="none" x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="0.86" />`;
+        barsSvg += `<path class="req-chart-bar${stateCls}" pointer-events="none" d="${topRoundedBarPath(cx - barW / 2, y, barW, h, 3)}" fill="${fill}" fill-opacity="0.86" />`;
         points.push(`${cx.toFixed(1)},${y.toFixed(1)}`);
       } else {
         barsSvg += `<rect class="req-chart-bar${stateCls}" pointer-events="none" x="${(cx - barW / 2).toFixed(1)}" y="${(svgH - padBot - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="var(--chart-bar-zero)" />`;
