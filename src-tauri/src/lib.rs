@@ -31,6 +31,7 @@ mod token_index;
 mod token_usage;
 mod trae_quota;
 mod tray_render;
+mod tray_panel;
 mod updater;
 mod workbuddy_quota;
 
@@ -71,11 +72,13 @@ use tauri::{
 use request_metrics::{RequestMetricsManager, RequestMetricsQuery, RequestMetricsReport};
 use token_index::TokenIndexManager;
 use token_usage::{HeatmapUsageReport, LocalTokenRangeReport, LocalTokenUsageReport, TokenTotals};
+use tray_panel::{TrayPanelPayload, TRAY_PANEL_MAX_HEIGHT, TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_WIDTH};
 use updater::{UpdateManager, UpdateStatusSnapshot, GITHUB_RELEASES_LATEST_URL};
 
 const TRAY_ID: &str = "main-tray";
 const TOAST_WINDOW_LABEL: &str = "alert-toast";
 const HOVER_PREVIEW_WINDOW_LABEL: &str = "tray-hover-preview";
+const TRAY_PANEL_WINDOW_LABEL: &str = "tray-panel";
 const TOAST_WIDTH: f64 = 368.0;
 const TOAST_HEIGHT: f64 = 96.0;
 const GITHUB_REPO_URL: &str = "https://github.com/JQBuilds/FrostGauge";
@@ -285,6 +288,12 @@ struct SharedState {
     last_tray_summary: Option<(String, Vec<String>)>,
     tray_hover: TrayHoverController,
     pending_hover_preview: Option<TrayHoverPreviewPayload>,
+    /// Click-to-open tray panel (menu bar / taskbar flyout) visibility, anchor and last dismiss.
+    tray_panel_visible: bool,
+    tray_panel_seq: u64,
+    tray_panel_tray_rect: Option<tauri::Rect>,
+    tray_panel_hidden_at: Option<Instant>,
+    tray_panel_chrome: Option<(String, bool)>,
 }
 
 impl SharedState {
@@ -1568,6 +1577,7 @@ fn emit_state(app: &AppHandle, state: &AppStateHandle) -> AppStateSnapshot {
     let _ = app.emit("quota-state-updated", &payload);
     update_tray_appearance(app, state);
     refresh_visible_hover_preview_if_needed(app, state);
+    refresh_visible_tray_panel_if_needed(app, state);
     payload
 }
 
@@ -1803,6 +1813,224 @@ fn position_window_by_tray(
     }
 }
 
+/// Build a fresh payload for the click-to-open tray panel from the current pool settings and
+/// per-account runtime state. Never touches credentials or spawns CLIs.
+fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
+    let guard = state.inner.0.lock().unwrap();
+    let lang = resolve_language(&guard.settings.language, detect_system_language());
+    let theme = guard.settings.theme.clone();
+    let resolved_theme = guard.effective_theme();
+    #[cfg(target_os = "macos")]
+    let reduce_transparency = macos_window::system_reduce_transparency();
+    #[cfg(not(target_os = "macos"))]
+    let reduce_transparency = false;
+    let frosted = guard.settings.frosted_glass && !reduce_transparency;
+    let accounts: Vec<tray_panel::TrayPanelAccount> = guard
+        .settings
+        .accounts
+        .iter()
+        .map(|profile| {
+            let runtime = guard.accounts.get(&profile.id);
+            tray_panel::build_tray_panel_account(tray_panel::TrayPanelAccountInput {
+                profile,
+                snapshot: runtime.and_then(|r| r.snapshot.as_ref()),
+                refreshing: runtime.map(|r| r.refreshing).unwrap_or(false),
+                last_error: runtime.and_then(|r| r.last_error.as_deref()),
+                last_attempt_at: runtime
+                    .and_then(|r| r.last_attempt_utc)
+                    .map(|dt| dt.to_rfc3339()),
+            })
+        })
+        .collect();
+    let updated_at = accounts.iter().filter_map(|a| a.fetched_at.clone()).max();
+    TrayPanelPayload {
+        seq: guard.tray_panel_seq,
+        language: lang.to_string(),
+        theme,
+        resolved_theme,
+        frosted,
+        updated_at,
+        next_refresh_at: guard.accounts_next_refresh_utc.map(|dt| dt.to_rfc3339()),
+        auto_refresh_minutes: guard.settings.accounts_auto_refresh_minutes,
+        accounts,
+    }
+}
+
+fn position_tray_panel_window(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    tray_rect: Option<tauri::Rect>,
+    height: f64,
+) {
+    let clamped = height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT);
+    let _ = window.set_size(tauri::LogicalSize::new(TRAY_PANEL_WIDTH, clamped));
+    position_window_by_tray(app, window, tray_rect);
+}
+
+/// Apply rounded corners, floating level and (on macOS) native popover vibrancy to the panel.
+fn apply_tray_panel_chrome(window: &WebviewWindow, resolved_theme: &str, frosted: bool) {
+    let bg = main_window_bg_color(resolved_theme);
+    macos_window::configure_toast_window(window);
+    #[cfg(target_os = "macos")]
+    macos_window::apply_toast_window_theme_chrome(window, (bg.0, bg.1, bg.2), frosted);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = frosted;
+        let _ = window.set_background_color(Some(bg));
+    }
+}
+
+fn hide_tray_panel_now(app: &AppHandle, state: &AppStateHandle, from_focus_loss: bool) {
+    {
+        let mut guard = state.inner.0.lock().unwrap();
+        let was_visible = guard.tray_panel_visible;
+        guard.tray_panel_visible = false;
+        if from_focus_loss && was_visible {
+            guard.tray_panel_hidden_at = Some(Instant::now());
+        }
+    }
+    let app_clone = app.clone();
+    run_toast_op_on_main_thread(app, move || {
+        if let Some(win) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
+            let _ = win.hide();
+        }
+    });
+}
+
+fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<tauri::Rect>) {
+    {
+        let mut guard = state.inner.0.lock().unwrap();
+        guard.tray_panel_visible = true;
+        guard.tray_panel_hidden_at = None;
+        guard.tray_panel_seq = guard.tray_panel_seq.wrapping_add(1).max(1);
+        guard.tray_panel_tray_rect = tray_rect;
+    }
+    let payload = build_tray_panel_payload(state);
+    let height = tray_panel::compute_tray_panel_height(
+        payload.accounts.len(),
+        tray_panel::count_provider_groups(&payload.accounts),
+    );
+    let resolved_theme = payload.resolved_theme.clone();
+    let frosted = payload.frosted;
+    {
+        let mut guard = state.inner.0.lock().unwrap();
+        guard.tray_panel_chrome = Some((resolved_theme.clone(), frosted));
+    }
+
+    let app_clone = app.clone();
+    let state_clone = state.clone();
+    run_toast_op_on_main_thread(app, move || {
+        if let Some(existing) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
+            apply_tray_panel_chrome(&existing, &resolved_theme, frosted);
+            position_tray_panel_window(&app_clone, &existing, tray_rect, height);
+            let _ = app_clone.emit_to(TRAY_PANEL_WINDOW_LABEL, "tray-panel-update", &payload);
+            macos_window::reveal_tray_panel_window(&existing);
+            return;
+        }
+        let bg = main_window_bg_color(&resolved_theme);
+        let builder = WebviewWindowBuilder::new(
+            &app_clone,
+            TRAY_PANEL_WINDOW_LABEL,
+            WebviewUrl::App("tray-panel.html".into()),
+        )
+        .title("FrostGauge")
+        .inner_size(
+            TRAY_PANEL_WIDTH,
+            height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT),
+        )
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(true)
+        .visible(false)
+        .shadow(true)
+        .background_color(bg);
+
+        if let Ok(win) = builder.build() {
+            apply_tray_panel_chrome(&win, &resolved_theme, frosted);
+            position_tray_panel_window(&app_clone, &win, tray_rect, height);
+            let app_for_events = app_clone.clone();
+            let state_for_events = state_clone.clone();
+            win.on_window_event(move |event| match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    hide_tray_panel_now(&app_for_events, &state_for_events, false);
+                }
+                WindowEvent::Focused(false) => {
+                    let visible = state_for_events
+                        .inner
+                        .0
+                        .lock()
+                        .unwrap()
+                        .tray_panel_visible;
+                    if visible {
+                        hide_tray_panel_now(&app_for_events, &state_for_events, true);
+                    }
+                }
+                _ => {}
+            });
+            let _ = app_clone.emit_to(TRAY_PANEL_WINDOW_LABEL, "tray-panel-update", &payload);
+            macos_window::reveal_tray_panel_window(&win);
+        }
+    });
+}
+
+/// Left-clicking the tray icon toggles the account-pool panel instead of opening the main window.
+fn toggle_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<tauri::Rect>) {
+    let (visible, recently_hidden) = {
+        let guard = state.inner.0.lock().unwrap();
+        (
+            guard.tray_panel_visible,
+            guard
+                .tray_panel_hidden_at
+                .is_some_and(|ts| ts.elapsed().as_millis() < 320),
+        )
+    };
+    if visible {
+        hide_tray_panel_now(app, state, false);
+        return;
+    }
+    if recently_hidden {
+        // Clicking the tray icon while the panel is open first triggers focus-loss dismissal;
+        // swallow that click instead of immediately reopening the panel.
+        state.inner.0.lock().unwrap().tray_panel_hidden_at = None;
+        return;
+    }
+    dismiss_tray_hover_preview(app, state, true);
+    show_tray_panel(app, state, tray_rect);
+}
+
+/// Push fresh pool data (and chrome changes) to the panel while it is visible.
+fn refresh_visible_tray_panel_if_needed(app: &AppHandle, state: &AppStateHandle) {
+    let visible = state.inner.0.lock().unwrap().tray_panel_visible;
+    if !visible {
+        return;
+    }
+    let payload = build_tray_panel_payload(state);
+    let chrome_key = (payload.resolved_theme.clone(), payload.frosted);
+    let chrome_changed = {
+        let mut guard = state.inner.0.lock().unwrap();
+        if guard.tray_panel_chrome.as_ref() != Some(&chrome_key) {
+            guard.tray_panel_chrome = Some(chrome_key.clone());
+            true
+        } else {
+            false
+        }
+    };
+    let app_clone = app.clone();
+    run_toast_op_on_main_thread(app, move || {
+        if let Some(win) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
+            if chrome_changed {
+                apply_tray_panel_chrome(&win, &chrome_key.0, chrome_key.1);
+            }
+            let _ = app_clone.emit_to(TRAY_PANEL_WINDOW_LABEL, "tray-panel-update", &payload);
+        }
+    });
+}
+
 fn hide_tray_hover_preview_window(app: &AppHandle, state: &AppStateHandle) {
     let app_clone = app.clone();
     let state_clone = state.clone();
@@ -1853,15 +2081,17 @@ fn dispatch_hover_preview_show(app: &AppHandle, state: &AppStateHandle, seq: u64
             .get_webview_window("main")
             .map(|w| is_main_window_effectively_visible_here(&w))
             .unwrap_or(false);
-        let allowed = state_clone
-            .inner
-            .0
-            .lock()
-            .unwrap()
-            .tray_hover
-            .should_reveal_window(Some(seq), main_visible);
+        let (allowed, panel_visible) = {
+            let guard = state_clone.inner.0.lock().unwrap();
+            (
+                guard
+                    .tray_hover
+                    .should_reveal_window(Some(seq), main_visible || guard.tray_panel_visible),
+                guard.tray_panel_visible,
+            )
+        };
         if !allowed {
-            if main_visible {
+            if main_visible || panel_visible {
                 dismiss_tray_hover_preview(&app_clone, &state_clone, false);
             }
             return;
@@ -1963,9 +2193,10 @@ fn schedule_hover_action(app: &AppHandle, state: &AppStateHandle, action: HoverA
                         .unwrap_or(false);
                     let seq = {
                         let mut guard = state_main.inner.0.lock().unwrap();
+                        let suppressed = main_visible || guard.tray_panel_visible;
                         guard
                             .tray_hover
-                            .begin_show_for_dwell(epoch, Instant::now(), main_visible)
+                            .begin_show_for_dwell(epoch, Instant::now(), suppressed)
                     };
                     if let Some(seq) = seq {
                         dispatch_hover_preview_show(&app_main, &state_main, seq);
@@ -3560,6 +3791,7 @@ fn reveal_main_window(
     };
     let seq = pending_alert.as_ref().map(|p| p.seq);
     dismiss_tray_hover_preview(app, state, false);
+    hide_tray_panel_now(app, state, false);
     if app.get_webview_window(TOAST_WINDOW_LABEL).is_some() {
         let _ = app.emit_to(
             TOAST_WINDOW_LABEL,
@@ -5322,7 +5554,9 @@ fn show_tray_hover_window(app: AppHandle, state: State<'_, AppStateHandle>, seq:
             .unwrap_or(false);
         let (allowed, tray_rect, other_count, active_seq, resolved_theme) = {
             let guard = state_clone.inner.0.lock().unwrap();
-            let ok = guard.tray_hover.should_reveal_window(seq, main_visible);
+            let ok = guard
+                .tray_hover
+                .should_reveal_window(seq, main_visible || guard.tray_panel_visible);
             let others = guard
                 .pending_hover_preview
                 .as_ref()
@@ -5393,6 +5627,87 @@ fn open_main_from_hover_preview(app: AppHandle, state: State<'_, AppStateHandle>
             .clone();
         maybe_self_heal_errored_provider(&app, state.inner(), &active_provider);
     }
+}
+
+/// Fresh pool snapshot for the click-to-open tray panel.
+#[tauri::command]
+fn get_tray_panel_state(state: State<'_, AppStateHandle>) -> TrayPanelPayload {
+    build_tray_panel_payload(state.inner())
+}
+
+#[tauri::command]
+fn hide_tray_panel(app: AppHandle, state: State<'_, AppStateHandle>) {
+    hide_tray_panel_now(&app, state.inner(), false);
+}
+
+/// "Details" (and settings gear / empty-state CTA) in the tray panel: dismiss the panel and
+/// open the full FrostGauge window, optionally jumping to a specific view.
+#[tauri::command]
+fn open_main_from_tray_panel(
+    app: AppHandle,
+    state: State<'_, AppStateHandle>,
+    view: Option<String>,
+) {
+    let tray_rect = state.inner.0.lock().unwrap().tray_panel_tray_rect;
+    hide_tray_panel_now(&app, state.inner(), false);
+    if app.get_webview_window("main").is_some() {
+        reveal_main_window(&app, state.inner(), true, tray_rect);
+        if let Some(target) = view.as_deref().map(str::trim).filter(|v| {
+            matches!(*v, "overview" | "models" | "requests" | "share" | "settings")
+        }) {
+            let _ = app.emit_to("main", "navigate-view", target.to_string());
+        }
+        let active_provider = state
+            .inner
+            .0
+            .lock()
+            .unwrap()
+            .settings
+            .active_provider
+            .clone();
+        maybe_self_heal_errored_provider(&app, state.inner(), &active_provider);
+    }
+}
+
+/// Refresh every enabled pool account in the background (same official-CLI isolation as
+/// `refresh_account`); results stream back to the panel through `tray-panel-update`.
+#[tauri::command]
+fn refresh_tray_panel_accounts(app: AppHandle, state: State<'_, AppStateHandle>) {
+    let ids: Vec<String> = {
+        let guard = state.inner.0.lock().unwrap();
+        guard
+            .settings
+            .accounts
+            .iter()
+            .filter(|a| a.enabled)
+            .map(|a| a.id.clone())
+            .collect()
+    };
+    for id in ids {
+        spawn_account_refresh(app.clone(), state.inner().clone(), id);
+    }
+}
+
+/// The panel page reports its measured content height so the native window hugs the content.
+#[tauri::command]
+fn resize_tray_panel(app: AppHandle, state: State<'_, AppStateHandle>, height: f64) {
+    if !height.is_finite() {
+        return;
+    }
+    let height = height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT);
+    let (visible, tray_rect) = {
+        let guard = state.inner.0.lock().unwrap();
+        (guard.tray_panel_visible, guard.tray_panel_tray_rect)
+    };
+    if !visible {
+        return;
+    }
+    let app_clone = app.clone();
+    run_toast_op_on_main_thread(&app, move || {
+        if let Some(win) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
+            position_tray_panel_window(&app_clone, &win, tray_rect, height);
+        }
+    });
 }
 
 #[tauri::command]
@@ -5671,6 +5986,11 @@ pub fn run() {
         launch_at_login: initial_launch_at_login,
         tray_hover: TrayHoverController::default(),
         pending_hover_preview: None,
+        tray_panel_visible: false,
+        tray_panel_seq: 0,
+        tray_panel_tray_rect: None,
+        tray_panel_hidden_at: None,
+        tray_panel_chrome: None,
     });
 
     let token_index = TokenIndexManager::new_default();
@@ -5849,6 +6169,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| {
                     dismiss_tray_hover_preview(app, &state_for_menu, true);
+                    hide_tray_panel_now(app, &state_for_menu, false);
                     match event.id.as_ref() {
                         "toggle" => {
                             toggle_main_window(app, &state_for_menu, None);
@@ -5892,9 +6213,9 @@ pub fn run() {
                             rect,
                             ..
                         } => {
-                            dismiss_tray_hover_preview(app, &state_for_click, true);
+                            // Left-click opens the account-pool flyout instead of the full app.
                             if button == MouseButton::Left && button_state == expected_state {
-                                toggle_main_window(app, &state_for_click, Some(rect));
+                                toggle_tray_panel(app, &state_for_click, Some(rect));
                             }
                         }
                         TrayIconEvent::Enter { rect, .. } => {
@@ -5902,13 +6223,13 @@ pub fn run() {
                                 .get_webview_window("main")
                                 .map(|w| is_main_window_effectively_visible_here(&w))
                                 .unwrap_or(false);
-                            let action = state_for_click
-                                .inner
-                                .0
-                                .lock()
-                                .unwrap()
-                                .tray_hover
-                                .on_tray_enter(Instant::now(), main_visible, rect);
+                            let action = {
+                                let mut guard = state_for_click.inner.0.lock().unwrap();
+                                let suppressed = main_visible || guard.tray_panel_visible;
+                                guard
+                                    .tray_hover
+                                    .on_tray_enter(Instant::now(), suppressed, rect)
+                            };
                             schedule_hover_action(app, &state_for_click, action);
                         }
                         TrayIconEvent::Move { rect, .. } => {
@@ -5916,13 +6237,13 @@ pub fn run() {
                                 .get_webview_window("main")
                                 .map(|w| is_main_window_effectively_visible_here(&w))
                                 .unwrap_or(false);
-                            let action = state_for_click
-                                .inner
-                                .0
-                                .lock()
-                                .unwrap()
-                                .tray_hover
-                                .on_tray_move(Instant::now(), main_visible, rect);
+                            let action = {
+                                let mut guard = state_for_click.inner.0.lock().unwrap();
+                                let suppressed = main_visible || guard.tray_panel_visible;
+                                guard
+                                    .tray_hover
+                                    .on_tray_move(Instant::now(), suppressed, rect)
+                            };
                             schedule_hover_action(app, &state_for_click, action);
                         }
                         TrayIconEvent::Leave { .. } => {
@@ -6054,6 +6375,11 @@ pub fn run() {
             show_tray_hover_window,
             set_tray_hover_card_hovered,
             open_main_from_hover_preview,
+            get_tray_panel_state,
+            hide_tray_panel,
+            open_main_from_tray_panel,
+            refresh_tray_panel_accounts,
+            resize_tray_panel,
             show_alert_toast_window,
             dismiss_alert_toast,
             open_main_from_toast,
@@ -6662,6 +6988,11 @@ mod tests {
             launch_at_login: false,
             tray_hover: TrayHoverController::default(),
             pending_hover_preview: None,
+            tray_panel_visible: false,
+            tray_panel_seq: 0,
+            tray_panel_tray_rect: None,
+            tray_panel_hidden_at: None,
+            tray_panel_chrome: None,
         });
 
         let snap = handle.view();
@@ -6903,6 +7234,11 @@ mod tests {
             launch_at_login: false,
             tray_hover: TrayHoverController::default(),
             pending_hover_preview: None,
+            tray_panel_visible: false,
+            tray_panel_seq: 0,
+            tray_panel_tray_rect: None,
+            tray_panel_hidden_at: None,
+            tray_panel_chrome: None,
         });
 
         let payload = build_hover_preview_payload(&handle, 1);

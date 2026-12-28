@@ -1,0 +1,458 @@
+(() => {
+  const { invoke } = window.__TAURI__.core;
+  const { listen } = window.__TAURI__.event;
+
+  const $ = (id) => document.getElementById(id);
+
+  const PROVIDER_ORDER = ["claude", "codex", "antigravity"];
+  const PROVIDER_LABELS = {
+    claude: "Claude Code",
+    codex: "Codex",
+    antigravity: "Antigravity",
+  };
+  const PROVIDER_ICONS = {
+    claude: "./icons/claude-color.svg",
+    codex: "./icons/codex-color.svg",
+    antigravity: "./icons/antigravity-color.svg",
+  };
+
+  const STATUS_LABEL_KEY = {
+    ok: "statusOk",
+    tight: "statusTight",
+    exhausted: "statusExhausted",
+    needs_login: "statusNeedsLogin",
+    error: "statusError",
+    idle: "statusIdle",
+    disabled: "statusDisabled",
+    refreshing: "statusRefreshing",
+  };
+
+  const TEXT = {
+    en: {
+      refreshing: "Refreshing…",
+      justNow: "just now",
+      secsAgo: (n) => `${n}s ago`,
+      minsAgo: (n) => `${n}m ago`,
+      hoursAgo: (n) => `${n}h ago`,
+      daysAgo: (n) => `${n}d ago`,
+      never: "Not checked yet",
+      weeklyShort: "Wk",
+      fiveHourShort: "5H",
+      weeklyName: "Weekly",
+      fiveHourName: "5H",
+      resetsIn: (t) => `resets in ${t}`,
+      weeklyResets: (t) => `Wk resets ${t}`,
+      fiveResets: (t) => `5H resets ${t}`,
+      mainBadge: "Main",
+      statusOk: "Available",
+      statusTight: "Tight",
+      statusExhausted: "Exhausted",
+      statusNeedsLogin: "Sign-in needed",
+      statusError: "Error",
+      statusIdle: "Not checked",
+      statusDisabled: "Disabled",
+      statusRefreshing: "Refreshing",
+      balanceLabel: "Balance",
+      details: "Details",
+      refreshTitle: "Refresh all accounts",
+      settingsTitle: "Open settings",
+      emptyTitle: "No pool accounts yet",
+      emptyBody: "Add accounts in Settings → Multi-Account to monitor their quota resets here.",
+      emptyCta: "Open Settings",
+      lastOk: (t) => `Last OK ${t}`,
+    },
+    zh: {
+      refreshing: "正在刷新…",
+      justNow: "刚刚",
+      secsAgo: (n) => `${n}s 前`,
+      minsAgo: (n) => `${n}m 前`,
+      hoursAgo: (n) => `${n}h 前`,
+      daysAgo: (n) => `${n}d 前`,
+      never: "尚未刷新",
+      weeklyShort: "周",
+      fiveHourShort: "5H",
+      weeklyName: "周额度",
+      fiveHourName: "5 小时",
+      resetsIn: (t) => `${t} 后重置`,
+      weeklyResets: (t) => `周 ${t} 后重置`,
+      fiveResets: (t) => `5H ${t} 后重置`,
+      mainBadge: "主",
+      statusOk: "可用",
+      statusTight: "偏紧",
+      statusExhausted: "耗尽",
+      statusNeedsLogin: "需登录",
+      statusError: "刷新失败",
+      statusIdle: "待刷新",
+      statusDisabled: "已停用",
+      statusRefreshing: "刷新中",
+      balanceLabel: "余额",
+      details: "详情",
+      refreshTitle: "刷新全部账号",
+      settingsTitle: "打开设置",
+      emptyTitle: "还没有号池账号",
+      emptyBody: "在「设置 → CLI 与更新 → 多账号」中添加账号后，这里会显示额度与重置时间。",
+      emptyCta: "打开设置",
+      lastOk: (t) => `上次成功 ${t}`,
+    },
+  };
+
+  let currentPayload = null;
+  let refreshBusyUntil = 0;
+  let lastRequestedHeight = 0;
+
+  function escapeHtml(raw) {
+    return String(raw ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function prefersReducedTransparency() {
+    return Boolean(
+      window.matchMedia &&
+        window.matchMedia("(prefers-reduced-transparency: reduce)").matches,
+    );
+  }
+
+  function applyChrome(payload) {
+    const rawPref = String(payload?.theme || "").trim().toLowerCase();
+    const pref = rawPref === "light" || rawPref === "dark" ? rawPref : "system";
+    const resolved =
+      payload?.resolved_theme === "dark" || payload?.resolved_theme === "light"
+        ? payload.resolved_theme
+        : pref === "dark"
+          ? "dark"
+          : "light";
+    const reduced = prefersReducedTransparency();
+    const frosted = Boolean(payload?.frosted) && !reduced;
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.dataset.themePref = pref;
+    document.documentElement.dataset.frosted = frosted ? "on" : "off";
+    document.documentElement.dataset.reduceTransparency = reduced ? "true" : "false";
+    document.documentElement.lang = payload?.language === "zh" ? "zh-CN" : "en";
+  }
+
+  function clampPct(v) {
+    return Math.max(0, Math.min(100, Number(v) || 0));
+  }
+
+  function formatPct(pct) {
+    const n = clampPct(pct);
+    if (n <= 0) return "0%";
+    if (n >= 100) return "100%";
+    if (n > 99.5) return "99%";
+    if (n < 1) return "<1%";
+    return `${Math.round(n)}%`;
+  }
+
+  function relativeTime(iso, dict) {
+    if (!iso) return dict.never;
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return dict.never;
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 15) return dict.justNow;
+    if (diffSec < 60) return dict.secsAgo(diffSec);
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return dict.minsAgo(mins);
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return dict.hoursAgo(hours);
+    return dict.daysAgo(Math.floor(hours / 24));
+  }
+
+  function isAuthError(err) {
+    const s = String(err || "");
+    if (/proxy\s+authentication\s+required|\b407\b/i.test(s)) return false;
+    return /not logged in|not signed in|sign in|auth login|codex login|agy login|authentication required|not authenticated|login required|session expired|unauthorized/i.test(
+      s,
+    );
+  }
+
+  function windowInfo(win) {
+    if (!win || win.remaining_percent == null || win.remaining_percent === "") return null;
+    const n = Number(win.remaining_percent);
+    if (!Number.isFinite(n)) return null;
+    return {
+      pct: Math.round(clampPct(n)),
+      resetsIn: String(win.resets_in || "").trim(),
+    };
+  }
+
+  function accountQuota(acc) {
+    const weekly = windowInfo(acc.weekly);
+    const five = windowInfo(acc.five_hour);
+    let balanceText = "";
+    if (acc.balance) {
+      const recharge = Array.isArray(acc.balance.recharge) ? acc.balance.recharge : [];
+      const bonus = Array.isArray(acc.balance.bonus) ? acc.balance.bonus : [];
+      if (recharge.length || bonus.length) {
+        try {
+          balanceText = window.formatWallets(recharge) || window.formatWallets(bonus) || "—";
+        } catch (_) {
+          balanceText = "—";
+        }
+      }
+    }
+    return { weekly, five, balanceText };
+  }
+
+  function pctLevel(pct) {
+    if (pct <= 0) return "exhausted";
+    if (pct <= 15) return "tight";
+    return "ok";
+  }
+
+  function accountStatus(acc, quota) {
+    if (acc.enabled === false) return "disabled";
+    if (acc.refreshing) return "refreshing";
+    if (acc.last_error) return isAuthError(acc.last_error) ? "needs_login" : "error";
+    if (!acc.fetched_at) return "idle";
+    if (quota.balanceText) return "ok";
+    const wins = [quota.weekly, quota.five].filter(Boolean);
+    if (!wins.length) return "ok";
+    const worst = Math.min(...wins.map((w) => w.pct));
+    if (worst <= 0) return "exhausted";
+    if (worst <= 15) return "tight";
+    return "ok";
+  }
+
+  function resetsLine(acc, quota, status, dict) {
+    if (status === "needs_login" || status === "error") {
+      return acc.last_error || dict.statusError;
+    }
+    const parts = [];
+    if (quota.weekly && quota.weekly.resetsIn) {
+      parts.push(dict.weeklyResets(quota.weekly.resetsIn));
+    }
+    if (quota.five && quota.five.resetsIn) {
+      parts.push(dict.fiveResets(quota.five.resetsIn));
+    }
+    if (parts.length) return parts.join(" · ");
+    if (status === "disabled") return dict.statusDisabled;
+    if (status === "refreshing") return dict.refreshing;
+    if (acc.fetched_at) return dict.lastOk(relativeTime(acc.fetched_at, dict));
+    return dict.never;
+  }
+
+  function metersHtml(quota, status, dict) {
+    if (quota.balanceText) {
+      return `<div class="tp-row-balance">
+        <span class="tp-balance-val" title="${escapeHtml(quota.balanceText)}">${escapeHtml(quota.balanceText)}</span>
+        <span class="tp-balance-lbl">${escapeHtml(dict.balanceLabel)}</span>
+      </div>`;
+    }
+    const wins = [];
+    if (quota.weekly) {
+      wins.push({
+        key: "weekly",
+        label: dict.weeklyShort,
+        name: dict.weeklyName,
+        ...quota.weekly,
+      });
+    }
+    if (quota.five) {
+      wins.push({
+        key: "5h",
+        label: dict.fiveHourShort,
+        name: dict.fiveHourName,
+        ...quota.five,
+      });
+    }
+    if (!wins.length) {
+      const placeholder = status === "refreshing" ? "…" : "—";
+      return `<div class="tp-row-nometer">${escapeHtml(placeholder)}</div>`;
+    }
+    return wins
+      .map((w) => {
+        const lvl =
+          status === "disabled"
+            ? "disabled"
+            : status === "refreshing"
+              ? "refreshing"
+              : pctLevel(w.pct);
+        const title = w.resetsIn
+          ? `${w.name} · ${dict.resetsIn(w.resetsIn)}`
+          : `${w.name} · ${formatPct(w.pct)}`;
+        return `<div class="tp-meter" data-window="${w.key}" title="${escapeHtml(title)}">
+          <span class="tp-meter-k">${escapeHtml(w.label)}</span>
+          <div class="tp-meter-bar"><span class="tp-meter-fill is-${lvl}" style="width:${w.pct}%"></span></div>
+          <span class="tp-meter-v is-${lvl}">${escapeHtml(formatPct(w.pct))}</span>
+        </div>`;
+      })
+      .join("");
+  }
+
+  function renderRow(acc, dict) {
+    const quota = accountQuota(acc);
+    const status = accountStatus(acc, quota);
+    const statusClass = `is-${status.replace(/_/g, "-")}`;
+    const statusLabel = dict[STATUS_LABEL_KEY[status] || "statusIdle"] || "";
+    const resetText = resetsLine(acc, quota, status, dict);
+    const isErrorText = status === "needs_login" || status === "error";
+    const mainBadge = acc.main
+      ? `<span class="tp-badge-main">${escapeHtml(dict.mainBadge)}</span>`
+      : "";
+    return `<div class="tp-row${status === "disabled" ? " is-disabled" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(status)}">
+      <div class="tp-row-main">
+        <div class="tp-row-title">
+          <span class="tp-status-dot ${statusClass}" aria-hidden="true"></span>
+          <span class="tp-row-name" title="${escapeHtml(acc.label || "")}">${escapeHtml(acc.label || acc.id)}</span>
+          ${mainBadge}
+          <span class="tp-row-state ${statusClass}">${escapeHtml(statusLabel)}</span>
+        </div>
+        <div class="tp-row-resets${isErrorText ? " is-error" : ""}" title="${escapeHtml(resetText)}">${escapeHtml(resetText)}</div>
+      </div>
+      <div class="tp-row-meters">${metersHtml(quota, status, dict)}</div>
+    </div>`;
+  }
+
+  function renderList(payload, dict) {
+    const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
+    if (!accounts.length) {
+      return `<div class="tp-empty">
+        <span class="tp-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+            <circle cx="9" cy="8.5" r="3.2" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M3.6 19c.6-3.1 2.8-4.8 5.4-4.8s4.8 1.7 5.4 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M16.2 6.6h4.2M18.3 4.5v4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div class="tp-empty-title">${escapeHtml(dict.emptyTitle)}</div>
+        <div class="tp-empty-body">${escapeHtml(dict.emptyBody)}</div>
+        <button type="button" class="tp-empty-btn" id="tp-empty-cta">${escapeHtml(dict.emptyCta)}</button>
+      </div>`;
+    }
+    const known = new Set(PROVIDER_ORDER);
+    const order = [
+      ...PROVIDER_ORDER,
+      ...Array.from(new Set(accounts.map((a) => a.provider))).filter((p) => !known.has(p)),
+    ];
+    return order
+      .map((pid) => {
+        const items = accounts
+          .filter((a) => a.provider === pid)
+          .sort((a, b) => {
+            const mainDiff = (b.main ? 1 : 0) - (a.main ? 1 : 0);
+            if (mainDiff) return mainDiff;
+            const disDiff = (a.enabled === false ? 1 : 0) - (b.enabled === false ? 1 : 0);
+            if (disDiff) return disDiff;
+            return String(a.label || "").localeCompare(String(b.label || ""));
+          });
+        if (!items.length) return "";
+        const icon = PROVIDER_ICONS[pid] || PROVIDER_ICONS.claude;
+        return `<section class="tp-group" data-provider="${escapeHtml(pid)}">
+          <header class="tp-group-head">
+            <img class="tp-group-icon" src="${icon}" width="14" height="14" alt="" />
+            <span class="tp-group-name">${escapeHtml(PROVIDER_LABELS[pid] || pid)}</span>
+            <span class="tp-group-count">${items.length}</span>
+          </header>
+          <div class="tp-group-body">${items.map((acc) => renderRow(acc, dict)).join("")}</div>
+        </section>`;
+      })
+      .join("");
+  }
+
+  function syncWindowHeight() {
+    const shell = $("tp-shell");
+    if (!shell) return;
+    const desired = Math.ceil(shell.scrollHeight);
+    const clamped = Math.max(180, Math.min(620, desired));
+    if (Math.abs(clamped - lastRequestedHeight) < 1) return;
+    lastRequestedHeight = clamped;
+    invoke("resize_tray_panel", { height: clamped }).catch(() => {});
+  }
+
+  function scheduleHeightSync() {
+    requestAnimationFrame(() => {
+      syncWindowHeight();
+      setTimeout(syncWindowHeight, 140);
+    });
+  }
+
+  function render(payload) {
+    if (!payload || typeof payload !== "object") return false;
+    currentPayload = payload;
+    applyChrome(payload);
+    const dict = payload.language === "zh" ? TEXT.zh : TEXT.en;
+    const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
+    const anyRefreshing = accounts.some((a) => a.refreshing);
+    const spinning = anyRefreshing || Date.now() < refreshBusyUntil;
+
+    const refreshBtn = $("tp-refresh-btn");
+    refreshBtn.classList.toggle("is-spinning", spinning);
+    refreshBtn.disabled = spinning || !accounts.length;
+    refreshBtn.title = dict.refreshTitle;
+    refreshBtn.setAttribute("aria-label", dict.refreshTitle);
+    const settingsBtn = $("tp-settings-btn");
+    settingsBtn.title = dict.settingsTitle;
+    settingsBtn.setAttribute("aria-label", dict.settingsTitle);
+
+    $("tp-list").innerHTML = renderList(payload, dict);
+    $("tp-details-text").textContent = dict.details;
+
+    $("tp-shell").classList.add("ready");
+    scheduleHeightSync();
+    return true;
+  }
+
+  async function openMain(view) {
+    try {
+      await invoke("open_main_from_tray_panel", view ? { view } : {});
+    } catch (_) {}
+  }
+
+  async function init() {
+    const refreshBtn = $("tp-refresh-btn");
+    refreshBtn.addEventListener("click", () => {
+      if (refreshBtn.disabled) return;
+      refreshBusyUntil = Date.now() + 3000;
+      refreshBtn.classList.add("is-spinning");
+      refreshBtn.disabled = true;
+      invoke("refresh_tray_panel_accounts").catch(() => {});
+      setTimeout(() => {
+        if (currentPayload) render(currentPayload);
+      }, 3100);
+    });
+
+    $("tp-settings-btn").addEventListener("click", () => {
+      void openMain("settings");
+    });
+
+    $("tp-details-btn").addEventListener("click", () => {
+      void openMain(null);
+    });
+
+    $("tp-list").addEventListener("click", (ev) => {
+      const target = ev.target && ev.target.closest ? ev.target.closest("#tp-empty-cta") : null;
+      if (target) void openMain("settings");
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        invoke("hide_tray_panel").catch(() => {});
+      }
+    });
+
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(prefers-reduced-transparency: reduce)");
+      const onMq = () => {
+        if (currentPayload) applyChrome(currentPayload);
+      };
+      if (mq.addEventListener) mq.addEventListener("change", onMq);
+      else if (mq.addListener) mq.addListener(onMq);
+    }
+
+    await listen("tray-panel-update", (event) => {
+      if (event && event.payload) render(event.payload);
+    });
+
+    try {
+      const pending = await invoke("get_tray_panel_state");
+      if (pending) render(pending);
+    } catch (_) {}
+  }
+
+  init().catch(() => {});
+})();

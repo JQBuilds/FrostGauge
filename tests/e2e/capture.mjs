@@ -112,6 +112,36 @@ const poolRuntime = {
 };
 const accountsNextRefreshAt = new Date(Date.now() + 25 * 60000).toISOString();
 
+const trayPanelAccounts = [
+  { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/Library/Application Support/frostgauge/accounts/claude/work", enabled: true, main: true, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 82, resets_in: "3d 4h" }, five_hour: { remaining_percent: 46, resets_in: "2h 15m" }, balance: null },
+  { id: "claude:backup", provider: "claude", label: "Backup", config_dir: "/Users/demo/.claude-backup", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 0, resets_in: "1h 2m" }, five_hour: { remaining_percent: 12, resets_in: "1h 2m" }, balance: null },
+  { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/Users/demo/Library/Application Support/frostgauge/accounts/codex/personal", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 8, resets_in: "5h 10m" }, five_hour: { remaining_percent: 64, resets_in: "4h 50m" }, balance: null },
+  { id: "codex:old", provider: "codex", label: "Old", config_dir: "/Users/demo/.codex-old", enabled: false, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 60, resets_in: "2d 1h" }, five_hour: null, balance: null },
+  { id: "antigravity:login", provider: "antigravity", label: "Agy Work", config_dir: "/Users/demo/.gemini-work", enabled: true, main: false, refreshing: false, last_error: "Not signed in. Run agy login.", last_attempt_at: now, fetched_at: null, weekly: null, five_hour: null, balance: null },
+];
+
+const trayPanelMock = (theme, language, frosted = true) => ({
+  platform: "MacIntel",
+  language,
+  initialSettings: { theme, frosted_glass: false },
+  trayPanelState: {
+    seq: 1,
+    language,
+    theme,
+    resolved_theme: theme,
+    frosted,
+    updated_at: now,
+    next_refresh_at: accountsNextRefreshAt,
+    auto_refresh_minutes: 30,
+    accounts: trayPanelAccounts,
+  },
+});
+
+const WALLPAPER_LIGHT =
+  "radial-gradient(120% 90% at 18% 8%, #b9d2ff 0%, transparent 58%), radial-gradient(110% 90% at 88% 92%, #f3bfe6 0%, transparent 60%), linear-gradient(150deg, #dfe8fb 0%, #e9e4f8 100%)";
+const WALLPAPER_DARK =
+  "radial-gradient(120% 90% at 18% 8%, #24346a 0%, transparent 60%), radial-gradient(110% 90% at 88% 92%, #4a2347 0%, transparent 60%), linear-gradient(150deg, #0d1320 0%, #141a2a 100%)";
+
 const base = { platform: "MacIntel", language: "zh" };
 
 const scenarios = [
@@ -122,6 +152,8 @@ const scenarios = [
   { name: "overview-frosted-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: true } } },
   { name: "overview-frosted-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: true } } },
   { name: "overview-light-en-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, language: "en", initialSettings: { frosted_glass: false } } },
+  { name: "overview-30d-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: '#analytics-card .range-btn[data-range="last_30d"]', wait: "#analytics-card .capsule-chart-svg" },
+  { name: "overview-30d-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: '#analytics-card .range-btn[data-range="last_30d"]', wait: "#analytics-card .capsule-chart-svg" },
   { name: "settings-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-settings", wait: "#view-settings:not(.hidden)" },
   { name: "models-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-models", wait: "#pools-card .card-head, #pools-card .pool-box" },
   { name: "models-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: "#nav-models", wait: "#pools-card .card-head, #pools-card .pool-box" },
@@ -134,6 +166,10 @@ const scenarios = [
   { name: "toast-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "critical", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
   { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
   { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
+  { name: "tray-panel-light-zh-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true) },
+  { name: "tray-panel-dark-zh-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true) },
+  { name: "tray-panel-light-en-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "en", true) },
+  { name: "tray-panel-solid-dark-zh-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: "#0f1622", mock: trayPanelMock("dark", "zh", false) },
 ];
 
 for (const sc of scenarios) {
@@ -166,6 +202,12 @@ async function main() {
         await page.goto(`${baseUrl}/${target}`, { waitUntil: "networkidle" });
         if (sc.page) {
           await page.waitForTimeout(500);
+          if (sc.wallpaper) {
+            await page.evaluate((bg) => {
+              document.documentElement.style.background = bg;
+            }, sc.wallpaper);
+            await page.waitForTimeout(120);
+          }
         } else {
           await page.waitForSelector("#view-overview:not(.hidden), #app .sidebar", { timeout: 15000 });
           await page.waitForTimeout(350);

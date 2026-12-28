@@ -35,8 +35,8 @@
   document.documentElement.dataset.frosted = frosted && !reducedTransparency ? "on" : "off";
   document.documentElement.dataset.reduceTransparency = reducedTransparency ? "true" : "false";
 
-  // Aurora Flow (main window only; hover/toast windows never load aurora.css).
-  const isAuxWindow = /(?:hover|toast)\.html/i.test(window.location.pathname || "");
+  // Aurora Flow (main window only; hover/toast/tray-panel windows never load aurora.css).
+  const isAuxWindow = /(?:hover|toast|tray-panel)\.html/i.test(window.location.pathname || "");
   if (!isAuxWindow) {
     let aurora = true;
     try {

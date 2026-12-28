@@ -729,6 +729,20 @@ mod platform {
         });
     }
 
+    /// Reveal the click-to-open tray panel anchored under the tray icon. Orders the panel front
+    /// on the active Space and makes it key (so buttons, scrolling, Escape and outside-click
+    /// focus-loss dismissal all work) without activating the app or switching Spaces.
+    pub fn reveal_tray_panel_window(window: &WebviewWindow) {
+        run_with_ns_window_async(window, |ns_window, _mtm| {
+            apply_toast_behavior(ns_window);
+            if ns_window.isVisible() && !ns_window.isOnActiveSpace() {
+                ns_window.orderOut(None);
+            }
+            ns_window.orderFrontRegardless();
+            ns_window.makeKeyWindow();
+        });
+    }
+
     pub fn is_main_thread() -> bool {
         MainThreadMarker::new().is_some()
     }
@@ -846,6 +860,13 @@ mod platform {
         }
     }
 
+    pub fn reveal_tray_panel_window(window: &WebviewWindow) {
+        if !window.is_visible().unwrap_or(false) {
+            let _ = window.show();
+        }
+        let _ = window.set_focus();
+    }
+
     pub fn is_main_thread() -> bool {
         false
     }
@@ -860,7 +881,7 @@ pub use platform::{
     apply_activation_policy_and_window_mode, configure_main_window, configure_toast_window,
     hide_main_window_native, is_main_thread, is_on_active_space, minimize_main_window_native,
     prepare_main_window_for_active_space, reveal_main_window_native, reveal_toast_window,
-    system_reduce_transparency,
+    reveal_tray_panel_window, system_reduce_transparency,
 };
 
 #[cfg(target_os = "macos")]

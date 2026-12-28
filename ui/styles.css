@@ -103,6 +103,8 @@
   --chart-avg-pill-text: #ffffff;
   --chart-hatch-bg: #e7e9ef;
   --chart-hatch-stripe: #c9ced8;
+  --chart-sel-top: #4f8dfb;
+  --chart-sel-bottom: #2563eb;
   --bar-hover-filter: brightness(0.94);
 
   /* Status / Error / Warning / Scanning / Plan Tiers */
@@ -290,6 +292,8 @@ html[data-theme="dark"] {
   --chart-avg-pill-text: #f8fafc;
   --chart-hatch-bg: #20242e;
   --chart-hatch-stripe: #353c4c;
+  --chart-sel-top: #6ba5fb;
+  --chart-sel-bottom: #3b82f6;
   --bar-hover-filter: brightness(1.16);
 
   /* Status / Error / Warning / Scanning / Plan Tiers */
@@ -2334,10 +2338,11 @@ html[data-theme="dark"] .brand-mark {
 }
 
 .legend-sq {
-  width: 8px;
-  height: 8px;
-  border-radius: 2.5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
   background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
   flex-shrink: 0;
 }
 
@@ -2350,23 +2355,25 @@ html[data-theme="dark"] .brand-mark {
 }
 
 .chart-hero-total {
-  font-size: 17px;
+  font-size: 21px;
   font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
+  margin-left: 1px;
 }
 
 .chart-metric-chip {
-  height: 20px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
   background: var(--surface-soft);
+  border: 1px solid var(--border-subtle);
   color: var(--ink-2);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
@@ -2389,14 +2396,14 @@ html[data-theme="dark"] .brand-mark {
 }
 
 .chart-hit-hero {
-  height: 22px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   background: var(--surface-soft);
   color: var(--ink-2);
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2413,8 +2420,8 @@ html[data-theme="dark"] .brand-mark {
 }
 
 .chart-hit-dot {
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--ink-3);
   flex-shrink: 0;
@@ -2422,16 +2429,17 @@ html[data-theme="dark"] .brand-mark {
 
 .chart-hit-hero.hit-high .chart-hit-dot {
   background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-soft);
 }
 
 .chart-hit-hero.hit-mid .chart-hit-dot {
   background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft);
 }
 
 .chart-hit-val {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -2490,13 +2498,12 @@ html[data-theme="dark"] .brand-mark {
 }
 
 .bar-hit.selected .bar-shape {
-  stroke: rgba(37, 99, 235, 0.26);
-  stroke-width: 3;
+  filter: drop-shadow(0 8px 12px rgba(37, 99, 235, 0.28));
 }
 
 .bar-hit.selected:hover .bar-shape,
 .bar-hit.selected.hovered .bar-shape {
-  filter: brightness(1.04);
+  filter: drop-shadow(0 8px 12px rgba(37, 99, 235, 0.34)) brightness(1.03);
 }
 
 /* SVG Chart Semantic Classes (WKWebView-safe, no inline CSS var attributes) */
@@ -2511,6 +2518,8 @@ html[data-theme="dark"] .brand-mark {
 
 .chart-y-label {
   fill: var(--chart-y-label);
+  font-family: var(--sans);
+  font-weight: 500;
 }
 
 .chart-bar-zero {
@@ -2518,12 +2527,21 @@ html[data-theme="dark"] .brand-mark {
 }
 
 .chart-bar-selected {
-  fill: var(--accent);
+  fill: url(#capsule-sel-grad);
+}
+
+.chart-sel-stop-top {
+  stop-color: var(--chart-sel-top);
+}
+
+.chart-sel-stop-bottom {
+  stop-color: var(--chart-sel-bottom);
 }
 
 .chart-bar-label {
   fill: var(--chart-bar-label);
   font-weight: 500;
+  font-family: var(--sans);
 }
 
 .chart-bar-label.is-today {
@@ -2538,15 +2556,15 @@ html[data-theme="dark"] .brand-mark {
 
 .chart-bar-val {
   fill: var(--ink-2);
-  font-weight: 600;
-  font-family: var(--mono);
+  font-weight: 700;
+  font-family: var(--sans);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
 .chart-bar-val.is-selected {
   fill: var(--accent);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .chart-bar-val.hit-high {
@@ -2570,8 +2588,8 @@ html[data-theme="dark"] .brand-mark {
 
 .chart-avg-line {
   stroke: var(--chart-avg-line);
-  stroke-width: 1.2;
-  stroke-dasharray: 2.5 3.5;
+  stroke-width: 1.3;
+  stroke-dasharray: 3 4;
 }
 
 .chart-avg-pill {

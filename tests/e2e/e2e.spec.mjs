@@ -1113,7 +1113,72 @@ function installMockTauriInitScript(mockOptions = {}) {
     tray_available: opts.trayAvailable !== false,
   });
 
+  const buildTrayPanelState = () => {
+    if (opts.trayPanelState && typeof opts.trayPanelState === "object") {
+      return { ...opts.trayPanelState };
+    }
+    const accountsMap = buildAccountsMap();
+    const list = Object.values(accountsMap).map((a) => {
+      const snap = a.snapshot;
+      let weekly = null;
+      let five = null;
+      let balance = null;
+      if (snap) {
+        balance = snap.balance || null;
+        const groups = Array.isArray(snap.groups) ? snap.groups : [];
+        const primary = groups[0] || null;
+        if (primary) {
+          if (primary.weekly && primary.weekly.remaining_percent != null) {
+            weekly = {
+              remaining_percent: primary.weekly.remaining_percent,
+              resets_in: primary.weekly.resets_in || null,
+            };
+          }
+          if (primary.five_hour && primary.five_hour.remaining_percent != null) {
+            five = {
+              remaining_percent: primary.five_hour.remaining_percent,
+              resets_in: primary.five_hour.resets_in || null,
+            };
+          }
+        }
+      }
+      return {
+        id: a.id,
+        provider: a.provider,
+        label: a.label,
+        config_dir: a.config_dir,
+        enabled: a.enabled,
+        main: a.main,
+        refreshing: a.refreshing,
+        last_error: a.last_error,
+        last_attempt_at: a.last_attempt_at,
+        fetched_at: snap ? snap.fetched_at : null,
+        weekly,
+        five_hour: five,
+        balance,
+      };
+    });
+    const autoMins = settings.accounts_auto_refresh_minutes ?? 30;
+    return {
+      seq: 1,
+      language: settings.language === "en" ? "en" : "zh",
+      theme: settings.theme,
+      resolved_theme: getResolvedTheme(),
+      frosted: settings.frosted_glass !== false,
+      updated_at: nowIso,
+      next_refresh_at:
+        autoMins > 0
+          ? new Date(nowMs + Math.max(1, autoMins) * 60000).toISOString()
+          : null,
+      auto_refresh_minutes: autoMins,
+      accounts: list,
+    };
+  };
+
   window.__VIBEBAR_E2E_LOG__ = [];
+  window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__ = (payload) => {
+    emit("tray-panel-update", payload);
+  };
   window.__VIBEBAR_E2E_SET_TRAY__ = (available) => {
     opts.trayAvailable = available;
     emit("quota-state-updated", getAppState());
@@ -1383,6 +1448,13 @@ function installMockTauriInitScript(mockOptions = {}) {
           case "show_tray_hover_window":
           case "set_tray_hover_card_hovered":
           case "open_main_from_hover_preview":
+          case "get_tray_panel_state":
+            return buildTrayPanelState();
+          case "hide_tray_panel":
+          case "open_main_from_tray_panel":
+          case "refresh_tray_panel_accounts":
+          case "resize_tray_panel":
+            return null;
           case "show_alert_toast_window":
           case "dismiss_alert_toast":
           case "open_main_from_toast":
@@ -1855,6 +1927,214 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
       assert.equal(await page.textContent("#hp-cache-hit-val"), "89.1%");
       assert.deepEqual(errors, [], `Hover preview errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("renders the tray panel with pool resets, stats, details button and live updates", async () => {
+    const now = new Date().toISOString();
+    const next = new Date(Date.now() + 25 * 60000).toISOString();
+    const basePayload = {
+      seq: 1,
+      language: "zh",
+      theme: "light",
+      resolved_theme: "light",
+      frosted: true,
+      updated_at: now,
+      next_refresh_at: next,
+      auto_refresh_minutes: 30,
+      accounts: [
+        { id: "claude:work", provider: "claude", label: "Work", config_dir: "/x", enabled: true, main: true, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 82, resets_in: "3d 4h" }, five_hour: { remaining_percent: 12, resets_in: "1h 20m" }, balance: null },
+        { id: "claude:backup", provider: "claude", label: "Backup", config_dir: "/y", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 0, resets_in: "1h 2m" }, five_hour: null, balance: null },
+        { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/z", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 60, resets_in: "5h 10m" }, five_hour: null, balance: null },
+        { id: "antigravity:login", provider: "antigravity", label: "Agy Work", config_dir: "/w", enabled: true, main: false, refreshing: false, last_error: "Not signed in. Run agy login.", last_attempt_at: now, fetched_at: null, weekly: null, five_hour: null, balance: null },
+        { id: "codex:old", provider: "codex", label: "Old", config_dir: "/o", enabled: false, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 60, resets_in: "2d 1h" }, five_hour: null, balance: null },
+      ],
+    };
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 372, height: 560 }, {
+      platform: "MacIntel",
+      language: "zh",
+      trayPanelState: basePayload,
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "on");
+      assert.equal(await page.textContent(".tp-brand-name"), "FrostGauge");
+      // Simplified header: no live pill, subtitle or stat tiles — only the pool list + actions.
+      assert.equal(await page.locator("#tp-stats").count(), 0);
+      assert.equal(await page.locator(".tp-live").count(), 0);
+      assert.equal(await page.locator(".tp-brand-sub").count(), 0);
+      assert.equal(await page.locator(".tp-footer-left").count(), 0);
+      assert.equal(await page.textContent("#tp-details-text"), "详情");
+
+      // Provider groups in canonical order.
+      const groups = await page.$$eval("#tp-list .tp-group", (els) =>
+        els.map((el) => ({
+          provider: el.dataset.provider,
+          count: el.querySelector(".tp-group-count")?.textContent,
+        })),
+      );
+      assert.deepEqual(groups, [
+        { provider: "claude", count: "2" },
+        { provider: "codex", count: "2" },
+        { provider: "antigravity", count: "1" },
+      ]);
+
+      // Work row: both windows, reset countdowns, tight status (5h at 12%).
+      const work = await page.$eval('#tp-list .tp-row[data-account-id="claude:work"]', (el) => ({
+        status: el.dataset.accountStatus,
+        name: el.querySelector(".tp-row-name")?.textContent,
+        state: el.querySelector(".tp-row-state")?.textContent,
+        main: !!el.querySelector(".tp-badge-main"),
+        resets: el.querySelector(".tp-row-resets")?.textContent,
+        meters: Array.from(el.querySelectorAll(".tp-meter")).map((m) => ({
+          window: m.dataset.window,
+          label: m.querySelector(".tp-meter-k")?.textContent,
+          pct: m.querySelector(".tp-meter-v")?.textContent,
+          width: m.querySelector(".tp-meter-fill")?.style.width,
+          title: m.getAttribute("title"),
+        })),
+      }));
+      assert.equal(work.status, "tight");
+      assert.equal(work.name, "Work");
+      assert.equal(work.state, "偏紧");
+      assert.equal(work.main, true);
+      assert.equal(work.resets, "周 3d 4h 后重置 · 5H 1h 20m 后重置");
+      assert.deepEqual(work.meters.map((m) => m.window), ["weekly", "5h"]);
+      assert.deepEqual(work.meters.map((m) => m.pct), ["82%", "12%"]);
+      assert.deepEqual(work.meters.map((m) => m.width), ["82%", "12%"]);
+      assert.ok(work.meters[1].title.includes("1h 20m"), `5h tooltip missing reset: ${work.meters[1].title}`);
+
+      // Backup: weekly-only exhausted row.
+      const backup = await page.$eval('#tp-list .tp-row[data-account-id="claude:backup"]', (el) => ({
+        status: el.dataset.accountStatus,
+        meters: Array.from(el.querySelectorAll(".tp-meter")).map((m) => m.dataset.window),
+        resets: el.querySelector(".tp-row-resets")?.textContent,
+      }));
+      assert.equal(backup.status, "exhausted");
+      assert.deepEqual(backup.meters, ["weekly"]);
+      assert.equal(backup.resets, "周 1h 2m 后重置");
+
+      // Needs-login row shows the error text; disabled row is dimmed with its last quota.
+      const loginRow = await page.$eval('#tp-list .tp-row[data-account-id="antigravity:login"]', (el) => ({
+        status: el.dataset.accountStatus,
+        state: el.querySelector(".tp-row-state")?.textContent,
+        resets: el.querySelector(".tp-row-resets")?.textContent,
+      }));
+      assert.equal(loginRow.status, "needs_login");
+      assert.equal(loginRow.state, "需登录");
+      assert.ok(loginRow.resets.includes("Not signed in"));
+      const oldRow = await page.$eval('#tp-list .tp-row[data-account-id="codex:old"]', (el) => ({
+        status: el.dataset.accountStatus,
+        disabledClass: el.classList.contains("is-disabled"),
+        state: el.querySelector(".tp-row-state")?.textContent,
+      }));
+      assert.equal(oldRow.status, "disabled");
+      assert.equal(oldRow.disabledClass, true);
+      assert.equal(oldRow.state, "已停用");
+
+      // Window height is reported back so the native panel hugs its content.
+      const resized = await page.evaluate(() =>
+        window.__VIBEBAR_E2E_LOG__.filter((e) => e.cmd === "resize_tray_panel").map((e) => e.args.height),
+      );
+      assert.ok(resized.length >= 1 && resized[0] >= 180 && resized[0] <= 620, `unexpected resize heights: ${JSON.stringify(resized)}`);
+
+      // Refresh button triggers the background refresh-all IPC and spins.
+      await page.click("#tp-refresh-btn");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some((e) => e.cmd === "refresh_tray_panel_accounts"),
+      );
+      assert.equal(await page.$eval("#tp-refresh-btn", (el) => el.classList.contains("is-spinning")), true);
+
+      // Details button opens the full app (no view), settings gear jumps to settings.
+      await page.click("#tp-details-btn");
+      await page.click("#tp-settings-btn");
+      const opened = await page.evaluate(() =>
+        window.__VIBEBAR_E2E_LOG__
+          .filter((e) => e.cmd === "open_main_from_tray_panel")
+          .map((e) => e.args && e.args.view !== undefined ? e.args.view : null),
+      );
+      assert.deepEqual(opened, [null, "settings"]);
+
+      // Escape dismisses the native panel.
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => window.__VIBEBAR_E2E_LOG__.some((e) => e.cmd === "hide_tray_panel"));
+
+      // Live tray-panel-update events re-render theme + content in place.
+      await page.evaluate(() => {
+        window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__({
+          seq: 2,
+          language: "en",
+          theme: "dark",
+          resolved_theme: "dark",
+          frosted: false,
+          updated_at: new Date().toISOString(),
+          next_refresh_at: null,
+          auto_refresh_minutes: 0,
+          accounts: [
+            {
+              id: "codex:personal",
+              provider: "codex",
+              label: "Personal",
+              config_dir: "/z",
+              enabled: true,
+              main: true,
+              refreshing: false,
+              last_error: null,
+              last_attempt_at: new Date().toISOString(),
+              fetched_at: new Date().toISOString(),
+              weekly: { remaining_percent: 60, resets_in: "5h 10m" },
+              five_hour: { remaining_percent: 80, resets_in: "2h" },
+              balance: null,
+            },
+          ],
+        });
+      });
+      await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "off");
+      assert.equal(await page.textContent("#tp-details-text"), "Details");
+      assert.equal(await page.textContent(".tp-row-name"), "Personal");
+      const darkMeters = await page.$$eval("#tp-list .tp-meter", (els) => els.map((el) => el.dataset.window));
+      assert.deepEqual(darkMeters, ["weekly", "5h"]);
+      assert.equal(await page.locator("#tp-stats").count(), 0);
+      assert.equal(await page.$$eval("#tp-list .tp-group", (els) => els.length), 1);
+      assert.deepEqual(errors, [], `Tray panel errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("renders the tray panel empty state and opens settings from its CTA", async () => {
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 372, height: 300 }, {
+      platform: "MacIntel",
+      language: "en",
+      trayPanelState: {
+        seq: 1,
+        language: "en",
+        theme: "light",
+        resolved_theme: "light",
+        frosted: true,
+        updated_at: null,
+        next_refresh_at: null,
+        auto_refresh_minutes: 30,
+        accounts: [],
+      },
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+      assert.equal(await page.textContent(".tp-empty-title"), "No pool accounts yet");
+      assert.equal(await page.textContent("#tp-empty-cta"), "Open Settings");
+      assert.equal(await page.locator("#tp-stats").count(), 0);
+      assert.equal(await page.textContent("#tp-details-text"), "Details");
+      assert.equal(await page.$eval("#tp-refresh-btn", (el) => el.disabled), true);
+      await page.click("#tp-empty-cta");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) => e.cmd === "open_main_from_tray_panel" && e.args && e.args.view === "settings",
+        ),
+      );
+      assert.deepEqual(errors, [], `Tray panel empty-state errors:\n${errors.join("\n")}`);
     } finally {
       await context.close();
     }

@@ -5416,10 +5416,10 @@
     const dict = t();
     const isModelMode = opts.mode === "models";
     const W = 432;
-    const H = 176;
-    const padL = 42;
-    const padR = 12;
-    const padT = 22;
+    const H = 178;
+    const padL = 44;
+    const padR = 10;
+    const padT = 26;
     const padB = 24;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
@@ -5430,24 +5430,20 @@
     const avgVal = nonZero.length
       ? nonZero.reduce((a, b) => a + b.value, 0) / nonZero.length
       : 0;
-    let peakIdx = 0;
-    series.forEach((s, idx) => {
-      if (s.value > series[peakIdx].value) peakIdx = idx;
-    });
 
     const yTicks = [0, maxVal / 3, (maxVal * 2) / 3, maxVal];
     let yAxisSvg = `<line class="chart-baseline" x1="${padL}" y1="${(padT + plotH).toFixed(1)}" x2="${W - padR}" y2="${(padT + plotH).toFixed(1)}" />`;
     yTicks.forEach((v, idx) => {
       const y = (padT + plotH - (v / maxVal) * plotH).toFixed(1);
-      yAxisSvg += `<text class="chart-y-label" x="${padL - 8}" y="${Number(y) + 3.5}" text-anchor="end" font-size="9.5" font-family="SF Mono, ui-monospace, Consolas, Menlo, monospace">${escapeHtml(
+      yAxisSvg += `<text class="chart-y-label" x="${padL - 9}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="10">${escapeHtml(
         idx === 0 ? "0" : formatAxisTokens(v)
       )}</text>`;
     });
 
     const count = series.length;
     const slotW = plotW / Math.max(count, 1);
-    const barW = Math.min(28, Math.max(18, slotW * 0.52));
-    const barRadius = 4;
+    const barW = Math.min(34, Math.max(20, slotW * 0.56));
+    const barRadius = Math.min(8, barW * 0.34);
     const minBarH = Math.max(18, barW * 0.72);
 
     let barsSvg = "";
@@ -5464,31 +5460,30 @@
         : isSelected
           ? "chart-bar-selected"
           : "";
-      const fillAttr = !hasBar ? "" : ' fill="url(#hatch-capsule)"';
-      const fontSize = count > 8 ? "8.5" : count >= 6 ? "9" : "10";
+      const fillAttr = !hasBar
+        ? ""
+        : isSelected
+          ? ' fill="url(#capsule-sel-grad)"'
+          : ' fill="url(#hatch-capsule)"';
+      const fontSize = count > 8 ? "8.5" : count >= 6 ? "9.5" : "10.5";
 
-      // Direct token value label above each bar (30D keeps non-peak bars quiet until hovered/selected)
+      // Clean hierarchy: only the highlighted bar keeps a permanent value label; other bars
+      // reveal theirs on hover or when clicked/selected.
       let valLabelText = "";
-      let valOnlyActive = false;
-      if (isModelMode) {
-        valLabelText = item.value > 0 ? formatTokens(item.value) : "0";
-      } else if (state.tokenRange === "today") {
-        valLabelText = item.value > 0 ? formatTokens(item.value) : "0";
-      } else if (state.tokenRange === "last_7d" || state.tokenRange === "last_180d") {
-        valLabelText = item.value > 0 ? formatAxisTokens(item.value) : "";
-      } else if (item.value > 0) {
-        valLabelText = formatAxisTokens(item.value);
-        valOnlyActive = !isSelected && i !== peakIdx;
+      if (item.value > 0) {
+        valLabelText =
+          isModelMode || state.tokenRange === "today"
+            ? formatTokens(item.value)
+            : formatAxisTokens(item.value);
       }
-
-      const valLabelY = Math.max(11, y - 6).toFixed(1);
+      const valLabelY = Math.max(12, y - 7).toFixed(1);
       const valLabelSvg = valLabelText
-        ? `<text class="bar-val chart-bar-val ${isSelected ? "is-selected" : ""} ${valOnlyActive ? "only-active" : ""}" x="${cx.toFixed(1)}" y="${valLabelY}" text-anchor="middle" font-size="${count > 6 ? "8.5" : "9.5"}">${escapeHtml(valLabelText)}</text>`
+        ? `<text class="bar-val chart-bar-val ${isSelected ? "is-selected" : "only-active"}" x="${cx.toFixed(1)}" y="${valLabelY}" text-anchor="middle" font-size="${isSelected ? "10.5" : "9"}">${escapeHtml(valLabelText)}</text>`
         : "";
 
       barsSvg += `
         <g class="bar-hit ${isSelected ? "selected" : ""}" data-bar-idx="${i}">
-          <rect x="${(cx - slotW / 2).toFixed(1)}" y="${padT - 12}" width="${slotW.toFixed(1)}" height="${plotH + padB + 12}" fill="transparent" />
+          <rect x="${(cx - slotW / 2).toFixed(1)}" y="${padT - 16}" width="${slotW.toFixed(1)}" height="${plotH + padB + 16}" fill="transparent" />
           <path class="bar-shape ${barStateClass} ${animateBars ? "bar-rise" : ""}" style="--bar-idx:${i}" d="${topRoundedBarPath(x, y, barW, barH, barRadius)}"${fillAttr} />
           ${valLabelSvg}
           <text class="bar-label chart-bar-label ${item.isToday ? "is-today" : ""} ${isSelected ? "is-selected" : ""}" x="${cx.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="${fontSize}">${escapeHtml(item.label)}</text>
@@ -5500,16 +5495,17 @@
     let avgPillOverlaySvg = "";
     if (!isModelMode && avgVal > 0 && state.tokenRange !== "today") {
       const avgY = Math.max(
-        padT + 11,
+        padT + 12,
         Math.min(padT + plotH - 12, padT + plotH - (avgVal / maxVal) * plotH)
       );
       const tagText = dict.avgPrefix(formatAxisTokens(avgVal));
-      const tagW = Math.max(52, measurePillTextWidth(tagText) + 16);
+      const tagW = Math.max(60, measurePillTextWidth(tagText) + 22);
+      const pillH = 22;
       const tagX = W - padR - tagW + 2;
-      avgLineBgSvg = `<line class="chart-avg-line" x1="${padL}" y1="${avgY.toFixed(1)}" x2="${tagX - 5}" y2="${avgY.toFixed(1)}" />`;
+      avgLineBgSvg = `<line class="chart-avg-line" x1="${padL}" y1="${avgY.toFixed(1)}" x2="${(tagX + tagW - 2).toFixed(1)}" y2="${avgY.toFixed(1)}" />`;
       avgPillOverlaySvg = `
-        <rect class="chart-avg-pill" x="${tagX.toFixed(1)}" y="${(avgY - 9.5).toFixed(1)}" width="${tagW.toFixed(1)}" height="19" rx="9.5" />
-        <text class="chart-avg-pill-text" x="${(tagX + tagW / 2).toFixed(1)}" y="${(avgY + 3.4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="SF Mono, ui-monospace, Consolas, Menlo, monospace">${escapeHtml(tagText)}</text>
+        <rect class="chart-avg-pill" x="${tagX.toFixed(1)}" y="${(avgY - pillH / 2).toFixed(1)}" width="${tagW.toFixed(1)}" height="${pillH}" rx="${pillH / 2}" />
+        <text class="chart-avg-pill-text" x="${(tagX + tagW / 2).toFixed(1)}" y="${(avgY + 3.6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, SF Pro Text, PingFang SC, sans-serif">${escapeHtml(tagText)}</text>
       `;
     }
 
@@ -5520,6 +5516,10 @@
             <rect class="chart-hatch-bg" width="6" height="6" />
             <line class="chart-hatch-stripe" x1="0" y1="0" x2="0" y2="6" stroke-width="2" />
           </pattern>
+          <linearGradient id="capsule-sel-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" class="chart-sel-stop-top" />
+            <stop offset="1" class="chart-sel-stop-bottom" />
+          </linearGradient>
         </defs>
         ${yAxisSvg}
         ${avgLineBgSvg}
@@ -6353,7 +6353,7 @@
             if (!hasBar) {
               shape.removeAttribute("fill");
             } else {
-              shape.setAttribute("fill", "url(#hatch-capsule)");
+              shape.setAttribute("fill", isSel ? "url(#capsule-sel-grad)" : "url(#hatch-capsule)");
             }
           }
           const lbl = node.querySelector(".bar-label");
@@ -6363,6 +6363,7 @@
           const valLbl = node.querySelector(".bar-val");
           if (valLbl) {
             valLbl.classList.toggle("is-selected", isSel);
+            valLbl.classList.toggle("only-active", !isSel);
           }
         });
         const chosen = state.currentSeries[nextIdx];
