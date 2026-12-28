@@ -1115,7 +1115,13 @@ function installMockTauriInitScript(mockOptions = {}) {
 
   const buildTrayPanelState = () => {
     if (opts.trayPanelState && typeof opts.trayPanelState === "object") {
-      return { ...opts.trayPanelState };
+      return {
+        ...opts.trayPanelState,
+        language: settings.language === "en" ? "en" : "zh",
+        theme: settings.theme,
+        resolved_theme: getResolvedTheme(),
+        frosted: settings.frosted_glass !== false,
+      };
     }
     const accountsMap = buildAccountsMap();
     const list = Object.values(accountsMap).map((a) => {
@@ -1222,10 +1228,15 @@ function installMockTauriInitScript(mockOptions = {}) {
             }
             return getAppState();
           case "update_settings": {
-            const patch = args.patch || args.settings || {};
+            const patch = args.patch || args.settings || (() => {
+              const { patch: _p, settings: _s, ...rest } = args || {};
+              return rest;
+            })();
             Object.assign(settings, patch);
             const next = getAppState();
             emit("state-updated", next);
+            emit("quota-state-updated", next);
+            emit("tray-panel-update", buildTrayPanelState());
             return next;
           }
           case "discover_accounts":
@@ -1960,12 +1971,12 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     try {
       await page.waitForSelector("#tp-shell.ready");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "on");
-      assert.equal(await page.textContent(".tp-brand-name"), "FrostGauge");
-      // Simplified header: no live pill, subtitle or stat tiles — only the pool list + actions.
+      // No logo/brand header or stat tiles — just the pool list plus the footer toolbar.
+      assert.equal(await page.locator(".tp-header").count(), 0);
+      assert.equal(await page.locator(".tp-brand-name").count(), 0);
       assert.equal(await page.locator("#tp-stats").count(), 0);
-      assert.equal(await page.locator(".tp-live").count(), 0);
-      assert.equal(await page.locator(".tp-brand-sub").count(), 0);
-      assert.equal(await page.locator(".tp-footer-left").count(), 0);
+      assert.equal(await page.locator(".tp-footer-actions #tp-refresh-btn").count(), 1);
+      assert.equal(await page.locator(".tp-footer-actions #tp-theme-btn").count(), 1);
       assert.equal(await page.textContent("#tp-details-text"), "详情");
 
       // Provider groups in canonical order.
@@ -2047,15 +2058,37 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
       assert.equal(await page.$eval("#tp-refresh-btn", (el) => el.classList.contains("is-spinning")), true);
 
-      // Details button opens the full app (no view), settings gear jumps to settings.
+      // Theme button toggles light/dark directly from the panel (no settings detour).
+      assert.equal(await page.getAttribute("#tp-theme-btn", "title"), "切换到深色");
+      await page.click("#tp-theme-btn");
+      await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) =>
+            e.cmd === "update_settings" &&
+            (e.args?.theme === "dark" || e.args?.settings?.theme === "dark"),
+        ),
+      );
+      assert.equal(await page.getAttribute("#tp-theme-btn", "title"), "切换到浅色");
+      await page.click("#tp-theme-btn");
+      await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) =>
+            e.cmd === "update_settings" &&
+            (e.args?.theme === "light" || e.args?.settings?.theme === "light"),
+        ),
+      );
+      assert.equal(await page.getAttribute("#tp-theme-btn", "title"), "切换到深色");
+
+      // Details button opens the full app window (no specific view).
       await page.click("#tp-details-btn");
-      await page.click("#tp-settings-btn");
       const opened = await page.evaluate(() =>
         window.__VIBEBAR_E2E_LOG__
           .filter((e) => e.cmd === "open_main_from_tray_panel")
-          .map((e) => e.args && e.args.view !== undefined ? e.args.view : null),
+          .map((e) => (e.args && e.args.view !== undefined ? e.args.view : null)),
       );
-      assert.deepEqual(opened, [null, "settings"]);
+      assert.deepEqual(opened, [null]);
 
       // Escape dismisses the native panel.
       await page.keyboard.press("Escape");

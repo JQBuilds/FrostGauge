@@ -55,7 +55,8 @@
       balanceLabel: "Balance",
       details: "Details",
       refreshTitle: "Refresh all accounts",
-      settingsTitle: "Open settings",
+      switchToLight: "Switch to light",
+      switchToDark: "Switch to dark",
       emptyTitle: "No pool accounts yet",
       emptyBody: "Add accounts in Settings → Multi-Account to monitor their quota resets here.",
       emptyCta: "Open Settings",
@@ -88,7 +89,8 @@
       balanceLabel: "余额",
       details: "详情",
       refreshTitle: "刷新全部账号",
-      settingsTitle: "打开设置",
+      switchToLight: "切换到浅色",
+      switchToDark: "切换到深色",
       emptyTitle: "还没有号池账号",
       emptyBody: "在「设置 → CLI 与更新 → 多账号」中添加账号后，这里会显示额度与重置时间。",
       emptyCta: "打开设置",
@@ -98,7 +100,6 @@
 
   let currentPayload = null;
   let refreshBusyUntil = 0;
-  let lastRequestedHeight = 0;
 
   function escapeHtml(raw) {
     return String(raw ?? "")
@@ -358,8 +359,8 @@
     if (!shell) return;
     const desired = Math.ceil(shell.scrollHeight);
     const clamped = Math.max(180, Math.min(620, desired));
-    if (Math.abs(clamped - lastRequestedHeight) < 1) return;
-    lastRequestedHeight = clamped;
+    const current = Math.round(window.innerHeight || 0);
+    if (Math.abs(clamped - current) < 1) return;
     invoke("resize_tray_panel", { height: clamped }).catch(() => {});
   }
 
@@ -384,9 +385,11 @@
     refreshBtn.disabled = spinning || !accounts.length;
     refreshBtn.title = dict.refreshTitle;
     refreshBtn.setAttribute("aria-label", dict.refreshTitle);
-    const settingsBtn = $("tp-settings-btn");
-    settingsBtn.title = dict.settingsTitle;
-    settingsBtn.setAttribute("aria-label", dict.settingsTitle);
+    const themeBtn = $("tp-theme-btn");
+    const isDark = document.documentElement.dataset.theme === "dark";
+    const themeTitle = isDark ? dict.switchToLight : dict.switchToDark;
+    themeBtn.title = themeTitle;
+    themeBtn.setAttribute("aria-label", themeTitle);
 
     $("tp-list").innerHTML = renderList(payload, dict);
     $("tp-details-text").textContent = dict.details;
@@ -415,8 +418,10 @@
       }, 3100);
     });
 
-    $("tp-settings-btn").addEventListener("click", () => {
-      void openMain("settings");
+    $("tp-theme-btn").addEventListener("click", () => {
+      const isDark = document.documentElement.dataset.theme === "dark";
+      const next = isDark ? "light" : "dark";
+      invoke("update_settings", { theme: next }).catch(() => {});
     });
 
     $("tp-details-btn").addEventListener("click", () => {
@@ -434,6 +439,8 @@
         invoke("hide_tray_panel").catch(() => {});
       }
     });
+
+    window.addEventListener("resize", () => syncWindowHeight());
 
     if (window.matchMedia) {
       const mq = window.matchMedia("(prefers-reduced-transparency: reduce)");

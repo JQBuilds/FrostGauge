@@ -9,7 +9,7 @@ use crate::storage::{AccountProfile, ACCOUNT_PROVIDERS};
 use serde::Serialize;
 
 /// Fixed logical width of the tray panel window.
-pub const TRAY_PANEL_WIDTH: f64 = 372.0;
+pub const TRAY_PANEL_WIDTH: f64 = 420.0;
 pub const TRAY_PANEL_MIN_HEIGHT: f64 = 180.0;
 pub const TRAY_PANEL_MAX_HEIGHT: f64 = 620.0;
 
@@ -135,11 +135,11 @@ pub fn build_tray_panel_account(input: TrayPanelAccountInput<'_>) -> TrayPanelAc
 /// measured height through `resize_tray_panel` once rendered.
 pub fn compute_tray_panel_height(account_count: usize, group_count: usize) -> f64 {
     if account_count == 0 {
-        return 236.0;
+        return 252.0;
     }
-    let base = 47.0 + 47.0 + 12.0; // header + footer + paddings
-    let rows = account_count as f64 * 56.0;
-    let groups = group_count as f64 * 28.0;
+    let base = 55.0 + 12.0; // footer + list paddings
+    let rows = account_count as f64 * 61.0;
+    let groups = group_count as f64 * 31.0;
     (base + rows + groups).clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT)
 }
 
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn height_and_group_helpers_stay_within_bounds() {
-        assert_eq!(compute_tray_panel_height(0, 0), 236.0);
+        assert_eq!(compute_tray_panel_height(0, 0), 252.0);
         let h1 = compute_tray_panel_height(1, 1);
         assert!((TRAY_PANEL_MIN_HEIGHT..=TRAY_PANEL_MAX_HEIGHT).contains(&h1));
         let h_many = compute_tray_panel_height(20, 3);

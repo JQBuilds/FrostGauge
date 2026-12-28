@@ -1933,7 +1933,9 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
     run_toast_op_on_main_thread(app, move || {
         if let Some(existing) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
             apply_tray_panel_chrome(&existing, &resolved_theme, frosted);
-            position_tray_panel_window(&app_clone, &existing, tray_rect, height);
+            // Keep the height the page last reported (it re-syncs via `resize_tray_panel`
+            // after rendering) so reopening never leaves a blank strip under the content.
+            position_window_by_tray_with_gap(&app_clone, &existing, tray_rect, 0.0);
             let _ = app_clone.emit_to(TRAY_PANEL_WINDOW_LABEL, "tray-panel-update", &payload);
             macos_window::reveal_tray_panel_window(&existing);
             return;

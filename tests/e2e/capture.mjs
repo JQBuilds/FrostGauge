@@ -166,10 +166,10 @@ const scenarios = [
   { name: "toast-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "critical", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
   { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
   { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
-  { name: "tray-panel-light-zh-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true) },
-  { name: "tray-panel-dark-zh-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true) },
-  { name: "tray-panel-light-en-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "en", true) },
-  { name: "tray-panel-solid-dark-zh-372x460", page: "tray-panel.html", viewport: { width: 372, height: 460 }, wallpaper: "#0f1622", mock: trayPanelMock("dark", "zh", false) },
+  { name: "tray-panel-light-zh-420x520", page: "tray-panel.html", viewport: { width: 420, height: 520 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true) },
+  { name: "tray-panel-dark-zh-420x520", page: "tray-panel.html", viewport: { width: 420, height: 520 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true) },
+  { name: "tray-panel-light-en-420x520", page: "tray-panel.html", viewport: { width: 420, height: 520 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "en", true) },
+  { name: "tray-panel-solid-dark-zh-420x520", page: "tray-panel.html", viewport: { width: 420, height: 520 }, wallpaper: "#0f1622", mock: trayPanelMock("dark", "zh", false) },
 ];
 
 for (const sc of scenarios) {
