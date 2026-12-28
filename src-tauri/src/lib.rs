@@ -1985,6 +1985,24 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
                 }
                 _ => {}
             });
+            // Clicking anywhere outside FrostGauge (any event delivered to another app) hides
+            // the panel immediately; the non-activating panel window gets no focus-loss event.
+            #[cfg(target_os = "macos")]
+            {
+                let app_for_monitor = app_clone.clone();
+                let state_for_monitor = state_clone.clone();
+                macos_window::install_tray_panel_outside_click_monitor(&win, move || {
+                    let visible = state_for_monitor
+                        .inner
+                        .0
+                        .lock()
+                        .unwrap()
+                        .tray_panel_visible;
+                    if visible {
+                        hide_tray_panel_now(&app_for_monitor, &state_for_monitor, true);
+                    }
+                });
+            }
             let _ = app_clone.emit_to(TRAY_PANEL_WINDOW_LABEL, "tray-panel-update", &payload);
             macos_window::reveal_tray_panel_window(&win);
         }
@@ -6150,7 +6168,15 @@ pub fn run() {
                         hide_main_window(win_clone.app_handle(), &state_for_window);
                     }
                     WindowEvent::Focused(true) => {
-                        state_for_window.inner.0.lock().unwrap().last_focus_lost_at = None;
+                        let panel_visible = {
+                            let mut guard = state_for_window.inner.0.lock().unwrap();
+                            guard.last_focus_lost_at = None;
+                            guard.tray_panel_visible
+                        };
+                        if panel_visible {
+                            let app_handle = win_clone.app_handle().clone();
+                            hide_tray_panel_now(&app_handle, &state_for_window, false);
+                        }
                     }
                     WindowEvent::Focused(false) => {
                         if win_clone.is_visible().unwrap_or(false) {

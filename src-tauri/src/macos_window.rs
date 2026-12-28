@@ -410,15 +410,26 @@ pub fn should_reveal_toast(
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
+    use block2::RcBlock;
     use objc2::MainThreadMarker;
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSFloatingWindowLevel,
-        NSNormalWindowLevel, NSScreen, NSWindow, NSWindowCollectionBehavior, NSWorkspace,
+        NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSEventMask,
+        NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen, NSWindow,
+        NSWindowCollectionBehavior, NSWorkspace,
     };
     use objc2_quartz_core::kCACornerCurveContinuous;
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
     use std::sync::mpsc;
     use std::time::Duration;
     use tauri::window::{Effect, EffectState, EffectsBuilder};
+
+    thread_local! {
+        /// Keeps the one-time global mouse-down monitor alive for the process lifetime.
+        static TRAY_PANEL_OUTSIDE_MONITOR: RefCell<
+            Option<objc2::rc::Retained<objc2::runtime::AnyObject>>,
+        > = const { RefCell::new(None) };
+    }
 
     const MAIN_WINDOW_CORNER_RADIUS: f64 = 18.0;
     const TOAST_WINDOW_CORNER_RADIUS: f64 = 16.0;
@@ -788,6 +799,37 @@ mod platform {
         });
     }
 
+    /// Install a one-time global mouse-down monitor that fires whenever the user clicks anywhere
+    /// outside the FrostGauge process. Global monitors never receive events delivered to our own
+    /// windows, so any callback while the tray panel is visible is an outside click and should
+    /// dismiss the panel — the non-activating panel window does not reliably get focus-loss
+    /// events when another app is clicked.
+    pub fn install_tray_panel_outside_click_monitor<F>(window: &WebviewWindow, on_outside_click: F)
+    where
+        F: Fn() + Send + 'static,
+    {
+        run_with_ns_window_async(window, move |_ns_window, _mtm| {
+            TRAY_PANEL_OUTSIDE_MONITOR.with(|cell| {
+                if cell.borrow().is_some() {
+                    return;
+                }
+                let mask = NSEventMask::LeftMouseDown
+                    | NSEventMask::RightMouseDown
+                    | NSEventMask::OtherMouseDown;
+                let handler = RcBlock::new(move |_event: NonNull<NSEvent>| {
+                    on_outside_click();
+                });
+                // Global event monitors are main-thread AppKit API; we are on the main thread
+                // (run_with_ns_window_async) and keep the returned monitor alive in TLS.
+                let monitor =
+                    NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &handler);
+                if let Some(monitor) = monitor {
+                    *cell.borrow_mut() = Some(monitor);
+                }
+            });
+        });
+    }
+
     pub fn is_main_thread() -> bool {
         MainThreadMarker::new().is_some()
     }
@@ -922,6 +964,12 @@ mod platform {
         let _ = window.set_focus();
     }
 
+    pub fn install_tray_panel_outside_click_monitor<F>(_window: &WebviewWindow, _on_outside_click: F)
+    where
+        F: Fn() + Send + 'static,
+    {
+    }
+
     pub fn is_main_thread() -> bool {
         false
     }
@@ -934,10 +982,10 @@ mod platform {
 
 pub use platform::{
     apply_activation_policy_and_window_mode, configure_main_window, configure_toast_window,
-    configure_tray_panel_window, hide_main_window_native, is_main_thread, is_on_active_space,
-    minimize_main_window_native, prepare_main_window_for_active_space,
-    reveal_main_window_native, reveal_toast_window, reveal_tray_panel_window,
-    system_reduce_transparency,
+    configure_tray_panel_window, hide_main_window_native, install_tray_panel_outside_click_monitor,
+    is_main_thread, is_on_active_space, minimize_main_window_native,
+    prepare_main_window_for_active_space, reveal_main_window_native, reveal_toast_window,
+    reveal_tray_panel_window, system_reduce_transparency,
 };
 
 #[cfg(target_os = "macos")]
