@@ -1961,6 +1961,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/z", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 60, resets_in: "5h 10m" }, five_hour: null, balance: null },
         { id: "antigravity:login", provider: "antigravity", label: "Agy Work", config_dir: "/w", enabled: true, main: false, refreshing: false, last_error: "Not signed in. Run agy login.", last_attempt_at: now, fetched_at: null, weekly: null, five_hour: null, balance: null },
         { id: "codex:old", provider: "codex", label: "Old", config_dir: "/o", enabled: false, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 60, resets_in: "2d 1h" }, five_hour: null, balance: null },
+        { id: "provider:dsh", provider: "dsh", label: "", is_default: true, enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: null, five_hour: null, balance: { recharge: [{ currency: "CNY", balance: "7.87" }], bonus: [] } },
       ],
     };
     const { context, page, errors } = await openPage("tray-panel.html", { width: 372, height: 560 }, {
@@ -1990,7 +1991,30 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         { provider: "claude", count: "2" },
         { provider: "codex", count: "2" },
         { provider: "antigravity", count: "1" },
+        { provider: "dsh", count: "1" },
       ]);
+
+      // Default (system login) providers with balance/quota data appear too — e.g. DeepSeek.
+      const dshRow = await page.$eval('#tp-list .tp-row[data-account-id="provider:dsh"]', (el) => ({
+        status: el.dataset.accountStatus,
+        isDefault: el.dataset.accountDefault === "1",
+        name: el.querySelector(".tp-row-name")?.textContent,
+        state: el.querySelector(".tp-row-state")?.textContent,
+        mainBadge: !!el.querySelector(".tp-badge-main"),
+        balance: el.querySelector(".tp-balance-val")?.textContent,
+        balanceLbl: el.querySelector(".tp-balance-lbl")?.textContent,
+        meters: el.querySelectorAll(".tp-meter").length,
+        groupName: el.closest(".tp-group")?.querySelector(".tp-group-name")?.textContent,
+      }));
+      assert.equal(dshRow.status, "ok");
+      assert.equal(dshRow.isDefault, true);
+      assert.equal(dshRow.name, "默认");
+      assert.equal(dshRow.state, "可用");
+      assert.equal(dshRow.mainBadge, false);
+      assert.equal(dshRow.balance, "¥7.87");
+      assert.equal(dshRow.balanceLbl, "余额");
+      assert.equal(dshRow.meters, 0);
+      assert.equal(dshRow.groupName, "DeepSeek Harness");
 
       // Work row: both windows, reset countdowns, tight status (5h at 12%).
       const work = await page.$eval('#tp-list .tp-row[data-account-id="claude:work"]', (el) => ({

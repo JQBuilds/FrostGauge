@@ -4,16 +4,53 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const PROVIDER_ORDER = ["claude", "codex", "antigravity"];
+  const PROVIDER_ORDER = [
+    "claude",
+    "codex",
+    "antigravity",
+    "grok",
+    "kimi",
+    "minimax",
+    "codebuddy",
+    "qoder",
+    "trae",
+    "commandcode",
+    "workbuddy",
+    "doubaowork",
+    "dsh",
+    "opencode",
+  ];
   const PROVIDER_LABELS = {
     claude: "Claude Code",
     codex: "Codex",
     antigravity: "Antigravity",
+    grok: "Grok",
+    kimi: "Kimi Code",
+    minimax: "MiniMax",
+    codebuddy: "CodeBuddy",
+    qoder: "Qoder",
+    trae: "TRAE CLI",
+    commandcode: "Command Code",
+    workbuddy: "WorkBuddy",
+    doubaowork: "Doubao Work",
+    dsh: "DeepSeek Harness",
+    opencode: "OpenCode",
   };
   const PROVIDER_ICONS = {
     claude: "./icons/claude-color.svg",
     codex: "./icons/codex-color.svg",
     antigravity: "./icons/antigravity-color.svg",
+    grok: "./icons/grok-color.svg",
+    kimi: "./icons/kimi-color.svg",
+    minimax: "./icons/minimax-color.svg",
+    codebuddy: "./icons/codebuddy-color.svg",
+    qoder: "./icons/qoder-color.svg",
+    trae: "./icons/trae-color.svg",
+    commandcode: "./icons/commandcode-color.svg",
+    workbuddy: "./icons/workbuddy-color.png",
+    doubaowork: "./icons/doubaowork-color.png",
+    dsh: "./icons/dsh-color.svg",
+    opencode: "./icons/opencode-color.svg",
   };
 
   const STATUS_LABEL_KEY = {
@@ -44,6 +81,7 @@
       weeklyResets: (t) => `Wk resets ${t}`,
       fiveResets: (t) => `5H resets ${t}`,
       mainBadge: "Main",
+      defaultLabel: "Default",
       statusOk: "Available",
       statusTight: "Tight",
       statusExhausted: "Exhausted",
@@ -78,6 +116,7 @@
       weeklyResets: (t) => `周 ${t} 后重置`,
       fiveResets: (t) => `5H ${t} 后重置`,
       mainBadge: "主",
+      defaultLabel: "默认",
       statusOk: "可用",
       statusTight: "偏紧",
       statusExhausted: "耗尽",
@@ -291,14 +330,16 @@
     const statusLabel = dict[STATUS_LABEL_KEY[status] || "statusIdle"] || "";
     const resetText = resetsLine(acc, quota, status, dict);
     const isErrorText = status === "needs_login" || status === "error";
-    const mainBadge = acc.main
-      ? `<span class="tp-badge-main">${escapeHtml(dict.mainBadge)}</span>`
-      : "";
-    return `<div class="tp-row${status === "disabled" ? " is-disabled" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(status)}">
+    const displayName = acc.is_default ? dict.defaultLabel : acc.label || acc.id;
+    const mainBadge =
+      acc.main && !acc.is_default
+        ? `<span class="tp-badge-main">${escapeHtml(dict.mainBadge)}</span>`
+        : "";
+    return `<div class="tp-row${status === "disabled" ? " is-disabled" : ""}${acc.is_default ? " is-default" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(status)}"${acc.is_default ? ' data-account-default="1"' : ""}>
       <div class="tp-row-main">
         <div class="tp-row-title">
           <span class="tp-status-dot ${statusClass}" aria-hidden="true"></span>
-          <span class="tp-row-name" title="${escapeHtml(acc.label || "")}">${escapeHtml(acc.label || acc.id)}</span>
+          <span class="tp-row-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
           ${mainBadge}
           <span class="tp-row-state ${statusClass}">${escapeHtml(statusLabel)}</span>
         </div>
@@ -334,6 +375,8 @@
         const items = accounts
           .filter((a) => a.provider === pid)
           .sort((a, b) => {
+            const defaultDiff = (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0);
+            if (defaultDiff) return defaultDiff;
             const mainDiff = (b.main ? 1 : 0) - (a.main ? 1 : 0);
             if (mainDiff) return mainDiff;
             const disDiff = (a.enabled === false ? 1 : 0) - (b.enabled === false ? 1 : 0);

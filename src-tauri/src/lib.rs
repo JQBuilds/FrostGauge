@@ -1822,45 +1822,166 @@ fn position_window_by_tray_with_gap(
     }
 }
 
-/// Build a fresh payload for the click-to-open tray panel from the current pool settings and
-/// per-account runtime state. Never touches credentials or spawns CLIs.
+fn looks_like_signed_out_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    [
+        "not signed in",
+        "not logged in",
+        "login required",
+        "auth login",
+        "sign in",
+        "unauthorized",
+        "authentication required",
+        "session expired",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
+/// Build a fresh payload for the click-to-open tray panel from the current pool settings,
+/// per-account runtime state and every logged-in provider's default snapshot. Never touches
+/// credentials or spawns CLIs.
 fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
-    let guard = state.inner.0.lock().unwrap();
-    let lang = resolve_language(&guard.settings.language, detect_system_language());
-    let theme = guard.settings.theme.clone();
-    let resolved_theme = guard.effective_theme();
-    #[cfg(target_os = "macos")]
-    let reduce_transparency = macos_window::system_reduce_transparency();
-    #[cfg(not(target_os = "macos"))]
-    let reduce_transparency = false;
-    let frosted = guard.settings.frosted_glass && !reduce_transparency;
-    let accounts: Vec<tray_panel::TrayPanelAccount> = guard
-        .settings
-        .accounts
+    type PoolRuntimeClone = (
+        Option<QuotaSnapshot>,
+        bool,
+        Option<String>,
+        Option<DateTime<Utc>>,
+    );
+    type ProviderRuntimeClone = (Option<QuotaSnapshot>, bool, Option<String>);
+
+    let (
+        settings,
+        lang,
+        theme,
+        resolved_theme,
+        frosted,
+        seq,
+        next_refresh_at,
+        pool_profiles,
+        pool_runtime,
+        provider_runtime,
+    ) = {
+        let guard = state.inner.0.lock().unwrap();
+        let lang = resolve_language(&guard.settings.language, detect_system_language());
+        let theme = guard.settings.theme.clone();
+        let resolved_theme = guard.effective_theme();
+        #[cfg(target_os = "macos")]
+        let reduce_transparency = macos_window::system_reduce_transparency();
+        #[cfg(not(target_os = "macos"))]
+        let reduce_transparency = false;
+        let frosted = guard.settings.frosted_glass && !reduce_transparency;
+        let pool_profiles = guard.settings.accounts.clone();
+        let pool_runtime: BTreeMap<String, PoolRuntimeClone> = guard
+            .accounts
+            .iter()
+            .map(|(id, st)| {
+                (
+                    id.clone(),
+                    (
+                        st.snapshot.clone(),
+                        st.refreshing,
+                        st.last_error.clone(),
+                        st.last_attempt_utc,
+                    ),
+                )
+            })
+            .collect();
+        let provider_runtime: BTreeMap<&'static str, ProviderRuntimeClone> = ALL_PROVIDERS
+            .iter()
+            .map(|&pid| {
+                let entry = guard.providers.get(pid);
+                (
+                    pid,
+                    (
+                        entry.and_then(|p| p.snapshot.clone()),
+                        entry.map(|p| p.refreshing).unwrap_or(false),
+                        entry.and_then(|p| p.last_error.clone()),
+                    ),
+                )
+            })
+            .collect();
+        (
+            guard.settings.clone(),
+            lang,
+            theme,
+            resolved_theme,
+            frosted,
+            guard.tray_panel_seq,
+            guard.accounts_next_refresh_utc.map(|dt| dt.to_rfc3339()),
+            pool_profiles,
+            pool_runtime,
+            provider_runtime,
+        )
+    };
+
+    let mut accounts: Vec<tray_panel::TrayPanelAccount> = pool_profiles
         .iter()
         .map(|profile| {
-            let runtime = guard.accounts.get(&profile.id);
+            let runtime = pool_runtime.get(&profile.id);
             tray_panel::build_tray_panel_account(tray_panel::TrayPanelAccountInput {
                 profile,
-                snapshot: runtime.and_then(|r| r.snapshot.as_ref()),
-                refreshing: runtime.map(|r| r.refreshing).unwrap_or(false),
-                last_error: runtime.and_then(|r| r.last_error.as_deref()),
-                last_attempt_at: runtime
-                    .and_then(|r| r.last_attempt_utc)
-                    .map(|dt| dt.to_rfc3339()),
+                snapshot: runtime.and_then(|r| r.0.as_ref()),
+                refreshing: runtime.map(|r| r.1).unwrap_or(false),
+                last_error: runtime.and_then(|r| r.2.as_deref()),
+                last_attempt_at: runtime.and_then(|r| r.3).map(|dt| dt.to_rfc3339()),
             })
         })
         .collect();
+
+    // Every provider whose default (system login) account has quota or balance data appears in
+    // the panel too — e.g. DeepSeek Harness balance — while providers without an account, without
+    // snapshot data, or signed out stay hidden.
+    for &pid in ALL_PROVIDERS {
+        if is_provider_hidden(&settings, pid) {
+            continue;
+        }
+        let Some(runtime) = provider_runtime.get(pid) else {
+            continue;
+        };
+        let Some(snapshot) = runtime.0.as_ref() else {
+            continue;
+        };
+        if runtime.2.as_deref().is_some_and(looks_like_signed_out_error) {
+            continue;
+        }
+        if !tray_panel::snapshot_has_panel_quota(pid, snapshot) {
+            continue;
+        }
+        if !is_provider_refreshable(pid, &settings) {
+            continue;
+        }
+        let default_email = snapshot
+            .account
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let Some(email) = default_email {
+            let duplicated = accounts
+                .iter()
+                .any(|a| a.provider == pid && a.account_email.as_deref() == Some(email));
+            if duplicated {
+                continue;
+            }
+        }
+        accounts.push(tray_panel::build_default_provider_account(
+            pid,
+            snapshot,
+            runtime.1,
+            runtime.2.as_deref(),
+        ));
+    }
+
     let updated_at = accounts.iter().filter_map(|a| a.fetched_at.clone()).max();
     TrayPanelPayload {
-        seq: guard.tray_panel_seq,
+        seq,
         language: lang.to_string(),
         theme,
         resolved_theme,
         frosted,
         updated_at,
-        next_refresh_at: guard.accounts_next_refresh_utc.map(|dt| dt.to_rfc3339()),
-        auto_refresh_minutes: guard.settings.accounts_auto_refresh_minutes,
+        next_refresh_at,
+        auto_refresh_minutes: settings.accounts_auto_refresh_minutes,
         accounts,
     }
 }

@@ -160,7 +160,7 @@ button:focus-visible {
 
 /* ---------- Account list ---------- */
 .tp-list {
-  max-height: 500px;
+  max-height: 552px;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px 8px 6px;

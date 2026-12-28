@@ -27,6 +27,8 @@ pub struct TrayPanelAccount {
     pub config_dir: String,
     pub enabled: bool,
     pub main: bool,
+    /// True for the provider's default (system login) account rather than a pool folder.
+    pub is_default: bool,
     pub refreshing: bool,
     pub last_error: Option<String>,
     pub last_attempt_at: Option<String>,
@@ -34,6 +36,9 @@ pub struct TrayPanelAccount {
     pub weekly: Option<TrayPanelWindow>,
     pub five_hour: Option<TrayPanelWindow>,
     pub balance: Option<AccountBalance>,
+    /// Snapshot account identifier (email); used only for de-duplication, never sent to the UI.
+    #[serde(skip)]
+    pub account_email: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -80,6 +85,16 @@ fn pick_primary_group<'a>(provider: &str, snapshot: &'a QuotaSnapshot) -> Option
             })
             .or_else(|| find_contains("CLAUDE"))
             .or_else(|| groups.first()),
+        "grok" => find_contains("GROK").or_else(|| groups.first()),
+        "kimi" => find_contains("KIMI").or_else(|| groups.first()),
+        "minimax" => find_contains("GENERAL").or_else(|| groups.first()),
+        "qoder" => groups
+            .iter()
+            .find(|g| {
+                let u = g.name.to_ascii_uppercase();
+                u.contains("QODER") || u.contains("PLAN")
+            })
+            .or_else(|| groups.first()),
         _ => groups.first(),
     }
 }
@@ -114,6 +129,11 @@ pub fn build_tray_panel_account(input: TrayPanelAccountInput<'_>) -> TrayPanelAc
             five_hour = window_metric(group.five_hour.as_ref());
         }
     }
+    let account_email = input
+        .snapshot
+        .and_then(|snap| snap.account.clone())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     TrayPanelAccount {
         id: profile.id.clone(),
         provider: profile.provider.clone(),
@@ -121,6 +141,7 @@ pub fn build_tray_panel_account(input: TrayPanelAccountInput<'_>) -> TrayPanelAc
         config_dir: profile.config_dir.clone(),
         enabled: profile.enabled,
         main: profile.main,
+        is_default: false,
         refreshing: input.refreshing,
         last_error: input.last_error.map(str::to_string),
         last_attempt_at: input.last_attempt_at,
@@ -128,6 +149,61 @@ pub fn build_tray_panel_account(input: TrayPanelAccountInput<'_>) -> TrayPanelAc
         weekly,
         five_hour,
         balance,
+        account_email,
+    }
+}
+
+/// True when a provider snapshot carries something worth showing in the tray panel:
+/// a weekly / 5-hour quota window or a wallet balance (e.g. DeepSeek Harness).
+pub fn snapshot_has_panel_quota(provider: &str, snapshot: &QuotaSnapshot) -> bool {
+    if let Some(group) = pick_primary_group(provider, snapshot) {
+        if window_metric(group.weekly.as_ref()).is_some()
+            || window_metric(group.five_hour.as_ref()).is_some()
+        {
+            return true;
+        }
+    }
+    snapshot
+        .balance
+        .as_ref()
+        .is_some_and(|b| !b.recharge.is_empty() || !b.bonus.is_empty())
+}
+
+/// Build a panel row for a provider's default (system login) account so every logged-in
+/// provider — not just the multi-account pool — appears in the tray flyout.
+pub fn build_default_provider_account(
+    provider: &str,
+    snapshot: &QuotaSnapshot,
+    refreshing: bool,
+    last_error: Option<&str>,
+) -> TrayPanelAccount {
+    let mut weekly = None;
+    let mut five_hour = None;
+    if let Some(group) = pick_primary_group(provider, snapshot) {
+        weekly = window_metric(group.weekly.as_ref());
+        five_hour = window_metric(group.five_hour.as_ref());
+    }
+    let account_email = snapshot
+        .account
+        .as_ref()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    TrayPanelAccount {
+        id: format!("provider:{provider}"),
+        provider: provider.to_string(),
+        label: String::new(),
+        config_dir: String::new(),
+        enabled: true,
+        main: false,
+        is_default: true,
+        refreshing,
+        last_error: last_error.map(str::to_string),
+        last_attempt_at: None,
+        fetched_at: Some(snapshot.fetched_at.clone()),
+        weekly,
+        five_hour,
+        balance: snapshot.balance.clone(),
+        account_email,
     }
 }
 
@@ -291,6 +367,54 @@ mod tests {
         assert!(balance_account.weekly.is_none());
         assert!(balance_account.five_hour.is_none());
         assert!(balance_account.balance.is_some());
+    }
+
+    #[test]
+    fn default_provider_rows_cover_balance_and_quota_snapshots() {
+        let prof = profile("claude", "claude:work");
+        let acc = build_tray_panel_account(TrayPanelAccountInput {
+            profile: &prof,
+            snapshot: Some(&mk_snapshot(Some(82.0), Some(12.5))),
+            refreshing: false,
+            last_error: None,
+            last_attempt_at: None,
+        });
+        assert!(!acc.is_default);
+        assert_eq!(acc.account_email.as_deref(), Some("demo@example.com"));
+
+        // DeepSeek Harness: balance-only snapshot with no quota groups.
+        let mut dsh = mk_snapshot(None, None);
+        dsh.provider = "dsh".to_string();
+        dsh.groups.clear();
+        dsh.balance = Some(AccountBalance {
+            recharge: vec![crate::pty_quota::Wallet {
+                currency: "CNY".to_string(),
+                balance: "7.87".to_string(),
+            }],
+            bonus: vec![],
+        });
+        assert!(snapshot_has_panel_quota("dsh", &dsh));
+        let row = build_default_provider_account("dsh", &dsh, false, None);
+        assert!(row.is_default);
+        assert_eq!(row.id, "provider:dsh");
+        assert_eq!(row.provider, "dsh");
+        assert!(row.weekly.is_none());
+        assert!(row.five_hour.is_none());
+        assert!(row.balance.is_some());
+        assert!(row.fetched_at.is_some());
+
+        // Quota provider default row keeps its weekly / 5h windows.
+        let snap = mk_snapshot(Some(70.0), Some(40.0));
+        assert!(snapshot_has_panel_quota("claude", &snap));
+        let claude_row = build_default_provider_account("claude", &snap, true, Some("boom"));
+        assert_eq!(claude_row.weekly.unwrap().remaining_percent, 70.0);
+        assert_eq!(claude_row.five_hour.unwrap().remaining_percent, 40.0);
+        assert!(claude_row.refreshing);
+        assert_eq!(claude_row.last_error.as_deref(), Some("boom"));
+
+        // Empty snapshot (no windows, no balance) is skipped by the panel.
+        let empty = mk_snapshot(None, None);
+        assert!(!snapshot_has_panel_quota("claude", &empty));
     }
 
     #[test]
