@@ -1177,6 +1177,11 @@ function installMockTauriInitScript(mockOptions = {}) {
           ? new Date(nowMs + Math.max(1, autoMins) * 60000).toISOString()
           : null,
       auto_refresh_minutes: autoMins,
+      today_tokens: 1_157_000,
+      today_tokens_formatted: "1.16M",
+      today_turns: 48,
+      today_cache_hit_percent: 89.1,
+      today_cache_hit_formatted: "89.1%",
       accounts: list,
     };
   };
@@ -1389,42 +1394,6 @@ function installMockTauriInitScript(mockOptions = {}) {
           case "refresh_quota":
           case "refresh_all_quotas":
             return getAppState();
-          case "get_tray_hover_preview":
-            return {
-              seq: 1,
-              language: settings.language === "en" ? "en" : "zh",
-              theme: settings.theme,
-              resolved_theme: getResolvedTheme(),
-              provider: "antigravity",
-              provider_name: "Antigravity",
-              plan: "AI Ultra",
-              group_name: "Gemini 4",
-              primary_remaining_percent: 78,
-              weekly: { remaining_percent: 78, resets_in: "4d 6h" },
-              five_hour: { remaining_percent: 84, resets_in: "2h 15m" },
-              mode_kind: "quota",
-              ...(opts.hoverDsh ? {
-                provider: "dsh", provider_name: "DeepSeek Harness",
-                mode_kind: "balance", plan: "API Balance", group_name: null,
-                primary_remaining_percent: null, weekly: null, five_hour: null,
-                balance: providers.dsh.snapshot.balance,
-              } : {}),
-              refreshing: false,
-              stale: Boolean(opts.hoverStale || opts.hoverErrorHint),
-              error_hint: opts.hoverErrorHint || null,
-              fetched_at: opts.hoverFetchedAt || nowIso,
-              today_tokens: 1_157_000,
-              today_tokens_formatted: "1.16M",
-              today_turns: 48,
-              today_cache_hit_percent: 89.1,
-              today_cache_hit_formatted: "89.1%",
-              other_providers: Array.isArray(opts.hoverOtherProviders)
-                ? opts.hoverOtherProviders
-                : [
-                    { provider: "codex", name: "Codex", remaining_percent: 80, status_tag: null, stale: false },
-                    { provider: "claude", name: "Claude Code", remaining_percent: 64, status_tag: null, stale: false },
-                  ],
-            };
           case "get_pending_alert":
             return {
               seq: 1,
@@ -1456,9 +1425,6 @@ function installMockTauriInitScript(mockOptions = {}) {
           case "copy_png_to_clipboard":
           case "save_share_png":
           case "test_quota_alert":
-          case "show_tray_hover_window":
-          case "set_tray_hover_card_hovered":
-          case "open_main_from_hover_preview":
           case "get_tray_panel_state":
             return buildTrayPanelState();
           case "hide_tray_panel":
@@ -1930,20 +1896,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
   });
 
-  it("renders tray hover preview card cleanly without errors", async () => {
-    const { context, page, errors } = await openPage("hover.html", { width: 320, height: 340 });
-    try {
-      await page.waitForFunction(
-        () => document.getElementById("hp-today-tok-val")?.textContent?.includes("1.16M"),
-      );
-      assert.equal(await page.textContent("#hp-cache-hit-val"), "89.1%");
-      assert.deepEqual(errors, [], `Hover preview errors:\n${errors.join("\n")}`);
-    } finally {
-      await context.close();
-    }
-  });
-
-  it("renders the tray panel with pool resets, stats, details button and live updates", async () => {
+  it("renders the tray panel with today usage, pool resets, details button and live updates", async () => {
     const now = new Date().toISOString();
     const next = new Date(Date.now() + 25 * 60000).toISOString();
     const basePayload = {
@@ -1955,6 +1908,11 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       updated_at: now,
       next_refresh_at: next,
       auto_refresh_minutes: 30,
+      today_tokens: 153_000_000,
+      today_tokens_formatted: "1.53亿",
+      today_turns: 788,
+      today_cache_hit_percent: 96.9,
+      today_cache_hit_formatted: "96.9%",
       accounts: [
         { id: "claude:work", provider: "claude", label: "Work", config_dir: "/x", enabled: true, main: true, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 82, resets_in: "3d 4h" }, five_hour: { remaining_percent: 12, resets_in: "1h 20m" }, balance: null },
         { id: "claude:backup", provider: "claude", label: "Backup", config_dir: "/y", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 0, resets_in: "1h 2m" }, five_hour: null, balance: null },
@@ -1979,6 +1937,17 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.locator(".tp-footer-actions #tp-refresh-btn").count(), 1);
       assert.equal(await page.locator(".tp-footer-actions #tp-theme-btn").count(), 1);
       assert.equal(await page.textContent("#tp-details-text"), "详情");
+
+      // Today Usage strip ported from legacy hover preview card.
+      assert.equal(await page.textContent("#tp-today-tok-label"), "今日 Token");
+      assert.equal(await page.textContent("#tp-today-tok-val"), "1.53亿");
+      assert.equal(await page.textContent("#tp-today-turns"), "788 轮");
+      assert.equal(await page.textContent("#tp-cache-hit-label"), "缓存命中率");
+      assert.equal(await page.textContent("#tp-cache-hit-val"), "96.9%");
+      assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-high")), true);
+      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.style.width), "96.9%");
+      assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), false);
+      assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), true);
 
       // Provider groups in canonical order.
       const groups = await page.$$eval("#tp-list .tp-group", (els) =>
@@ -2129,6 +2098,11 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           updated_at: new Date().toISOString(),
           next_refresh_at: null,
           auto_refresh_minutes: 0,
+          today_tokens: 1_157_000,
+          today_tokens_formatted: "1.16M",
+          today_turns: 48,
+          today_cache_hit_percent: 42.0,
+          today_cache_hit_formatted: "42.0%",
           accounts: [
             {
               id: "codex:personal",
@@ -2151,6 +2125,14 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "off");
       assert.equal(await page.textContent("#tp-details-text"), "Details");
+      assert.equal(await page.textContent("#tp-today-tok-label"), "Today Tokens");
+      assert.equal(await page.textContent("#tp-today-tok-val"), "1.16M");
+      assert.equal(await page.textContent("#tp-today-turns"), "48 turns");
+      assert.equal(await page.textContent("#tp-cache-hit-label"), "Cache Hit");
+      assert.equal(await page.textContent("#tp-cache-hit-val"), "42.0%");
+      assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-mid")), true);
+      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.classList.contains("hit-mid")), true);
+      assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), false);
       assert.equal(await page.textContent(".tp-row-name"), "Personal");
       const darkMeters = await page.$$eval("#tp-list .tp-meter", (els) => els.map((el) => el.dataset.window));
       assert.deepEqual(darkMeters, ["weekly", "5h"]);
@@ -2175,6 +2157,11 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         updated_at: null,
         next_refresh_at: null,
         auto_refresh_minutes: 30,
+        today_tokens: null,
+        today_tokens_formatted: null,
+        today_turns: null,
+        today_cache_hit_percent: null,
+        today_cache_hit_formatted: null,
         accounts: [],
       },
     });
@@ -2182,6 +2169,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await page.waitForSelector("#tp-shell.ready");
       assert.equal(await page.textContent(".tp-empty-title"), "No pool accounts yet");
       assert.equal(await page.textContent("#tp-empty-cta"), "Open Settings");
+      assert.equal(await page.textContent("#tp-today-tok-val"), "--");
+      assert.equal(await page.textContent("#tp-cache-hit-val"), "--");
+      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.style.width), "0%");
+      assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), true);
       assert.equal(await page.locator("#tp-stats").count(), 0);
       assert.equal(await page.textContent("#tp-details-text"), "Details");
       assert.equal(await page.$eval("#tp-refresh-btn", (el) => el.disabled), true);
@@ -2352,7 +2343,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         });
       }
     }
-    // Extra pool rows so the list overflows its 552px scroll region.
+    // Extra pool rows so the list overflows its 472px scroll region.
     for (let i = 1; i <= 3; i += 1) {
       accounts.push({
         id: `antigravity:extra${i}`, provider: "antigravity", label: `Extra Account ${i}`, is_default: false,
@@ -2363,7 +2354,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
     const payload = {
       seq: 1, language: "zh", theme: "dark", resolved_theme: "dark", frosted: true,
-      updated_at: now, next_refresh_at: null, auto_refresh_minutes: 30, accounts,
+      updated_at: now, next_refresh_at: null, auto_refresh_minutes: 30,
+      today_tokens: 8_420_000, today_tokens_formatted: "842万", today_turns: 91,
+      today_cache_hit_percent: 12.4, today_cache_hit_formatted: "12.4%",
+      accounts,
     };
     const { context, page, errors } = await openPage("tray-panel.html", { width: 420, height: 620 }, {
       platform: "MacIntel",
@@ -2372,6 +2366,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     });
     try {
       await page.waitForSelector("#tp-shell.ready");
+      assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-low")), true);
+      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.classList.contains("hit-low")), true);
       const groupProviders = await page.$$eval("#tp-list .tp-group", (els) =>
         els.map((el) => el.dataset.provider),
       );
@@ -2643,7 +2639,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
   });
 
-  it("clearly marks stale cached Codex quota with last successful sync time across dashboard and hover preview", async () => {
+  it("clearly marks stale cached Codex quota with last successful sync time in the dashboard", async () => {
     const twoHoursAgoIso = new Date(Date.now() - 2 * 3_600_000).toISOString();
     const { context, page, errors } = await openPage(
       "index.html",
@@ -2747,40 +2743,6 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
     } finally {
       await missingCachedRun.context.close();
-    }
-
-    // Hover preview card flags stale cached quota both on restarted missing-CLI (`stale: true, error_hint: null`)
-    // AND on stale entries inside `#hp-others` (e.g. Antigravity active while Codex failed).
-    const hoverRun = await openPage(
-      "hover.html",
-      { width: 320, height: 340 },
-      {
-        language: "zh",
-        hoverStale: true,
-        hoverErrorHint: null,
-        hoverFetchedAt: twoHoursAgoIso,
-        hoverOtherProviders: [
-          { provider: "codex", name: "Codex", remaining_percent: 80, status_tag: null, stale: true },
-          { provider: "claude", name: "Claude Code", remaining_percent: 64, status_tag: null, stale: false },
-        ],
-      },
-    );
-    try {
-      await hoverRun.page.waitForFunction(() =>
-        (document.getElementById("hp-updated-text")?.textContent || "").includes("旧数据"),
-      );
-      assert.equal(
-        await hoverRun.page.$eval("#hp-updated", (el) => el.classList.contains("is-error")),
-        true,
-      );
-      const staleOtherCount = await hoverRun.page.$$eval(
-        "#hp-others .hp-other-pill.is-stale .hp-other-stale-tag",
-        (els) => els.map((e) => e.textContent.trim()),
-      );
-      assert.deepEqual(staleOtherCount, ["旧数据"]);
-      assert.deepEqual(hoverRun.errors, [], `Hover stale E2E errors:\n${hoverRun.errors.join("\n")}`);
-    } finally {
-      await hoverRun.context.close();
     }
 
     // Bug 1 + Bug 5 regression: stale relative timestamps update live as time advances (not frozen at 刚刚),
@@ -2938,13 +2900,6 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     } finally {
       await context.close();
     }
-    const tray = await openPage("hover.html", { width: 320, height: 304 }, { ...options, hoverDsh: true });
-    try {
-      assert.equal(await tray.page.innerText("#hp-primary-val"), "暂无钱包");
-      assert.deepEqual(tray.errors, []);
-    } finally {
-      await tray.context.close();
-    }
   });
 
   it("matches Harness decimal, sub-cent, exponent and debt display rules", async () => {
@@ -3000,7 +2955,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
   });
 
-  it("marks a stale Harness balance and renders both wallets in the tray preview", async () => {
+  it("marks a stale Harness balance in the dashboard", async () => {
     const cached = await openPage("index.html", { width: 984, height: 584 }, {
       activeProvider: "dsh", language: "en",
       staleProviders: { dsh: { last_error: "Balance unavailable", fetched_at: "2026-01-01T00:00:00Z" } },
@@ -3011,16 +2966,6 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.deepEqual(cached.errors, []);
     } finally {
       await cached.context.close();
-    }
-    const tray = await openPage("hover.html", { width: 320, height: 304 }, {
-      hoverDsh: true, language: "zh",
-    });
-    try {
-      assert.match(await tray.page.innerText("#hp-primary-val"), /¥42\.18/);
-      assert.match(await tray.page.innerText("#hp-metrics"), /赠金.*¥7\.50/);
-      assert.deepEqual(tray.errors, []);
-    } finally {
-      await tray.context.close();
     }
   });
 

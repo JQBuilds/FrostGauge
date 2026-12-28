@@ -332,10 +332,7 @@ mod tests {
         .unwrap();
         let snap = roots.desktop.snapshot(PROVIDER_WORKBUDDY).unwrap();
         assert!(snap.groups.is_empty() && snap.account.is_none());
-        assert_eq!(
-            crate::hover_preview::classify_empty_groups_mode(&snap),
-            Some("local_only")
-        );
+        assert!(snap.balance.is_none() && snap.source == "workbuddy_desktop_local");
         let mgr = index(home);
         let (all, _) = mgr.local_token_usage(None, true);
         assert_eq!(all.today.totals.total_tokens, 1120);

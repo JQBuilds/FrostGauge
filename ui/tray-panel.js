@@ -99,6 +99,11 @@
       emptyBody: "Add accounts in Settings → Multi-Account to monitor their quota resets here.",
       emptyCta: "Open Settings",
       lastOk: (t) => `Last OK ${t}`,
+      todayUsageAria: "Today's usage",
+      todayTokensLabel: "Today Tokens",
+      cacheHitLabel: "Cache Hit",
+      turnsCount: (n) => `${n} turns`,
+      zeroOAuthTitle: "Zero-OAuth · All CLIs summarized offline",
     },
     zh: {
       refreshing: "正在刷新…",
@@ -134,6 +139,11 @@
       emptyBody: "在「设置 → CLI 与更新 → 多账号」中添加账号后，这里会显示额度与重置时间。",
       emptyCta: "打开设置",
       lastOk: (t) => `上次成功 ${t}`,
+      todayUsageAria: "今日用量",
+      todayTokensLabel: "今日 Token",
+      cacheHitLabel: "缓存命中率",
+      turnsCount: (n) => `${n} 轮`,
+      zeroOAuthTitle: "零 OAuth · 全部 CLI 离线汇总",
     },
   };
 
@@ -460,6 +470,70 @@
     const list = $("tp-list");
     list.innerHTML = renderList(payload, dict);
     $("tp-details-text").textContent = dict.details;
+
+    // Today Tokens & Cache Hit Rate strip (ported from legacy hover preview).
+    const todayStrip = $("tp-today-strip");
+    todayStrip.setAttribute("aria-label", dict.todayUsageAria);
+    todayStrip.title = dict.zeroOAuthTitle;
+    $("tp-today-tok-label").textContent = dict.todayTokensLabel;
+    $("tp-cache-hit-label").textContent = dict.cacheHitLabel;
+
+    const tokValEl = $("tp-today-tok-val");
+    const turnsEl = $("tp-today-turns");
+    if (payload.today_tokens_formatted) {
+      tokValEl.textContent = payload.today_tokens_formatted;
+      tokValEl.classList.remove("is-muted");
+    } else {
+      tokValEl.textContent = "--";
+      tokValEl.classList.add("is-muted");
+    }
+    turnsEl.textContent =
+      typeof payload.today_turns === "number" && payload.today_turns > 0
+        ? dict.turnsCount(payload.today_turns)
+        : "";
+
+    const hitValEl = $("tp-cache-hit-val");
+    const hitBarEl = $("tp-cache-hit-bar");
+    hitValEl.classList.remove("is-muted", "hit-high", "hit-mid", "hit-low");
+    hitBarEl.classList.remove("hit-mid", "hit-low");
+    if (
+      typeof payload.today_cache_hit_percent === "number" &&
+      Number.isFinite(payload.today_cache_hit_percent) &&
+      payload.today_cache_hit_formatted
+    ) {
+      const rate = Math.max(0, Math.min(100, payload.today_cache_hit_percent));
+      hitValEl.textContent = payload.today_cache_hit_formatted;
+      hitBarEl.style.width = `${rate.toFixed(1)}%`;
+      if (rate >= 50) {
+        hitValEl.classList.add("hit-high");
+      } else if (rate < 20) {
+        hitValEl.classList.add("hit-low");
+        hitBarEl.classList.add("hit-low");
+      } else {
+        hitValEl.classList.add("hit-mid");
+        hitBarEl.classList.add("hit-mid");
+      }
+    } else {
+      hitValEl.textContent = "--";
+      hitValEl.classList.add("is-muted");
+      hitBarEl.style.width = "0%";
+    }
+
+    // Quiet freshness indicator in the footer (ported from legacy hover preview header).
+    const updatedEl = $("tp-updated");
+    const updatedTextEl = $("tp-updated-text");
+    updatedEl.classList.remove("hidden", "is-refreshing", "is-warn");
+    const anyError = accounts.some((a) => a.enabled !== false && Boolean(a.last_error));
+    if (anyRefreshing) {
+      updatedEl.classList.add("is-refreshing");
+      updatedTextEl.textContent = dict.refreshing;
+    } else if (payload.updated_at) {
+      if (anyError) updatedEl.classList.add("is-warn");
+      updatedTextEl.textContent = relativeTime(payload.updated_at, dict);
+    } else {
+      updatedEl.classList.add("hidden");
+      updatedTextEl.textContent = "";
+    }
 
     $("tp-shell").classList.add("ready");
     scheduleHeightSync();

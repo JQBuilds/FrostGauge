@@ -5,7 +5,7 @@
  *   2. Syntax check (`node --check`) for all ui/*.js files
  *   3. Local asset existence for relative src/href links in ui/*.html
  *   4. I18N en/zh key & value-type parity in ui/app.js
- *   5. Unconditional `$("id")` DOM references in ui/app.js, hover.js, toast.js
+ *   5. Unconditional `$("id")` DOM references in ui/app.js, tray-panel.js, toast.js
  *   6. Tauri `invoke("cmd")` parity against `tauri::generate_handler![...]` in src-tauri/src/lib.rs
  */
 
@@ -260,7 +260,7 @@ function collectDeclaredIds(text) {
 function checkDomIdReferences() {
   const pairs = [
     ["index.html", "app.js"],
-    ["hover.html", "hover.js"],
+    ["tray-panel.html", "tray-panel.js"],
     ["toast.html", "toast.js"],
   ];
 

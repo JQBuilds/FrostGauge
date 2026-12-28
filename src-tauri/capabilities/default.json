@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal capabilities for FrostGauge tray popover, tray pool panel, hover preview, and alert toast",
-  "windows": ["main", "alert-toast", "tray-hover-preview", "tray-panel"],
+  "description": "Minimal capabilities for FrostGauge main window, tray pool panel, and alert toast",
+  "windows": ["main", "alert-toast", "tray-panel"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

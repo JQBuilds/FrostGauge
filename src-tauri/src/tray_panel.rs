@@ -51,7 +51,39 @@ pub struct TrayPanelPayload {
     pub updated_at: Option<String>,
     pub next_refresh_at: Option<String>,
     pub auto_refresh_minutes: u32,
+    pub today_tokens: Option<u64>,
+    pub today_tokens_formatted: Option<String>,
+    pub today_turns: Option<u64>,
+    pub today_cache_hit_percent: Option<f64>,
+    pub today_cache_hit_formatted: Option<String>,
     pub accounts: Vec<TrayPanelAccount>,
+}
+
+/// Compute prompt cache hit rate matching `ui/app.js::computeCacheHitRate`:
+/// `cached_input_tokens / (input_tokens + cached_input_tokens) * 100`.
+pub fn compute_cache_hit_percent(input_tokens: u64, cached_input_tokens: u64) -> Option<f64> {
+    let prompt_total = input_tokens.saturating_add(cached_input_tokens);
+    if prompt_total == 0 {
+        return None;
+    }
+    let pct = (cached_input_tokens as f64 / prompt_total as f64) * 100.0;
+    Some(pct.clamp(0.0, 100.0))
+}
+
+/// Format cache hit rate identically to `ui/app.js::formatCacheHitPct`.
+pub fn format_cache_hit_percent(rate: f64) -> String {
+    let n = rate.clamp(0.0, 100.0);
+    if n <= 0.0 {
+        "0%".to_string()
+    } else if n >= 100.0 {
+        "100%".to_string()
+    } else if n > 99.9 {
+        "99.9%".to_string()
+    } else if n < 0.1 {
+        "<0.1%".to_string()
+    } else {
+        format!("{n:.1}%")
+    }
 }
 
 pub struct TrayPanelAccountInput<'a> {
@@ -211,9 +243,9 @@ pub fn build_default_provider_account(
 /// measured height through `resize_tray_panel` once rendered.
 pub fn compute_tray_panel_height(account_count: usize, group_count: usize) -> f64 {
     if account_count == 0 {
-        return 252.0;
+        return 328.0;
     }
-    let base = 55.0 + 16.0; // footer + list paddings
+    let base = 76.0 + 55.0 + 16.0; // today usage strip + footer + list paddings
     let rows = account_count as f64 * 61.0;
     let groups = group_count as f64 * 40.0;
     (base + rows + groups).clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT)
@@ -423,7 +455,7 @@ mod tests {
 
     #[test]
     fn height_and_group_helpers_stay_within_bounds() {
-        assert_eq!(compute_tray_panel_height(0, 0), 252.0);
+        assert_eq!(compute_tray_panel_height(0, 0), 328.0);
         let h1 = compute_tray_panel_height(1, 1);
         assert!((TRAY_PANEL_MIN_HEIGHT..=TRAY_PANEL_MAX_HEIGHT).contains(&h1));
         let h_many = compute_tray_panel_height(20, 3);
@@ -451,5 +483,20 @@ mod tests {
         });
         let dsh_row = build_default_provider_account("dsh", &dsh_snap, false, None);
         assert_eq!(count_provider_groups(&[acc, dsh_row]), 2);
+    }
+
+    #[test]
+    fn cache_hit_rate_matches_dashboard_formula_and_formatting() {
+        assert_eq!(compute_cache_hit_percent(0, 0), None);
+        assert_eq!(compute_cache_hit_percent(1000, 0), Some(0.0));
+        assert_eq!(format_cache_hit_percent(0.0), "0%");
+        assert_eq!(compute_cache_hit_percent(0, 5000), Some(100.0));
+        assert_eq!(format_cache_hit_percent(100.0), "100%");
+
+        let rate = compute_cache_hit_percent(250, 750).unwrap();
+        assert!((rate - 75.0).abs() < 1e-6);
+        assert_eq!(format_cache_hit_percent(rate), "75.0%");
+        assert_eq!(format_cache_hit_percent(99.96), "99.9%");
+        assert_eq!(format_cache_hit_percent(0.04), "<0.1%");
     }
 }

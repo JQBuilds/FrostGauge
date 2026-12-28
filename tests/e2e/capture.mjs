@@ -238,6 +238,11 @@ const trayPanelMock = (theme, language, frosted = true, accounts = trayPanelAcco
     updated_at: now,
     next_refresh_at: accountsNextRefreshAt,
     auto_refresh_minutes: 30,
+    today_tokens: language === "zh" ? 153_000_000 : 1_157_000,
+    today_tokens_formatted: language === "zh" ? "1.53亿" : "1.16M",
+    today_turns: language === "zh" ? 788 : 48,
+    today_cache_hit_percent: 96.9,
+    today_cache_hit_formatted: "96.9%",
     accounts,
   },
 });

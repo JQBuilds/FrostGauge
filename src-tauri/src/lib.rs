@@ -11,7 +11,6 @@ mod desktop_usage;
 mod doubaowork_quota;
 mod dsh_quota;
 mod grok_quota;
-mod hover_preview;
 mod kimi_quota;
 #[cfg(not(any(target_os = "macos", windows)))]
 mod linux_env;
@@ -37,12 +36,6 @@ mod workbuddy_quota;
 
 use alerts::{AlertTracker, QuotaAlertPayload};
 use chrono::{DateTime, Utc};
-use hover_preview::{
-    classify_empty_groups_mode, compute_cache_hit_percent, compute_hover_card_height,
-    format_cache_hit_percent, HoverAction, HoverOtherProvider, HoverWindowMetric,
-    TrayHoverController, TrayHoverPreviewPayload, HOVER_CARD_WIDTH, TRAY_HOVER_HIDE_GRACE_MS,
-    TRAY_HOVER_SHOW_DELAY_MS,
-};
 use pty_quota::QuotaSnapshot;
 use refresh_policy::{
     MAX_GRADIENT_LEVEL, OVERDUE_WAKE_THRESHOLD_SECS, REFRESH_MODE_FIXED, REFRESH_MODE_MANUAL,
@@ -72,12 +65,14 @@ use tauri::{
 use request_metrics::{RequestMetricsManager, RequestMetricsQuery, RequestMetricsReport};
 use token_index::TokenIndexManager;
 use token_usage::{HeatmapUsageReport, LocalTokenRangeReport, LocalTokenUsageReport, TokenTotals};
-use tray_panel::{TrayPanelPayload, TRAY_PANEL_MAX_HEIGHT, TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_WIDTH};
+use tray_panel::{
+    compute_cache_hit_percent, format_cache_hit_percent, TrayPanelPayload, TRAY_PANEL_MAX_HEIGHT,
+    TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_WIDTH,
+};
 use updater::{UpdateManager, UpdateStatusSnapshot, GITHUB_RELEASES_LATEST_URL};
 
 const TRAY_ID: &str = "main-tray";
 const TOAST_WINDOW_LABEL: &str = "alert-toast";
-const HOVER_PREVIEW_WINDOW_LABEL: &str = "tray-hover-preview";
 const TRAY_PANEL_WINDOW_LABEL: &str = "tray-panel";
 const TOAST_WIDTH: f64 = 368.0;
 const TOAST_HEIGHT: f64 = 96.0;
@@ -286,8 +281,6 @@ struct SharedState {
     tray_available: bool,
     #[cfg(target_os = "linux")]
     last_tray_summary: Option<(String, Vec<String>)>,
-    tray_hover: TrayHoverController,
-    pending_hover_preview: Option<TrayHoverPreviewPayload>,
     /// Click-to-open tray panel (menu bar / taskbar flyout) visibility, anchor and last dismiss.
     tray_panel_visible: bool,
     tray_panel_seq: u64,
@@ -391,13 +384,6 @@ fn apply_window_theme_backgrounds(app: &AppHandle, resolved: &str, frosted: bool
                 frosted,
             );
         }
-        if let Some(hover_win) = app.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
-            macos_window::apply_toast_window_theme_chrome(
-                &hover_win,
-                (main_bg.0, main_bg.1, main_bg.2),
-                frosted,
-            );
-        }
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -407,9 +393,6 @@ fn apply_window_theme_backgrounds(app: &AppHandle, resolved: &str, frosted: bool
         }
         if let Some(toast_win) = app.get_webview_window(TOAST_WINDOW_LABEL) {
             let _ = toast_win.set_background_color(Some(toast_bg));
-        }
-        if let Some(hover_win) = app.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
-            let _ = hover_win.set_background_color(Some(main_bg));
         }
     }
 }
@@ -1332,7 +1315,7 @@ fn update_tray_appearance(app: &AppHandle, state: &AppStateHandle) {
     };
 
     // Linux panels offer native tooltips and menu items. macOS renders the same
-    // selected data as an image. Windows uses the custom hover card.
+    // selected data as an image; left-clicking opens the liquid-glass tray panel.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     let plan = tray_render::build_tray_render_plan(
         &settings,
@@ -1451,11 +1434,14 @@ fn sync_today_totals_from_scan(
         update_tray_appearance(app, state);
     }
     if changed {
-        refresh_visible_hover_preview_if_needed(app, state);
+        refresh_visible_tray_panel_if_needed(app, state);
     }
 }
 
-fn maybe_refresh_today_totals_for_hover(app: &AppHandle, state: &AppStateHandle) {
+fn maybe_refresh_today_totals_for_panel(app: &AppHandle, state: &AppStateHandle) {
+    if demo_data::is_demo_mode() {
+        return;
+    }
     let today_ymd = local_today_ymd();
     let should_scan = {
         let mut guard = state.inner.0.lock().unwrap();
@@ -1467,7 +1453,7 @@ fn maybe_refresh_today_totals_for_hover(app: &AppHandle, state: &AppStateHandle)
             .last_today_totals_scan_at
             .is_some_and(|t| t.elapsed() < Duration::from_secs(30));
         if !has_today || !recently_scanned {
-            // Stamp before spawning so burst hover updates don't launch duplicate scans.
+            // Stamp before spawning so rapid open/close toggles don't launch duplicate scans.
             guard.last_today_totals_scan_at = Some(Instant::now());
             true
         } else {
@@ -1555,7 +1541,7 @@ fn start_tray_token_watcher(
                     if still_enabled {
                         update_tray_appearance(&app, &state);
                     }
-                    refresh_visible_hover_preview_if_needed(&app, &state);
+                    refresh_visible_tray_panel_if_needed(&app, &state);
                     guard = lock.lock().unwrap();
                 }
                 continue;
@@ -1576,207 +1562,8 @@ fn emit_state(app: &AppHandle, state: &AppStateHandle) -> AppStateSnapshot {
     let payload = state.view();
     let _ = app.emit("quota-state-updated", &payload);
     update_tray_appearance(app, state);
-    refresh_visible_hover_preview_if_needed(app, state);
     refresh_visible_tray_panel_if_needed(app, state);
     payload
-}
-
-fn build_hover_preview_payload(state: &AppStateHandle, seq: u64) -> TrayHoverPreviewPayload {
-    let today_ymd = local_today_ymd();
-    // Clone lightweight state and drop the mutex BEFORE running `detect_provider_path` disk probes.
-    let (
-        settings,
-        lang,
-        theme,
-        resolved_theme,
-        active_id,
-        snapshot,
-        refreshing,
-        last_error,
-        other_raw,
-        today_totals_owned,
-    ) = {
-        let guard = state.inner.0.lock().unwrap();
-        let lang = resolve_language(&guard.settings.language, detect_system_language());
-        let theme = guard.settings.theme.clone();
-        let resolved_theme = guard.effective_theme();
-        let active_id = resolve_tray_provider(&guard.settings);
-        let active_entry = guard.providers.get(active_id);
-
-        let snapshot = active_entry.and_then(|p| p.snapshot.clone());
-        let refreshing = active_entry.map(|p| p.refreshing).unwrap_or(false);
-        let last_error = active_entry.and_then(|p| p.last_error.clone());
-
-        let mut other_raw = Vec::new();
-        for &pid in ALL_PROVIDERS {
-            if pid == active_id || is_provider_hidden(&guard.settings, pid) {
-                continue;
-            }
-            let Some(entry) = guard.providers.get(pid) else {
-                continue;
-            };
-            let Some(ref snap) = entry.snapshot else {
-                continue;
-            };
-            other_raw.push((
-                pid,
-                snap.clone(),
-                entry.refreshing,
-                entry.last_error.is_some(),
-            ));
-        }
-
-        let today_totals_owned = guard
-            .today_totals
-            .as_ref()
-            .filter(|(d, _)| d == &today_ymd)
-            .map(|(_, t)| t.clone());
-
-        (
-            guard.settings.clone(),
-            lang,
-            theme,
-            resolved_theme,
-            active_id,
-            snapshot,
-            refreshing,
-            last_error,
-            other_raw,
-            today_totals_owned,
-        )
-    };
-
-    let is_zh = lang == "zh";
-    let active_available = is_provider_refreshable(active_id, &settings);
-    let active_stale =
-        snapshot.is_some() && !refreshing && (last_error.is_some() || !active_available);
-
-    let primary_group = snapshot
-        .as_ref()
-        .and_then(|s| select_primary_group(active_id, &s.groups));
-    let weekly = primary_group.and_then(|g| g.weekly.as_ref()).map(|w| HoverWindowMetric {
-        kind: "weekly".to_string(),
-        remaining_percent: w.remaining_percent,
-        resets_in: w.resets_in.clone(),
-    });
-    let five_hour = primary_group
-        .and_then(|g| g.five_hour.as_ref())
-        .map(|w| HoverWindowMetric {
-            kind: "five_hour".to_string(),
-            remaining_percent: w.remaining_percent,
-            resets_in: w.resets_in.clone(),
-        });
-    let primary_remaining_percent = weekly
-        .as_ref()
-        .or(five_hour.as_ref())
-        .map(|m| m.remaining_percent);
-
-    let mode_kind = if primary_remaining_percent.is_some() {
-        "quota"
-    } else if let Some(ref snap) = snapshot {
-        if let Some(empty_mode) = classify_empty_groups_mode(snap) {
-            empty_mode
-        } else if refreshing {
-            "refreshing"
-        } else if last_error.is_some() {
-            "error"
-        } else {
-            "unchecked"
-        }
-    } else if refreshing {
-        "refreshing"
-    } else if last_error.is_some() {
-        "error"
-    } else {
-        "unchecked"
-    };
-
-    let mut other_providers = Vec::new();
-    for (pid, snap, other_refreshing, other_has_error) in other_raw {
-        let rem = select_primary_group(pid, &snap.groups)
-            .and_then(|g| g.weekly.as_ref().or(g.five_hour.as_ref()))
-            .or_else(|| {
-                snap.groups
-                    .iter()
-                    .find_map(|g| g.weekly.as_ref().or(g.five_hour.as_ref()))
-            })
-            .map(|w| w.remaining_percent);
-        let status_tag = if rem.is_none() {
-            classify_empty_groups_mode(&snap).map(|m| match m {
-                "local_only" => {
-                    if is_zh {
-                        "本地".to_string()
-                    } else {
-                        "Local".to_string()
-                    }
-                }
-                "team" => "Team".to_string(),
-                _ => "API".to_string(),
-            })
-        } else {
-            None
-        };
-        if rem.is_some() || status_tag.is_some() {
-            let other_available = is_provider_refreshable(pid, &settings);
-            let other_stale = !other_refreshing && (other_has_error || !other_available);
-            other_providers.push(HoverOtherProvider {
-                provider: pid.to_string(),
-                name: provider_display_name(pid).to_string(),
-                remaining_percent: rem,
-                status_tag,
-                stale: other_stale,
-            });
-            if other_providers.len() >= 3 {
-                break;
-            }
-        }
-    }
-
-    let today_tokens = today_totals_owned.as_ref().map(|t| t.total_tokens);
-    let today_tokens_formatted = today_tokens.map(|n| format_compact_tokens(n, is_zh));
-    let today_turns = today_totals_owned.as_ref().map(|t| t.turns);
-    let today_cache_hit_percent = today_totals_owned
-        .as_ref()
-        .and_then(|t| compute_cache_hit_percent(t.input_tokens, t.cached_input_tokens));
-    let today_cache_hit_formatted = today_cache_hit_percent.map(format_cache_hit_percent);
-
-    TrayHoverPreviewPayload {
-        seq,
-        language: lang.to_string(),
-        theme,
-        resolved_theme,
-        provider: active_id.to_string(),
-        provider_name: provider_display_name(active_id).to_string(),
-        plan: snapshot.as_ref().and_then(|s| s.plan.clone()),
-        balance: snapshot.as_ref().and_then(|s| s.balance.clone()),
-        group_name: primary_group.map(|g| compact_group_tag(active_id, &g.name)),
-        primary_remaining_percent,
-        weekly,
-        five_hour,
-        mode_kind: mode_kind.to_string(),
-        refreshing,
-        stale: active_stale,
-        error_hint: last_error,
-        fetched_at: snapshot.as_ref().map(|s| s.fetched_at.clone()),
-        today_tokens,
-        today_tokens_formatted,
-        today_turns,
-        today_cache_hit_percent,
-        today_cache_hit_formatted,
-        other_providers,
-    }
-}
-
-fn position_hover_preview_window(
-    app: &AppHandle,
-    window: &WebviewWindow,
-    tray_rect: Option<tauri::Rect>,
-    other_count: usize,
-) {
-    let target_h = compute_hover_card_height(other_count);
-    let _ = window.set_size(tauri::LogicalSize::new(HOVER_CARD_WIDTH, target_h));
-
-    position_window_by_tray(app, window, tray_rect);
 }
 
 fn position_window_by_tray(
@@ -1850,6 +1637,7 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
     );
     type ProviderRuntimeClone = (Option<QuotaSnapshot>, bool, Option<String>);
 
+    let today_ymd = local_today_ymd();
     let (
         settings,
         lang,
@@ -1861,6 +1649,7 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
         pool_profiles,
         pool_runtime,
         provider_runtime,
+        today_totals_owned,
     ) = {
         let guard = state.inner.0.lock().unwrap();
         let lang = resolve_language(&guard.settings.language, detect_system_language());
@@ -1901,6 +1690,11 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
                 )
             })
             .collect();
+        let today_totals_owned = guard
+            .today_totals
+            .as_ref()
+            .filter(|(d, _)| d == &today_ymd)
+            .map(|(_, t)| t.clone());
         (
             guard.settings.clone(),
             lang,
@@ -1912,6 +1706,7 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
             pool_profiles,
             pool_runtime,
             provider_runtime,
+            today_totals_owned,
         )
     };
 
@@ -1972,6 +1767,14 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
         ));
     }
 
+    let is_zh = lang == "zh";
+    let today_tokens = today_totals_owned.as_ref().map(|t| t.total_tokens);
+    let today_tokens_formatted = today_tokens.map(|n| format_compact_tokens(n, is_zh));
+    let today_turns = today_totals_owned.as_ref().map(|t| t.turns);
+    let today_cache_hit_percent = today_totals_owned
+        .as_ref()
+        .and_then(|t| compute_cache_hit_percent(t.input_tokens, t.cached_input_tokens));
+    let today_cache_hit_formatted = today_cache_hit_percent.map(format_cache_hit_percent);
     let updated_at = accounts.iter().filter_map(|a| a.fetched_at.clone()).max();
     TrayPanelPayload {
         seq,
@@ -1982,6 +1785,11 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
         updated_at,
         next_refresh_at,
         auto_refresh_minutes: settings.accounts_auto_refresh_minutes,
+        today_tokens,
+        today_tokens_formatted,
+        today_turns,
+        today_cache_hit_percent,
+        today_cache_hit_formatted,
         accounts,
     }
 }
@@ -1995,7 +1803,7 @@ fn position_tray_panel_window(
     let clamped = height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT);
     let _ = window.set_size(tauri::LogicalSize::new(TRAY_PANEL_WIDTH, clamped));
     // dot-style popover: the panel's top edge sits flush against the menu bar / taskbar border
-    // line (gap 0) instead of floating with an 8px gap like the hover card.
+    // line (gap 0).
     position_window_by_tray_with_gap(app, window, tray_rect, 0.0);
 }
 
@@ -2038,6 +1846,7 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
         guard.tray_panel_tray_rect = tray_rect;
     }
     let payload = build_tray_panel_payload(state);
+    maybe_refresh_today_totals_for_panel(app, state);
     let height = tray_panel::compute_tray_panel_height(
         payload.accounts.len(),
         tray_panel::count_provider_groups(&payload.accounts),
@@ -2151,7 +1960,6 @@ fn toggle_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<
         state.inner.0.lock().unwrap().tray_panel_hidden_at = None;
         return;
     }
-    dismiss_tray_hover_preview(app, state, true);
     show_tray_panel(app, state, tray_rect);
 }
 
@@ -2179,264 +1987,6 @@ fn refresh_visible_tray_panel_if_needed(app: &AppHandle, state: &AppStateHandle)
                 apply_tray_panel_chrome(&win, &chrome_key.0, chrome_key.1);
             }
             let _ = app_clone.emit_to(TRAY_PANEL_WINDOW_LABEL, "tray-panel-update", &payload);
-        }
-    });
-}
-
-fn hide_tray_hover_preview_window(app: &AppHandle, state: &AppStateHandle) {
-    let app_clone = app.clone();
-    let state_clone = state.clone();
-    run_toast_op_on_main_thread(app, move || {
-        let still_hidden = !state_clone.inner.0.lock().unwrap().tray_hover.visible;
-        if !still_hidden {
-            return;
-        }
-        if let Some(win) = app_clone.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
-            let _ = win.hide();
-        }
-    });
-}
-
-fn dismiss_tray_hover_preview(
-    app: &AppHandle,
-    state: &AppStateHandle,
-    record_click_cooldown: bool,
-) {
-    let action = {
-        let mut guard = state.inner.0.lock().unwrap();
-        guard.pending_hover_preview = None;
-        guard.tray_hover.dismiss(Instant::now(), record_click_cooldown)
-    };
-    if action == HoverAction::HideNow {
-        hide_tray_hover_preview_window(app, state);
-    }
-}
-
-fn dispatch_hover_preview_show(app: &AppHandle, state: &AppStateHandle, seq: u64) {
-    let payload = build_hover_preview_payload(state, seq);
-    let other_count = payload.other_providers.len();
-    let hover_bg = main_window_bg_color(&payload.resolved_theme);
-    let tray_rect = {
-        let mut guard = state.inner.0.lock().unwrap();
-        if guard.tray_hover.active_seq != Some(seq) || !guard.tray_hover.visible {
-            return;
-        }
-        guard.pending_hover_preview = Some(payload.clone());
-        guard.tray_hover.tray_rect
-    };
-    maybe_refresh_today_totals_for_hover(app, state);
-
-    let app_clone = app.clone();
-    let state_clone = state.clone();
-    run_toast_op_on_main_thread(app, move || {
-        let main_visible = app_clone
-            .get_webview_window("main")
-            .map(|w| is_main_window_effectively_visible_here(&w))
-            .unwrap_or(false);
-        let (allowed, panel_visible) = {
-            let guard = state_clone.inner.0.lock().unwrap();
-            (
-                guard
-                    .tray_hover
-                    .should_reveal_window(Some(seq), main_visible || guard.tray_panel_visible),
-                guard.tray_panel_visible,
-            )
-        };
-        if !allowed {
-            if main_visible || panel_visible {
-                dismiss_tray_hover_preview(&app_clone, &state_clone, false);
-            }
-            return;
-        }
-
-        #[cfg(target_os = "macos")]
-        let frosted = state_clone.inner.0.lock().unwrap().settings.frosted_glass;
-        if let Some(existing) = app_clone.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
-            macos_window::configure_toast_window(&existing);
-            #[cfg(target_os = "macos")]
-            macos_window::apply_toast_window_theme_chrome(
-                &existing,
-                (hover_bg.0, hover_bg.1, hover_bg.2),
-                frosted,
-            );
-            #[cfg(not(target_os = "macos"))]
-            let _ = existing.set_background_color(Some(hover_bg));
-            position_hover_preview_window(&app_clone, &existing, tray_rect, other_count);
-            let _ = app_clone.emit_to(
-                HOVER_PREVIEW_WINDOW_LABEL,
-                "tray-hover-preview-update",
-                &payload,
-            );
-            return;
-        }
-
-        let init_height = compute_hover_card_height(other_count);
-        let builder = WebviewWindowBuilder::new(
-            &app_clone,
-            HOVER_PREVIEW_WINDOW_LABEL,
-            WebviewUrl::App("hover.html".into()),
-        )
-        .title("FrostGauge Preview")
-        .inner_size(HOVER_CARD_WIDTH, init_height)
-        .resizable(false)
-        .decorations(false)
-        .transparent(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focused(false)
-        .focusable(false)
-        .visible(false)
-        .shadow(true)
-        .background_color(hover_bg);
-
-        if let Ok(win) = builder.build() {
-            macos_window::configure_toast_window(&win);
-            #[cfg(target_os = "macos")]
-            macos_window::apply_toast_window_theme_chrome(
-                &win,
-                (hover_bg.0, hover_bg.1, hover_bg.2),
-                frosted,
-            );
-            position_hover_preview_window(&app_clone, &win, tray_rect, other_count);
-            let win_clone = win.clone();
-            let state_for_close = state_clone.clone();
-            win.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    {
-                        let mut guard = state_for_close.inner.0.lock().unwrap();
-                        guard.pending_hover_preview = None;
-                        guard.tray_hover.dismiss(Instant::now(), false);
-                    }
-                    let _ = win_clone.hide();
-                }
-            });
-        }
-    });
-}
-
-fn refresh_visible_hover_preview_if_needed(app: &AppHandle, state: &AppStateHandle) {
-    let next_seq = {
-        let mut guard = state.inner.0.lock().unwrap();
-        guard.tray_hover.bump_live_update_seq()
-    };
-    if let Some(seq) = next_seq {
-        dispatch_hover_preview_show(app, state, seq);
-    }
-}
-
-fn schedule_hover_action(app: &AppHandle, state: &AppStateHandle, action: HoverAction) {
-    match action {
-        HoverAction::None => {}
-        HoverAction::HideNow => {
-            hide_tray_hover_preview_window(app, state);
-        }
-        HoverAction::ScheduleShow { epoch } => {
-            let app_clone = app.clone();
-            let state_clone = state.clone();
-            thread::spawn(move || {
-                thread::sleep(Duration::from_millis(TRAY_HOVER_SHOW_DELAY_MS));
-                let app_main = app_clone.clone();
-                let state_main = state_clone.clone();
-                run_toast_op_on_main_thread(&app_clone, move || {
-                    let main_visible = app_main
-                        .get_webview_window("main")
-                        .map(|w| is_main_window_effectively_visible_here(&w))
-                        .unwrap_or(false);
-                    let seq = {
-                        let mut guard = state_main.inner.0.lock().unwrap();
-                        let suppressed = main_visible || guard.tray_panel_visible;
-                        guard
-                            .tray_hover
-                            .begin_show_for_dwell(epoch, Instant::now(), suppressed)
-                    };
-                    if let Some(seq) = seq {
-                        dispatch_hover_preview_show(&app_main, &state_main, seq);
-                    }
-                });
-            });
-        }
-        HoverAction::ScheduleHide { epoch } => {
-            let app_clone = app.clone();
-            let state_clone = state.clone();
-            thread::spawn(move || {
-                thread::sleep(Duration::from_millis(TRAY_HOVER_HIDE_GRACE_MS));
-                let should_hide = {
-                    let mut guard = state_clone.inner.0.lock().unwrap();
-                    let hide = guard.tray_hover.should_hide_on_grace(epoch);
-                    if hide {
-                        guard.pending_hover_preview = None;
-                    }
-                    hide
-                };
-                if should_hide {
-                    hide_tray_hover_preview_window(&app_clone, &state_clone);
-                }
-            });
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn start_macos_hover_watchdog(app: AppHandle, state: AppStateHandle, seq: u64) {
-    thread::spawn(move || {
-        let mut outside_ticks: u8 = 0;
-        loop {
-            thread::sleep(Duration::from_millis(hover_preview::TRAY_HOVER_WATCHDOG_MS));
-            let (still_active, tray_rect) = {
-                let guard = state.inner.0.lock().unwrap();
-                (
-                    guard.tray_hover.visible && guard.tray_hover.active_seq == Some(seq),
-                    guard.tray_hover.tray_rect,
-                )
-            };
-            if !still_active {
-                break;
-            }
-            let Some(win) = app.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) else {
-                break;
-            };
-            if !win.is_visible().unwrap_or(false) {
-                continue;
-            }
-            let Some(cursor) = macos_window::mouse_location_logical(&win) else {
-                continue;
-            };
-            let win_scale = win.scale_factor().unwrap_or(1.0);
-            let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) else {
-                continue;
-            };
-            let lpos = pos.to_logical::<f64>(win_scale);
-            let lsize = size.to_logical::<f64>(win_scale);
-            let card_rect = macos_window::LogicalRect {
-                x: lpos.x,
-                y: lpos.y,
-                width: lsize.width,
-                height: lsize.height,
-            };
-            let tray_logical = tray_rect.map(|r| {
-                let scale = find_monitor_for_tray(&win, &r)
-                    .map(|m| m.scale_factor())
-                    .unwrap_or(win_scale);
-                let tp = r.position.to_logical::<f64>(scale);
-                let ts = r.size.to_logical::<f64>(scale);
-                macos_window::LogicalRect {
-                    x: tp.x,
-                    y: tp.y,
-                    width: ts.width,
-                    height: ts.height,
-                }
-            });
-
-            if hover_preview::is_cursor_in_hover_zone(cursor, tray_logical, card_rect) {
-                outside_ticks = 0;
-            } else {
-                outside_ticks = outside_ticks.saturating_add(1);
-                if outside_ticks >= 2 {
-                    dismiss_tray_hover_preview(&app, &state, false);
-                    break;
-                }
-            }
         }
     });
 }
@@ -3943,7 +3493,6 @@ fn reveal_main_window(
         (hide_dock, pinned, pending)
     };
     let seq = pending_alert.as_ref().map(|p| p.seq);
-    dismiss_tray_hover_preview(app, state, false);
     hide_tray_panel_now(app, state, false);
     if app.get_webview_window(TOAST_WINDOW_LABEL).is_some() {
         let _ = app.emit_to(
@@ -5684,104 +5233,6 @@ fn get_pending_alert(state: State<'_, AppStateHandle>) -> Option<QuotaAlertPaylo
     })
 }
 
-#[tauri::command]
-fn get_tray_hover_preview(state: State<'_, AppStateHandle>) -> Option<TrayHoverPreviewPayload> {
-    let guard = state.inner.0.lock().unwrap();
-    let theme = guard.settings.theme.clone();
-    let resolved_theme = guard.effective_theme();
-    guard.pending_hover_preview.clone().map(|mut p| {
-        p.theme = theme;
-        p.resolved_theme = resolved_theme;
-        p
-    })
-}
-
-#[tauri::command]
-fn show_tray_hover_window(app: AppHandle, state: State<'_, AppStateHandle>, seq: Option<u64>) {
-    let app_clone = app.clone();
-    let state_clone = state.inner().clone();
-    run_toast_op_on_main_thread(&app, move || {
-        let main_visible = app_clone
-            .get_webview_window("main")
-            .map(|w| is_main_window_effectively_visible_here(&w))
-            .unwrap_or(false);
-        let (allowed, tray_rect, other_count, active_seq, resolved_theme) = {
-            let guard = state_clone.inner.0.lock().unwrap();
-            let ok = guard
-                .tray_hover
-                .should_reveal_window(seq, main_visible || guard.tray_panel_visible);
-            let others = guard
-                .pending_hover_preview
-                .as_ref()
-                .map(|p| p.other_providers.len())
-                .unwrap_or(0);
-            (
-                ok,
-                guard.tray_hover.tray_rect,
-                others,
-                guard.tray_hover.active_seq,
-                guard.effective_theme(),
-            )
-        };
-        if !allowed {
-            return;
-        }
-        if let Some(win) = app_clone.get_webview_window(HOVER_PREVIEW_WINDOW_LABEL) {
-            macos_window::configure_toast_window(&win);
-            let hover_bg = main_window_bg_color(&resolved_theme);
-            #[cfg(target_os = "macos")]
-            let frosted = state_clone.inner.0.lock().unwrap().settings.frosted_glass;
-            #[cfg(target_os = "macos")]
-            macos_window::apply_toast_window_theme_chrome(
-                &win,
-                (hover_bg.0, hover_bg.1, hover_bg.2),
-                frosted,
-            );
-            #[cfg(not(target_os = "macos"))]
-            let _ = win.set_background_color(Some(hover_bg));
-            position_hover_preview_window(&app_clone, &win, tray_rect, other_count);
-            macos_window::reveal_toast_window(&win);
-            #[cfg(target_os = "macos")]
-            if let Some(active_seq) = active_seq {
-                start_macos_hover_watchdog(app_clone.clone(), state_clone.clone(), active_seq);
-            }
-            #[cfg(not(target_os = "macos"))]
-            let _ = active_seq;
-        }
-    });
-}
-
-#[tauri::command]
-fn set_tray_hover_card_hovered(app: AppHandle, state: State<'_, AppStateHandle>, hovered: bool) {
-    let action = {
-        let mut guard = state.inner.0.lock().unwrap();
-        if hovered {
-            guard.tray_hover.on_card_enter()
-        } else {
-            guard.tray_hover.on_card_leave()
-        }
-    };
-    schedule_hover_action(&app, state.inner(), action);
-}
-
-#[tauri::command]
-fn open_main_from_hover_preview(app: AppHandle, state: State<'_, AppStateHandle>) {
-    let tray_rect = state.inner.0.lock().unwrap().tray_hover.tray_rect;
-    dismiss_tray_hover_preview(&app, state.inner(), true);
-    if app.get_webview_window("main").is_some() {
-        reveal_main_window(&app, state.inner(), true, tray_rect);
-        let active_provider = state
-            .inner
-            .0
-            .lock()
-            .unwrap()
-            .settings
-            .active_provider
-            .clone();
-        maybe_self_heal_errored_provider(&app, state.inner(), &active_provider);
-    }
-}
-
 /// Fresh pool snapshot for the click-to-open tray panel.
 #[tauri::command]
 fn get_tray_panel_state(state: State<'_, AppStateHandle>) -> TrayPanelPayload {
@@ -6137,8 +5588,6 @@ pub fn run() {
         theme_epoch: 0,
         last_tray_render_plan: None,
         launch_at_login: initial_launch_at_login,
-        tray_hover: TrayHoverController::default(),
-        pending_hover_preview: None,
         tray_panel_visible: false,
         tray_panel_seq: 0,
         tray_panel_tray_rect: None,
@@ -6329,7 +5778,6 @@ pub fn run() {
             let builder = TrayIconBuilder::with_id(TRAY_ID)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| {
-                    dismiss_tray_hover_preview(app, &state_for_menu, true);
                     hide_tray_panel_now(app, &state_for_menu, false);
                     match event.id.as_ref() {
                         "toggle" => {
@@ -6367,57 +5815,17 @@ pub fn run() {
                     let expected_state = MouseButtonState::Up;
 
                     let app = tray.app_handle();
-                    match event {
-                        TrayIconEvent::Click {
-                            button,
-                            button_state,
-                            rect,
-                            ..
-                        } => {
-                            // Left-click opens the account-pool flyout instead of the full app.
-                            if button == MouseButton::Left && button_state == expected_state {
-                                toggle_tray_panel(app, &state_for_click, Some(rect));
-                            }
+                    if let TrayIconEvent::Click {
+                        button,
+                        button_state,
+                        rect,
+                        ..
+                    } = event
+                    {
+                        // Left-click opens the account-pool flyout instead of the full app.
+                        if button == MouseButton::Left && button_state == expected_state {
+                            toggle_tray_panel(app, &state_for_click, Some(rect));
                         }
-                        TrayIconEvent::Enter { rect, .. } => {
-                            let main_visible = app
-                                .get_webview_window("main")
-                                .map(|w| is_main_window_effectively_visible_here(&w))
-                                .unwrap_or(false);
-                            let action = {
-                                let mut guard = state_for_click.inner.0.lock().unwrap();
-                                let suppressed = main_visible || guard.tray_panel_visible;
-                                guard
-                                    .tray_hover
-                                    .on_tray_enter(Instant::now(), suppressed, rect)
-                            };
-                            schedule_hover_action(app, &state_for_click, action);
-                        }
-                        TrayIconEvent::Move { rect, .. } => {
-                            let main_visible = app
-                                .get_webview_window("main")
-                                .map(|w| is_main_window_effectively_visible_here(&w))
-                                .unwrap_or(false);
-                            let action = {
-                                let mut guard = state_for_click.inner.0.lock().unwrap();
-                                let suppressed = main_visible || guard.tray_panel_visible;
-                                guard
-                                    .tray_hover
-                                    .on_tray_move(Instant::now(), suppressed, rect)
-                            };
-                            schedule_hover_action(app, &state_for_click, action);
-                        }
-                        TrayIconEvent::Leave { .. } => {
-                            let action = state_for_click
-                                .inner
-                                .0
-                                .lock()
-                                .unwrap()
-                                .tray_hover
-                                .on_tray_leave();
-                            schedule_hover_action(app, &state_for_click, action);
-                        }
-                        _ => {}
                     }
                 });
 
@@ -6532,10 +5940,6 @@ pub fn run() {
             set_launch_at_login,
             test_quota_alert,
             get_pending_alert,
-            get_tray_hover_preview,
-            show_tray_hover_window,
-            set_tray_hover_card_hovered,
-            open_main_from_hover_preview,
             get_tray_panel_state,
             hide_tray_panel,
             open_main_from_tray_panel,
@@ -7147,8 +6551,6 @@ mod tests {
             theme_epoch: 0,
             last_tray_render_plan: None,
             launch_at_login: false,
-            tray_hover: TrayHoverController::default(),
-            pending_hover_preview: None,
             tray_panel_visible: false,
             tray_panel_seq: 0,
             tray_panel_tray_rect: None,
@@ -7336,35 +6738,21 @@ mod tests {
     }
 
     #[test]
-    fn hover_preview_payload_marks_stale_for_missing_active_and_errored_other_providers() {
-        let mut providers = BTreeMap::new();
-        providers.insert(
-            PROVIDER_ANTIGRAVITY.to_string(),
-            ProviderRuntimeState {
-                snapshot: Some(make_snap(PROVIDER_ANTIGRAVITY, "GEMINI", Some(90.0), Some(80.0))),
-                refreshing: false,
-                last_error: None,
-                ..ProviderRuntimeState::default()
-            },
-        );
-        providers.insert(
-            PROVIDER_CODEX.to_string(),
-            ProviderRuntimeState {
-                snapshot: Some(make_snap(PROVIDER_CODEX, "CODEX", Some(70.0), Some(60.0))),
-                refreshing: false,
-                last_error: Some("Official `codex` CLI not found.".to_string()),
-                ..ProviderRuntimeState::default()
-            },
-        );
-
+    fn tray_panel_payload_includes_today_tokens_turns_and_cache_hit() {
         let mut settings = AppSettings::default();
-        settings.active_provider = PROVIDER_ANTIGRAVITY.to_string();
-        // Force Antigravity detection to fail via nonexistent custom path while keeping last_error = None
-        // (mirrors restarted state with cached snapshot on disk and missing CLI).
-        settings.custom_agy_path = Some("/nonexistent/vibebar-test/agy".to_string());
+        settings.language = "zh".to_string();
+        let today = local_today_ymd();
+        let today_totals = TokenTotals {
+            input_tokens: 2_500_000,
+            cached_input_tokens: 77_500_000,
+            output_tokens: 73_000_000,
+            reasoning_tokens: 0,
+            total_tokens: 153_000_000,
+            turns: 788,
+        };
 
         let (handle, _rx) = AppStateHandle::new(SharedState {
-            providers,
+            providers: BTreeMap::new(),
             accounts: BTreeMap::new(),
             settings,
             last_auto_sweep_utc: None,
@@ -7386,36 +6774,39 @@ mod tests {
             alert_tracker: AlertTracker::default(),
             toast_seq: 0,
             pending_toast_alert: None,
-            today_totals: None,
+            today_totals: Some((today, today_totals)),
             last_today_totals_scan_at: None,
             tray_token_epoch: 0,
             observed_system_theme: "light".to_string(),
             theme_epoch: 0,
             last_tray_render_plan: None,
             launch_at_login: false,
-            tray_hover: TrayHoverController::default(),
-            pending_hover_preview: None,
             tray_panel_visible: false,
-            tray_panel_seq: 0,
+            tray_panel_seq: 1,
             tray_panel_tray_rect: None,
             tray_panel_hidden_at: None,
             tray_panel_chrome: None,
         });
 
-        let payload = build_hover_preview_payload(&handle, 1);
-        assert!(
-            payload.stale,
-            "Active provider with cached snapshot and missing CLI must set stale=true even when last_error is None"
-        );
-        let codex_other = payload
-            .other_providers
-            .iter()
-            .find(|p| p.provider == PROVIDER_CODEX)
-            .expect("Codex should appear in hover other_providers");
-        assert!(
-            codex_other.stale,
-            "Errored other_provider must set stale=true in tray hover preview"
-        );
+        let payload = build_tray_panel_payload(&handle);
+        assert_eq!(payload.today_tokens, Some(153_000_000));
+        assert_eq!(payload.today_tokens_formatted.as_deref(), Some("1.53亿"));
+        assert_eq!(payload.today_turns, Some(788));
+        let rate = payload.today_cache_hit_percent.expect("cache hit percent");
+        assert!((rate - 96.875).abs() < 1e-6);
+        assert_eq!(payload.today_cache_hit_formatted.as_deref(), Some("96.9%"));
+
+        // Stale date entry is not surfaced as today's usage.
+        {
+            let mut guard = handle.inner.0.lock().unwrap();
+            guard.today_totals = Some(("1999-01-01".to_string(), TokenTotals::default()));
+        }
+        let stale_payload = build_tray_panel_payload(&handle);
+        assert!(stale_payload.today_tokens.is_none());
+        assert!(stale_payload.today_tokens_formatted.is_none());
+        assert!(stale_payload.today_turns.is_none());
+        assert!(stale_payload.today_cache_hit_percent.is_none());
+        assert!(stale_payload.today_cache_hit_formatted.is_none());
     }
 
     #[test]
