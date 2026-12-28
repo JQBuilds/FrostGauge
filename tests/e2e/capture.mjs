@@ -69,7 +69,7 @@ function extractMock() {
 }
 
 const now = new Date().toISOString();
-const mkSnap = (provider, pct, resetsIn, plan = "Pro") => ({
+const mkSnap = (provider, pct, resetsIn, plan = "Pro", fivePct = null, fiveResetsIn = "") => ({
   provider,
   source: "official_cli",
   agy_binary: "",
@@ -83,7 +83,15 @@ const mkSnap = (provider, pct, resetsIn, plan = "Pro") => ({
       name: provider === "codex" ? "Codex" : provider === "antigravity" ? "Gemini" : "Claude",
       models: [],
       weekly: { remaining_percent: pct, used_percent: 100 - pct, status_text: "", resets_in: resetsIn },
-      five_hour: null,
+      five_hour:
+        fivePct == null
+          ? null
+          : {
+              remaining_percent: fivePct,
+              used_percent: 100 - fivePct,
+              status_text: "",
+              resets_in: fiveResetsIn,
+            },
     },
   ],
 });
@@ -96,12 +104,13 @@ const poolAccounts = [
   { id: "codex:old", provider: "codex", label: "Old", config_dir: "/Users/demo/.codex-old", enabled: false, main: false },
 ];
 const poolRuntime = {
-  "claude:work": { snapshot: mkSnap("claude", 82, "3d 4h"), refreshing: false, last_error: null, last_attempt_at: now },
-  "codex:personal": { snapshot: mkSnap("codex", 8, "5h 10m"), refreshing: false, last_error: null, last_attempt_at: now },
-  "claude:backup": { snapshot: mkSnap("claude", 0, "1h 2m"), refreshing: false, last_error: null, last_attempt_at: now },
+  "claude:work": { snapshot: mkSnap("claude", 82, "3d 4h", "Pro", 46, "2h 15m"), refreshing: false, last_error: null, last_attempt_at: now },
+  "codex:personal": { snapshot: mkSnap("codex", 8, "5h 10m", "Pro", 64, "4h 50m"), refreshing: false, last_error: null, last_attempt_at: now },
+  "claude:backup": { snapshot: mkSnap("claude", 0, "1h 2m", "Pro", 12, "1h 2m"), refreshing: false, last_error: null, last_attempt_at: now },
   "antigravity:login": { snapshot: null, refreshing: false, last_error: "Not logged in. Run agy login.", last_attempt_at: now },
   "codex:old": { snapshot: mkSnap("codex", 60, "2d 1h"), refreshing: false, last_error: null, last_attempt_at: now },
 };
+const accountsNextRefreshAt = new Date(Date.now() + 25 * 60000).toISOString();
 
 const base = { platform: "MacIntel", language: "zh" };
 
@@ -123,8 +132,8 @@ const scenarios = [
   { name: "share-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: "#nav-share", wait: "#view-share:not(.hidden)" },
   { name: "toast-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "warning", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
   { name: "toast-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "critical", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
-  { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
-  { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
+  { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
+  { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
 ];
 
 for (const sc of scenarios) {

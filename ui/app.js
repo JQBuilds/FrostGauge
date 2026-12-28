@@ -781,6 +781,12 @@
       accountsRefreshAll: "Refresh all",
       accountsRefreshingAll: "Refreshing all accounts…",
       accountsRefreshedAll: (n) => `Refreshed ${n} account(s)`,
+      accountsAutoLabel: "Auto refresh",
+      accountsAutoOff: "Off",
+      accountsAutoOption: (m) => (m >= 60 ? `Every ${m / 60}h` : `Every ${m}m`),
+      accountsAutoNext: (t) => `Next auto refresh ${t}`,
+      accountsAutoEvery: (m) =>
+        m >= 60 ? `Auto refresh every ${m / 60}h` : `Auto refresh every ${m}m`,
       accountsSummaryOk: (n, total) => `Available ${n}/${total}`,
       accountsSummaryTight: (n) => `Tight ${n}`,
       accountsSummaryExhausted: (n) => `Exhausted ${n}`,
@@ -1397,6 +1403,12 @@
       accountsRefreshAll: "全部刷新",
       accountsRefreshingAll: "正在刷新全部账号…",
       accountsRefreshedAll: (n) => `已刷新 ${n} 个账号`,
+      accountsAutoLabel: "自动更新",
+      accountsAutoOff: "关闭",
+      accountsAutoOption: (m) => (m >= 60 ? `每 ${m / 60} 小时` : `每 ${m} 分钟`),
+      accountsAutoNext: (t) => `下次自动更新 ${t}`,
+      accountsAutoEvery: (m) =>
+        m >= 60 ? `每 ${m / 60} 小时自动更新` : `每 ${m} 分钟自动更新`,
       accountsSummaryOk: (n, total) => `可用 ${n}/${total}`,
       accountsSummaryTight: (n) => `偏紧 ${n}`,
       accountsSummaryExhausted: (n) => `耗尽 ${n}`,
@@ -2023,6 +2035,14 @@
   }
 
   const FIXED_REFRESH_MINUTES = [2, 5, 10, 15, 30, 60];
+  // Must match `ALLOWED_ACCOUNT_REFRESH_INTERVALS` in src-tauri/src/storage.rs (0 = off).
+  const ACCOUNT_AUTO_REFRESH_MINUTES = [0, 5, 10, 15, 30, 60, 120, 240];
+  const DEFAULT_ACCOUNT_AUTO_REFRESH_MINUTES = 30;
+
+  function normalizeAccountAutoMinutes(value) {
+    const mins = Number(value);
+    return ACCOUNT_AUTO_REFRESH_MINUTES.includes(mins) ? mins : DEFAULT_ACCOUNT_AUTO_REFRESH_MINUTES;
+  }
   const RANDOM_TIERS = {
     rapid: { base: "2–5m", idleMax: "12m", labelKey: "tierRapid" },
     quick: { base: "5–10m", idleMax: "24m", labelKey: "tierQuick" },
@@ -2649,22 +2669,46 @@
     return matched ? total : null;
   }
 
-  function accountPrimaryWindow(account, pid) {
+  function quotaPctClass(pct) {
+    if (pct == null) return " is-idle";
+    if (pct <= 0) return " is-exhausted";
+    if (pct <= 15) return " is-tight";
+    return " is-ok";
+  }
+
+  /// Extracts both quota windows for an account snapshot: weekly and 5-hour (when the
+  /// provider exposes one), or the balance amount for API-balance providers.
+  function accountQuotaWindows(account, pid) {
     const snap = account && account.snapshot;
     if (!snap) return null;
     const bal = getBalanceInfo(snap);
-    if (bal && bal.amount) return { balance: bal.amount, pct: null, resetsIn: "" };
+    if (bal && bal.amount) return { balance: bal.amount };
     const group = getPrimaryGroup(snap, pid);
     if (!group) return null;
-    const weekly = getWindowRemainingPct(group.weekly) != null ? group.weekly : null;
-    const five = getWindowRemainingPct(group.five_hour) != null ? group.five_hour : null;
-    const win = weekly || five;
-    if (!win) return null;
-    const pctRaw = Number(win.remaining_percent);
-    return {
-      pct: Number.isFinite(pctRaw) ? Math.round(clampPct(pctRaw)) : null,
-      resetsIn: String(win.resets_in || "").trim(),
+    const pick = (win) => {
+      const pctRaw = getWindowRemainingPct(win);
+      if (pctRaw == null) return null;
+      return {
+        pct: Math.round(clampPct(pctRaw)),
+        resetsIn: String((win && win.resets_in) || "").trim(),
+      };
     };
+    const weekly = pick(group.weekly);
+    const fiveHour = pick(group.five_hour);
+    if (!weekly && !fiveHour) return null;
+    return { weekly, fiveHour };
+  }
+
+  function accountPrimaryWindow(account, pid) {
+    const info = accountQuotaWindows(account, pid);
+    if (!info) return null;
+    if (info.balance != null) return { balance: info.balance, pct: null, resetsIn: "" };
+    const wins = [info.weekly, info.fiveHour].filter(Boolean);
+    if (!wins.length) return null;
+    // The tightest window drives status, sorting and the suggestion so an exhausted 5h
+    // pool is never hidden behind a healthy weekly pool.
+    const worst = wins.reduce((a, b) => (b.pct < a.pct ? b : a));
+    return { pct: worst.pct, resetsIn: worst.resetsIn };
   }
 
   function accountPoolStatus(account, runtime, pid) {
@@ -2755,7 +2799,7 @@
     return { items, counts, best };
   }
 
-  function buildPoolSummaryHtml(pool, dict) {
+  function buildPoolSummaryHtml(pool, dict, autoHint = "") {
     const { counts, best } = pool;
     const chips = [];
     chips.push(
@@ -2784,7 +2828,10 @@
     const bestHtml = best
       ? `<span class="pool-best">${escapeHtml(dict.accountsBest(best.label, `${best.pct}%`))}</span>`
       : `<span class="pool-best is-muted">${escapeHtml(dict.accountsBestNone)}</span>`;
-    return `${chips.join("")}${bestHtml}`;
+    const autoHtml = autoHint
+      ? `<span class="pool-auto" id="accounts-auto-next">${escapeHtml(autoHint)}</span>`
+      : "";
+    return `${chips.join("")}${bestHtml}${autoHtml}`;
   }
 
   function accountLaunchCommand(acc) {
@@ -2903,6 +2950,18 @@
     setLabel("btn-account-add", dict.accountsAddBtn);
     setLabel("btn-account-add-login", dict.accountsAddLogin);
     setLabel("lbl-accounts-sort", dict.accountsSortLabel);
+    setLabel("lbl-accounts-auto", dict.accountsAutoLabel);
+    const autoMins = normalizeAccountAutoMinutes(s.accounts_auto_refresh_minutes);
+    const autoSel = $("opt-accounts-auto-refresh");
+    if (autoSel) {
+      Array.from(autoSel.options).forEach((opt) => {
+        const mins = Number(opt.value);
+        opt.textContent = mins === 0 ? dict.accountsAutoOff : dict.accountsAutoOption(mins);
+      });
+      autoSel.value = String(autoMins);
+      autoSel.setAttribute("aria-label", dict.accountsAutoLabel);
+      autoSel.title = dict.accountsAutoLabel;
+    }
     const searchInput = $("accounts-search");
     if (searchInput) {
       searchInput.placeholder = dict.accountsSearchPlaceholder;
@@ -2946,7 +3005,15 @@
     }
     const pool = buildAccountPool(view);
     if (poolEl) poolEl.classList.remove("hidden");
-    if (summaryEl) summaryEl.innerHTML = buildPoolSummaryHtml(pool, dict);
+    if (summaryEl) {
+      let autoHint = "";
+      if (autoMins > 0) {
+        const nextIso = view.accounts_next_refresh_at;
+        const nextLabel = nextIso ? formatLastSuccessTimestamp(nextIso) : "";
+        autoHint = nextLabel ? dict.accountsAutoNext(nextLabel) : dict.accountsAutoEvery(autoMins);
+      }
+      summaryEl.innerHTML = buildPoolSummaryHtml(pool, dict, autoHint);
+    }
 
     const query = String(state.accountsQuery || "").trim().toLowerCase();
     const matchesQuery = (item) => {
@@ -2977,13 +3044,39 @@
     const renderRow = ({ acc, st, win, status }) => {
       const statusKey = status.key;
       const statusClass = ` is-${statusKey.replace(/_/g, "-")}`;
-      const pctText = st.refreshing
-        ? "…"
-        : statusKey === "needs_login"
-          ? "!"
-          : accountPrimaryPct(st, acc.provider);
-      const pct = win && win.pct != null ? win.pct : null;
-      const showBar = pct != null && statusKey !== "disabled" && statusKey !== "idle";
+      const quotaInfo = accountQuotaWindows(st, acc.provider);
+      const meterWindows = [];
+      if (quotaInfo && quotaInfo.weekly) {
+        meterWindows.push({ key: "weekly", label: dict.gaugeWk, ...quotaInfo.weekly });
+      }
+      if (quotaInfo && quotaInfo.fiveHour) {
+        meterWindows.push({ key: "5h", label: dict.gauge5h, ...quotaInfo.fiveHour });
+      }
+      let quotaHtml;
+      if (st.refreshing) {
+        quotaHtml = `<span class="account-pct${statusClass}">…</span>`;
+      } else if (statusKey === "needs_login") {
+        quotaHtml = `<span class="account-pct${statusClass}">!</span>`;
+      } else if (quotaInfo && quotaInfo.balance != null) {
+        quotaHtml = `<span class="account-pct${statusClass}">${escapeHtml(quotaInfo.balance)}</span>`;
+      } else if (meterWindows.length) {
+        quotaHtml = meterWindows
+          .map((w) => {
+            const pctCls =
+              statusKey === "disabled" ? " is-disabled" : quotaPctClass(w.pct);
+            const title = w.resetsIn
+              ? `${w.label} · ${dict.accountsResetIn(w.resetsIn)}`
+              : w.label;
+            return `<div class="account-meter" data-account-window="${w.key}" title="${escapeHtml(title)}">
+              <span class="account-meter-label">${escapeHtml(w.label)}</span>
+              <div class="account-bar${pctCls}"><span style="width:${clampPct(w.pct)}%"></span></div>
+              <span class="account-pct${pctCls}">${escapeHtml(`${w.pct}%`)}</span>
+            </div>`;
+          })
+          .join("");
+      } else {
+        quotaHtml = `<span class="account-pct${statusClass}">—</span>`;
+      }
       const metaBits = [];
       if (win && win.resetsIn && statusKey !== "disabled") {
         metaBits.push(dict.accountsResetIn(win.resetsIn));
@@ -3008,8 +3101,7 @@
             ${isManaged ? `<span class="account-managed-badge">${escapeHtml(dict.accountsManagedBadge)}</span>` : ""}
           </div>
           <div class="account-row-quota">
-            <span class="account-pct${statusClass}">${escapeHtml(pctText)}</span>
-            ${showBar ? `<div class="account-bar${statusClass}"><span style="width:${clampPct(pct)}%"></span></div>` : ""}
+            ${quotaHtml}
           </div>
           <button type="button" class="account-menu-btn" data-account-menu-btn="1" data-account-id="${escapeHtml(acc.id)}" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(dict.accountsMenuTitle)}" aria-label="${escapeHtml(dict.accountsMenuTitle)}">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>
@@ -11604,6 +11696,15 @@
       accountsSortSelect.addEventListener("change", (ev) => {
         state.accountsSort = ev.target.value || "default";
         if (state.view) renderAccountsSettings(state.view);
+      });
+    }
+
+    const accountsAutoSelect = $("opt-accounts-auto-refresh");
+    if (accountsAutoSelect && !accountsAutoSelect.dataset.bound) {
+      accountsAutoSelect.dataset.bound = "1";
+      accountsAutoSelect.addEventListener("change", (ev) => {
+        const mins = normalizeAccountAutoMinutes(ev.target.value);
+        void saveSettingsPatch({ accounts_auto_refresh_minutes: mins });
       });
     }
 

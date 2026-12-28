@@ -88,6 +88,14 @@
   color: var(--ink-2);
 }
 
+.pool-auto {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .accounts-pool-toolbar {
   display: flex;
   align-items: center;
@@ -150,6 +158,10 @@
   border-radius: 9px;
   font-size: 11.5px;
   background-color: var(--surface-soft);
+}
+
+.accounts-auto-select {
+  min-width: 92px;
 }
 
 #btn-accounts-refresh-all {
@@ -389,9 +401,43 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
-  min-width: 78px;
+  justify-content: center;
+  gap: 5px;
+  min-width: 140px;
   max-width: 190px;
+}
+
+/* Dual-window quota meters: weekly + 5h (when the provider reports one). */
+.account-meter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+}
+
+.account-meter-label {
+  flex: none;
+  width: 20px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+.account-meter .account-bar {
+  flex: 0 0 auto;
+  width: 74px;
+}
+
+.account-meter .account-pct {
+  flex: none;
+  min-width: 34px;
+  text-align: right;
+  font-size: 12.5px;
+  line-height: 1.1;
 }
 
 .account-pct {
@@ -631,11 +677,12 @@ html[data-theme="dark"] .account-action-menu {
   }
 
   .account-row-quota {
-    min-width: 64px;
+    min-width: 118px;
   }
 
-  .account-bar {
-    width: 64px;
+  .account-bar,
+  .account-meter .account-bar {
+    width: 56px;
   }
 
   .account-label-input {

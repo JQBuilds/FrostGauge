@@ -192,6 +192,10 @@ fn sanitize_optional_path(path: Option<String>) -> Option<String> {
     })
 }
 
+/// Allowed auto-refresh intervals (minutes) for the multi-account pool. `0` disables it.
+pub const ALLOWED_ACCOUNT_REFRESH_INTERVALS: &[u32] = &[0, 5, 10, 15, 30, 60, 120, 240];
+pub const DEFAULT_ACCOUNT_REFRESH_MINUTES: u32 = 30;
+
 /// Providers that support multi-account monitoring through isolated config folders:
 /// Claude Code (`CLAUDE_CONFIG_DIR`), Codex (`CODEX_HOME`) and Antigravity (`ANTIGRAVITY_GEMINI_DIR`
 /// with file-backed token storage so the unmodified official CLI reads a per-account token file).
@@ -383,6 +387,9 @@ pub struct AppSettings {
     pub skipped_update_version: Option<String>,
     /// Extra per-provider accounts (isolated config folders; read-only, no credentials).
     pub accounts: Vec<AccountProfile>,
+    /// Auto-refresh interval for the multi-account pool in minutes, one of
+    /// `ALLOWED_ACCOUNT_REFRESH_INTERVALS` (`0` = off).
+    pub accounts_auto_refresh_minutes: u32,
 }
 
 impl Default for AppSettings {
@@ -424,6 +431,7 @@ impl Default for AppSettings {
             update_custom_proxy: None,
             skipped_update_version: None,
             accounts: Vec::new(),
+            accounts_auto_refresh_minutes: DEFAULT_ACCOUNT_REFRESH_MINUTES,
         }
     }
 }
@@ -473,6 +481,9 @@ impl AppSettings {
         self.update_custom_proxy = sanitize_optional_path(self.update_custom_proxy);
         self.skipped_update_version = sanitize_optional_path(self.skipped_update_version);
         self.accounts = sanitize_accounts(self.accounts);
+        if !ALLOWED_ACCOUNT_REFRESH_INTERVALS.contains(&self.accounts_auto_refresh_minutes) {
+            self.accounts_auto_refresh_minutes = DEFAULT_ACCOUNT_REFRESH_MINUTES;
+        }
         self
     }
 }
@@ -927,6 +938,7 @@ mod tests {
         assert!(!s.show_tray_tokens);
         assert!(s.low_quota_alert_enabled);
         assert_eq!(s.alert_thresholds, vec![10, 5]);
+        assert_eq!(s.accounts_auto_refresh_minutes, 30);
     }
 
     #[test]
@@ -989,10 +1001,12 @@ mod tests {
             custom_agy_path: Some("   ".to_string()),
             alert_thresholds: vec![0, 99],
             aurora_enabled: false,
+            accounts_auto_refresh_minutes: 7,
             ..AppSettings::default()
         }
         .sanitize();
         assert!(!bad.aurora_enabled);
+        assert_eq!(bad.accounts_auto_refresh_minutes, 30);
         assert_eq!(bad.language, "auto");
         assert_eq!(bad.refresh_mode, REFRESH_MODE_RANDOM);
         assert_eq!(bad.random_refresh_tier, RANDOM_TIER_BALANCED);
@@ -1014,6 +1028,25 @@ mod tests {
         // Older settings files without the field default to on.
         let legacy = parse_settings_json(r#"{"language":"en"}"#).unwrap();
         assert!(legacy.aurora_enabled);
+    }
+
+    #[test]
+    fn accounts_auto_refresh_minutes_roundtrips_and_accepts_off() {
+        let off = AppSettings {
+            accounts_auto_refresh_minutes: 0,
+            ..AppSettings::default()
+        };
+        let parsed = parse_settings_json(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert_eq!(parsed.accounts_auto_refresh_minutes, 0);
+        let hourly = AppSettings {
+            accounts_auto_refresh_minutes: 60,
+            ..AppSettings::default()
+        };
+        let parsed = parse_settings_json(&serde_json::to_string(&hourly).unwrap()).unwrap();
+        assert_eq!(parsed.accounts_auto_refresh_minutes, 60);
+        // Older settings files without the field fall back to the 30-minute default.
+        let legacy = parse_settings_json(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(legacy.accounts_auto_refresh_minutes, 30);
     }
 
     #[test]

@@ -487,6 +487,7 @@ function installMockTauriInitScript(mockOptions = {}) {
     update_proxy_mode: "system",
     update_custom_proxy: null,
     skipped_update_version: null,
+    accounts_auto_refresh_minutes: 30,
     ...(opts.initialSettings || {}),
   };
 
@@ -1103,6 +1104,10 @@ function installMockTauriInitScript(mockOptions = {}) {
     cooldown_remaining_secs: null,
     agy_detected_path: providers.antigravity?.detected_path || null,
     next_refresh_at: nextRefreshAt(),
+    accounts_next_refresh_at:
+      settings.accounts_auto_refresh_minutes === 0
+        ? null
+        : opts.accountsNextRefreshAt || null,
     refresh_gradient_level: 0,
     launch_at_login: launchAtLogin,
     tray_available: opts.trayAvailable !== false,
@@ -3786,6 +3791,123 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.deepEqual(menuActions, ["login", "refresh", "main", "copy-launch", "toggle", "remove"]);
       await page.keyboard.press("Escape");
       await page.waitForSelector("#account-action-menu", { state: "hidden" });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("shows weekly and 5h quota meters per account and persists the auto-refresh interval", async () => {
+    const now = new Date().toISOString();
+    const mkSnap = (provider, weeklyPct, fivePct) => ({
+      provider,
+      source: "official_cli",
+      agy_binary: "",
+      cli_version: null,
+      account: "demo@example.com",
+      plan: "Pro",
+      fetched_at: now,
+      cached: false,
+      groups: [
+        {
+          name: provider === "codex" ? "Codex" : provider === "antigravity" ? "Gemini" : "Claude",
+          models: [],
+          weekly: { remaining_percent: weeklyPct, used_percent: 100 - weeklyPct, status_text: "", resets_in: "3d 4h" },
+          five_hour:
+            fivePct == null
+              ? null
+              : { remaining_percent: fivePct, used_percent: 100 - fivePct, status_text: "", resets_in: "1h 20m" },
+        },
+      ],
+    });
+    const accounts = [
+      { id: "claude:work", provider: "claude", label: "Work", config_dir: "/Users/demo/.claude-work", enabled: true, main: true },
+      { id: "codex:personal", provider: "codex", label: "Personal", config_dir: "/Users/demo/.codex-personal", enabled: true, main: false },
+    ];
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 720 }, {
+      platform: "MacIntel",
+      language: "en",
+      initialSettings: { active_provider: "claude", accounts },
+      accountsNextRefreshAt: new Date(Date.now() + 25 * 60000).toISOString(),
+      accountRuntime: {
+        "claude:work": { snapshot: mkSnap("claude", 82, 12), refreshing: false, last_error: null, last_attempt_at: now },
+        "codex:personal": { snapshot: mkSnap("codex", 60, null), refreshing: false, last_error: null, last_attempt_at: now },
+      },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#accounts-list .account-row");
+
+      const readMeters = (id) =>
+        page.$$eval(`#accounts-list .account-row[data-account-id="${id}"] .account-meter`, (els) =>
+          els.map((el) => ({
+            window: el.dataset.accountWindow,
+            label: el.querySelector(".account-meter-label")?.textContent,
+            pct: el.querySelector(".account-pct")?.textContent,
+            width: el.querySelector(".account-bar > span")?.style.width,
+            title: el.getAttribute("title"),
+          })),
+        );
+
+      // Account with both windows renders weekly + 5h meters side by side.
+      const workMeters = await readMeters("claude:work");
+      assert.deepEqual(workMeters.map((m) => m.window), ["weekly", "5h"]);
+      assert.deepEqual(workMeters.map((m) => m.label), ["Wk", "5H"]);
+      assert.deepEqual(workMeters.map((m) => m.pct), ["82%", "12%"]);
+      assert.deepEqual(workMeters.map((m) => m.width), ["82%", "12%"]);
+      assert.ok(workMeters[1].title.includes("5H"), `5h meter tooltip missing: ${workMeters[1].title}`);
+      assert.ok(workMeters[1].title.includes("1h 20m"), `5h meter tooltip missing reset: ${workMeters[1].title}`);
+
+      // Accounts without a 5h window show only the weekly meter.
+      const personalMeters = await readMeters("codex:personal");
+      assert.deepEqual(personalMeters.map((m) => m.window), ["weekly"]);
+      assert.equal(personalMeters[0].pct, "60%");
+
+      // Pool status follows the tightest window: weekly 82% + 5h 12% => tight.
+      assert.equal(
+        await page.$eval('#accounts-list .account-row[data-account-id="claude:work"]', (el) => el.dataset.accountStatus),
+        "tight",
+      );
+
+      // Auto-refresh selector reflects the setting, lists intervals, and shows the next update time.
+      assert.equal(await page.inputValue("#opt-accounts-auto-refresh"), "30");
+      const optionLabels = await page.$$eval("#opt-accounts-auto-refresh option", (els) =>
+        els.map((o) => o.textContent),
+      );
+      assert.deepEqual(optionLabels, [
+        "Off",
+        "Every 5m",
+        "Every 10m",
+        "Every 15m",
+        "Every 30m",
+        "Every 1h",
+        "Every 2h",
+        "Every 4h",
+      ]);
+      const autoNext = await page.$eval("#accounts-auto-next", (el) => el.textContent);
+      assert.ok(autoNext.includes("Next auto refresh"), `missing next auto refresh hint: ${autoNext}`);
+
+      // Changing the interval persists through update_settings.
+      await page.selectOption("#opt-accounts-auto-refresh", "60");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) => e.cmd === "update_settings" && e.args?.settings?.accounts_auto_refresh_minutes === 60,
+        ),
+      );
+      await page.waitForFunction(
+        () => document.querySelector("#opt-accounts-auto-refresh")?.value === "60",
+      );
+
+      // Turning it off hides the next-update hint.
+      await page.selectOption("#opt-accounts-auto-refresh", "0");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) => e.cmd === "update_settings" && e.args?.settings?.accounts_auto_refresh_minutes === 0,
+        ),
+      );
+      await page.waitForFunction(() => !document.querySelector("#accounts-auto-next"));
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

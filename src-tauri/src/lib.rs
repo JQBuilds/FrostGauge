@@ -124,6 +124,8 @@ pub struct AppStateSnapshot {
     pub cooldown_remaining_secs: Option<u64>,
     pub agy_detected_path: Option<String>,
     pub next_refresh_at: Option<String>,
+    /// Planned next automatic multi-account pool refresh timestamp (UTC).
+    pub accounts_next_refresh_at: Option<String>,
     pub refresh_gradient_level: u8,
     pub launch_at_login: bool,
     pub tray_available: bool,
@@ -255,6 +257,8 @@ struct SharedState {
     fast_recovery_pending: bool,
     /// Planned next automatic refresh timestamp (UTC), exposed to UI.
     next_refresh_utc: Option<DateTime<Utc>>,
+    /// Planned next automatic multi-account pool refresh timestamp (UTC), exposed to UI.
+    accounts_next_refresh_utc: Option<DateTime<Utc>>,
     /// Active random gradient level (0 = base, 1..=3 = stepped-up backoff).
     refresh_gradient_level: u8,
     alert_tracker: AlertTracker,
@@ -650,6 +654,7 @@ impl AppStateHandle {
             raw_providers,
             raw_accounts,
             next_refresh_at,
+            accounts_next_refresh_at,
             refresh_gradient_level,
             launch_at_login,
             tray_available,
@@ -693,6 +698,7 @@ impl AppStateHandle {
                 cloned,
                 cloned_accounts,
                 guard.next_refresh_utc.map(|dt| dt.to_rfc3339()),
+                guard.accounts_next_refresh_utc.map(|dt| dt.to_rfc3339()),
                 guard.refresh_gradient_level,
                 guard.launch_at_login,
                 guard.tray_available,
@@ -778,6 +784,7 @@ impl AppStateHandle {
             cooldown_remaining_secs: active.cooldown_remaining_secs,
             agy_detected_path,
             next_refresh_at,
+            accounts_next_refresh_at,
             refresh_gradient_level,
             launch_at_login,
             tray_available,
@@ -4004,6 +4011,7 @@ async fn update_settings(
     update_custom_proxy: Option<String>,
     skipped_update_version: Option<String>,
     accounts: Option<Vec<AccountProfile>>,
+    accounts_auto_refresh_minutes: Option<u32>,
 ) -> Result<AppStateSnapshot, String> {
     // Serialize file persistence and in-memory mutation inside a scoped block so the
     // std::sync::MutexGuard is dropped before any `.await`.
@@ -4124,6 +4132,8 @@ async fn update_settings(
                     skipped_update_version.or(current.skipped_update_version)
                 },
                 accounts: accounts.unwrap_or(current.accounts),
+                accounts_auto_refresh_minutes: accounts_auto_refresh_minutes
+                    .unwrap_or(current.accounts_auto_refresh_minutes),
             };
             merged.sanitize()
         };
@@ -4146,6 +4156,17 @@ async fn update_settings(
                 || guard.settings.random_refresh_tier != clean.random_refresh_tier
                 || guard.settings.refresh_interval_minutes != clean.refresh_interval_minutes
                 || guard.settings.hidden_providers != clean.hidden_providers;
+            // Only structural account changes (interval, enabled flag, folder, provider) reset
+            // the account auto-refresh countdown; renaming a label keeps the current schedule.
+            let accounts_schedule_changed = guard.settings.accounts_auto_refresh_minutes
+                != clean.accounts_auto_refresh_minutes
+                || guard.settings.accounts.len() != clean.accounts.len()
+                || guard.settings.accounts.iter().zip(clean.accounts.iter()).any(|(a, b)| {
+                    a.id != b.id
+                        || a.enabled != b.enabled
+                        || a.config_dir != b.config_dir
+                        || a.provider != b.provider
+                });
             let tray_tokens_changed = guard.settings.show_tray_tokens != clean.show_tray_tokens;
             let tray_tokens_enabled = clean.show_tray_tokens;
             let agy_path_changed = guard.settings.custom_agy_path != clean.custom_agy_path;
@@ -4218,6 +4239,9 @@ async fn update_settings(
                 guard.next_refresh_utc = None;
                 guard.schedule_epoch = guard.schedule_epoch.wrapping_add(1);
             }
+            if accounts_schedule_changed {
+                guard.accounts_next_refresh_utc = None;
+            }
             if tray_tokens_changed && tray_tokens_enabled {
                 guard.tray_token_epoch = guard.tray_token_epoch.wrapping_add(1);
             }
@@ -4231,7 +4255,9 @@ async fn update_settings(
                 None
             };
             (
-                schedule_changed || (tray_tokens_changed && tray_tokens_enabled),
+                schedule_changed
+                    || accounts_schedule_changed
+                    || (tray_tokens_changed && tray_tokens_enabled),
                 lang_changed,
                 pinned_changed,
                 hide_dock_icon_changed,
@@ -4872,19 +4898,40 @@ async fn refresh_account(
 
     let provider = profile.provider.clone();
     let config_dir = std::path::PathBuf::from(&profile.config_dir);
-    let timeout = Duration::from_secs(QUERY_TIMEOUT_SECS);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let plan = cli_proxy::resolve_cli_proxy_plan();
-        cli_proxy::with_proxy_plan_override(plan, || {
-            fetch_provider_quota_once(&provider, custom_path.as_deref(), Some(&config_dir), timeout)
-        })
+        fetch_account_quota_blocking(&provider, custom_path.as_deref(), &config_dir)
     })
     .await
     .unwrap_or_else(|err| Err(format!("Account refresh task failed: {err}")));
 
+    apply_account_refresh_result(&app, state.inner(), &account_id, result);
+    Ok(state.view())
+}
+
+/// Blocking quota fetch for one isolated account folder (shared by the manual IPC command
+/// and the background account auto-refresh scheduler).
+fn fetch_account_quota_blocking(
+    provider: &str,
+    custom_path: Option<&str>,
+    config_dir: &std::path::Path,
+) -> Result<QuotaSnapshot, String> {
+    let timeout = Duration::from_secs(QUERY_TIMEOUT_SECS);
+    let plan = cli_proxy::resolve_cli_proxy_plan();
+    cli_proxy::with_proxy_plan_override(plan, || {
+        fetch_provider_quota_once(provider, custom_path, Some(config_dir), timeout)
+    })
+}
+
+/// Store one account refresh outcome, clear the refreshing flag and broadcast the new state.
+fn apply_account_refresh_result(
+    app: &AppHandle,
+    state: &AppStateHandle,
+    account_id: &str,
+    result: Result<QuotaSnapshot, String>,
+) {
     {
         let mut guard = state.inner.0.lock().unwrap();
-        let entry = guard.accounts.entry(account_id).or_default();
+        let entry = guard.accounts.entry(account_id.to_string()).or_default();
         entry.refreshing = false;
         entry.last_attempt_utc = Some(Utc::now());
         match result {
@@ -4897,7 +4944,137 @@ async fn refresh_account(
             }
         }
     }
-    Ok(emit_state(&app, state.inner()))
+    emit_state(app, state);
+    // Wake the account scheduler so it can replan once in-flight refreshes settle.
+    state.inner.1.notify_all();
+}
+
+/// Launch one background account refresh (used by the periodic account scheduler).
+fn spawn_account_refresh(app: AppHandle, state: AppStateHandle, account_id: String) {
+    if demo_data::is_demo_mode() {
+        return;
+    }
+    let (profile, custom_path) = {
+        let guard = state.inner.0.lock().unwrap();
+        let Some(profile) = guard
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == account_id)
+            .cloned()
+        else {
+            return;
+        };
+        let custom_path =
+            provider_custom_path(&guard.settings, &profile.provider).map(str::to_string);
+        (profile, custom_path)
+    };
+    {
+        let mut guard = state.inner.0.lock().unwrap();
+        let entry = guard.accounts.entry(account_id.clone()).or_default();
+        if entry.refreshing {
+            return;
+        }
+        entry.refreshing = true;
+        entry.last_error = None;
+    }
+    emit_state(&app, &state);
+    let worker_state = state.clone();
+    thread::spawn(move || {
+        let provider = profile.provider.clone();
+        let config_dir = std::path::PathBuf::from(&profile.config_dir);
+        let result = fetch_account_quota_blocking(&provider, custom_path.as_deref(), &config_dir);
+        apply_account_refresh_result(&app, &worker_state, &account_id, result);
+    });
+}
+
+/// Background scheduler for the multi-account pool: refreshes every enabled account every
+/// `accounts_auto_refresh_minutes` (0 disables it). Independent from the main quota refresh
+/// policy so extra accounts keep updating even when providers are set to manual mode.
+fn start_account_refresh_scheduler(app: AppHandle, state: AppStateHandle) {
+    thread::spawn(move || {
+        let (lock, cvar) = &*state.inner;
+        let mut guard = lock.lock().unwrap();
+
+        loop {
+            let (minutes, has_enabled) = {
+                let s = &guard.settings;
+                (
+                    s.accounts_auto_refresh_minutes,
+                    s.accounts.iter().any(|a| a.enabled),
+                )
+            };
+            if minutes == 0 || !has_enabled {
+                let changed = guard.accounts_next_refresh_utc.take().is_some();
+                if changed {
+                    drop(guard);
+                    emit_state(&app, &state);
+                    guard = lock.lock().unwrap();
+                    continue;
+                }
+                guard = cvar.wait(guard).unwrap();
+                continue;
+            }
+            if guard.accounts.values().any(|a| a.refreshing) {
+                guard = cvar.wait(guard).unwrap();
+                continue;
+            }
+
+            let now = Utc::now();
+            let deadline = if let Some(existing) = guard.accounts_next_refresh_utc {
+                existing
+            } else {
+                // First run this session: populate never-checked accounts shortly after launch
+                // instead of waiting a full interval.
+                let has_unchecked = {
+                    let s = &guard.settings;
+                    s.accounts.iter().any(|a| {
+                        a.enabled
+                            && guard
+                                .accounts
+                                .get(&a.id)
+                                .map(|st| st.snapshot.is_none() && st.last_attempt_utc.is_none())
+                                .unwrap_or(true)
+                    })
+                };
+                let delay_secs = if has_unchecked {
+                    15
+                } else {
+                    i64::from(minutes) * 60
+                };
+                guard.accounts_next_refresh_utc = Some(now + chrono::Duration::seconds(delay_secs));
+                drop(guard);
+                emit_state(&app, &state);
+                guard = lock.lock().unwrap();
+                continue;
+            };
+
+            let remaining = (deadline - now).num_seconds();
+            if remaining > 0 {
+                let slice = Duration::from_secs((remaining as u64).min(60));
+                let (next_guard, _) = cvar.wait_timeout(guard, slice).unwrap();
+                guard = next_guard;
+                continue;
+            }
+
+            // Due: schedule the next run first, then refresh every enabled account concurrently.
+            guard.accounts_next_refresh_utc =
+                Some(now + chrono::Duration::minutes(i64::from(minutes)));
+            let targets: Vec<String> = {
+                let s = &guard.settings;
+                s.accounts
+                    .iter()
+                    .filter(|a| a.enabled)
+                    .map(|a| a.id.clone())
+                    .collect()
+            };
+            drop(guard);
+            for id in targets {
+                spawn_account_refresh(app.clone(), state.clone(), id);
+            }
+            guard = lock.lock().unwrap();
+        }
+    });
 }
 
 /// Run the official CLI's browser sign-in flow against an isolated account folder so an extra
@@ -5480,6 +5657,7 @@ pub fn run() {
         sweep_seq: 0,
         fast_recovery_pending: false,
         next_refresh_utc: None,
+        accounts_next_refresh_utc: None,
         refresh_gradient_level: 0,
         alert_tracker: AlertTracker::default(),
         toast_seq: 0,
@@ -5787,6 +5965,7 @@ pub fn run() {
                     }
                 }
                 start_low_freq_scheduler(app.handle().clone(), shared.clone());
+                start_account_refresh_scheduler(app.handle().clone(), shared.clone());
                 doubaowork_quota::start_watcher();
                 start_tray_token_watcher(app.handle().clone(), shared.clone(), token_index_setup.clone());
 
@@ -6469,6 +6648,7 @@ mod tests {
             sweep_seq: 0,
             fast_recovery_pending: false,
             next_refresh_utc: None,
+            accounts_next_refresh_utc: None,
             refresh_gradient_level: 0,
             alert_tracker: AlertTracker::default(),
             toast_seq: 0,
@@ -6709,6 +6889,7 @@ mod tests {
             sweep_seq: 0,
             fast_recovery_pending: false,
             next_refresh_utc: None,
+            accounts_next_refresh_utc: None,
             refresh_gradient_level: 0,
             alert_tracker: AlertTracker::default(),
             toast_seq: 0,
