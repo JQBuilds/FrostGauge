@@ -571,7 +571,7 @@ mod macos_render {
     use objc2_app_kit::{
         NSAttributedStringNSStringDrawing, NSBezierPath, NSBitmapImageRep, NSColor,
         NSCompositingOperation, NSDeviceRGBColorSpace, NSFont, NSFontAttributeName,
-        NSFontWeightMedium, NSFontWeightSemibold, NSForegroundColorAttributeName,
+        NSFontWeightSemibold, NSForegroundColorAttributeName,
         NSGraphicsContext, NSImage, NSImageInterpolation,
     };
     use objc2_foundation::{
@@ -591,16 +591,19 @@ mod macos_render {
     const ITEM_GAP_PT: f64 = 10.0;
     const DIVIDER_GAP_PT: f64 = 7.0;
     const DIVIDER_WIDTH_PT: f64 = 1.0;
-    const DIVIDER_HEIGHT_PT: f64 = 13.0;
+    const DIVIDER_HEIGHT_PT: f64 = 14.0;
     const MAX_WIDTH_PT: f64 = 640.0;
 
-    const LABEL_FONT_SIZE: f64 = 8.5;
+    const LABEL_FONT_SIZE: f64 = 8.0;
     const VALUE_FONT_SIZE: f64 = 11.0;
-    const SINGLE_VALUE_FONT_SIZE: f64 = 13.0;
+    const SINGLE_VALUE_FONT_SIZE: f64 = 12.5;
     const SINGLE_ICON_TEXT_GAP_PT: f64 = 3.5;
-    const LABEL_ALPHA: f64 = 0.68;
+    const LABEL_ALPHA: f64 = 0.72;
     const VALUE_ALPHA: f64 = 1.0;
-    const DIVIDER_ALPHA: f64 = 0.28;
+    const DIVIDER_ALPHA: f64 = 0.3;
+    /// Reserved value slot for percentage metrics so item widths stay stable when the
+    /// remaining percentage crosses a digit boundary (9% <-> 10% <-> 100%).
+    const PERCENT_SLOT_TEXT: &str = "100%";
 
     const ICON_FROSTGAUGE: &[u8] = include_bytes!("../icons/tray-icon.png");
     const ICON_ANTIGRAVITY: &[u8] = include_bytes!("../icons/tray-antigravity.png");
@@ -628,11 +631,29 @@ mod macos_render {
         }
     }
 
+    /// Per-provider optical icon size. Dense glyphs (Codex, Qoder) are drawn slightly smaller
+    /// while thin or narrow glyphs (Grok, Kimi, OpenCode) are drawn slightly larger so every
+    /// provider icon carries the same visual weight in the menu bar.
     pub(super) fn provider_icon_size_pt(provider: &str) -> f64 {
-        if provider == PROVIDER_DSH {
-            DSH_ICON_SIZE_PT
-        } else {
-            ICON_SIZE_PT
+        match provider {
+            PROVIDER_DSH => DSH_ICON_SIZE_PT,
+            PROVIDER_CODEX => 14.0,
+            PROVIDER_QODER => 13.8,
+            PROVIDER_ANTIGRAVITY => 15.5,
+            PROVIDER_GROK => 16.0,
+            PROVIDER_KIMI => 16.0,
+            PROVIDER_MINIMAX => 15.5,
+            PROVIDER_OPENCODE => 16.0,
+            _ => ICON_SIZE_PT,
+        }
+    }
+
+    /// Horizontal optical offset (pt) for glyphs whose artwork sits off-centre inside the
+    /// square template canvas (Kimi's "K" leans right).
+    pub(super) fn provider_icon_x_offset_pt(provider: &str) -> f64 {
+        match provider {
+            PROVIDER_KIMI => -1.0,
+            _ => 0.0,
         }
     }
 
@@ -675,25 +696,32 @@ mod macos_render {
             return None;
         }
 
-        let label_font = unsafe { NSFont::systemFontOfSize_weight(LABEL_FONT_SIZE, NSFontWeightMedium) };
+        let label_font =
+            unsafe { NSFont::systemFontOfSize_weight(LABEL_FONT_SIZE, NSFontWeightSemibold) };
         let value_font = unsafe {
             NSFont::monospacedDigitSystemFontOfSize_weight(VALUE_FONT_SIZE, NSFontWeightSemibold)
         };
         let single_value_font = unsafe {
             NSFont::monospacedDigitSystemFontOfSize_weight(
                 SINGLE_VALUE_FONT_SIZE,
-                NSFontWeightMedium,
+                NSFontWeightSemibold,
             )
         };
         let label_color = NSColor::colorWithCalibratedWhite_alpha(0.0, LABEL_ALPHA);
         let value_color = NSColor::colorWithCalibratedWhite_alpha(0.0, VALUE_ALPHA);
         let divider_color = NSColor::colorWithCalibratedWhite_alpha(0.0, DIVIDER_ALPHA);
+        let pct_slot_width = make_attributed(PERCENT_SLOT_TEXT, &value_font, &value_color)
+            .size()
+            .width;
 
         struct MeasuredItem {
             icon_bytes: &'static [u8],
             icon_size_pt: f64,
+            icon_x_offset_pt: f64,
             label_attr: Option<Retained<NSAttributedString>>,
+            label_dx: f64,
             value_attr: Retained<NSAttributedString>,
+            value_dx: f64,
             text_width: f64,
             value_height: f64,
             gap_pt: f64,
@@ -701,15 +729,20 @@ mod macos_render {
 
         let mut measured_quota: Vec<MeasuredItem> = Vec::with_capacity(plan.quota_items.len());
         for item in &plan.quota_items {
+            let icon_size_pt = provider_icon_size_pt(item.provider);
+            let icon_x_offset_pt = provider_icon_x_offset_pt(item.provider);
             if item.label.is_empty() {
                 // Single-line compact style (e.g. DeepSeek whale + `¥12.34`) matching macOS menu bar.
                 let value_attr = make_attributed(&item.value, &single_value_font, &value_color);
                 let sz = value_attr.size();
                 measured_quota.push(MeasuredItem {
                     icon_bytes: provider_icon_bytes(item.provider),
-                    icon_size_pt: provider_icon_size_pt(item.provider),
+                    icon_size_pt,
+                    icon_x_offset_pt,
                     label_attr: None,
+                    label_dx: 0.0,
                     value_attr,
+                    value_dx: 0.0,
                     text_width: sz.width.ceil(),
                     value_height: sz.height,
                     gap_pt: SINGLE_ICON_TEXT_GAP_PT,
@@ -719,12 +752,22 @@ mod macos_render {
                 let value_attr = make_attributed(&item.value, &value_font, &value_color);
                 let lw = label_attr.size().width;
                 let vw = value_attr.size().width;
+                let is_percent = item.value.trim_end().ends_with('%');
+                let raw_slot = if is_percent {
+                    lw.max(vw).max(pct_slot_width)
+                } else {
+                    lw.max(vw)
+                };
+                let slot_w = raw_slot.ceil();
                 measured_quota.push(MeasuredItem {
                     icon_bytes: provider_icon_bytes(item.provider),
-                    icon_size_pt: provider_icon_size_pt(item.provider),
+                    icon_size_pt,
+                    icon_x_offset_pt,
                     label_attr: Some(label_attr),
+                    label_dx: ((slot_w - lw) / 2.0).max(0.0),
                     value_attr,
-                    text_width: lw.max(vw).ceil(),
+                    value_dx: ((slot_w - vw) / 2.0).max(0.0),
+                    text_width: slot_w,
                     value_height: 0.0,
                     gap_pt: ICON_TEXT_GAP_PT,
                 });
@@ -736,7 +779,10 @@ mod macos_render {
             let value_attr = make_attributed(&tok.value, &value_font, &value_color);
             let lw = label_attr.size().width;
             let vw = value_attr.size().width;
-            (label_attr, value_attr, lw.max(vw).ceil())
+            let slot_w = lw.max(vw).ceil();
+            let label_dx = ((slot_w - lw) / 2.0).max(0.0);
+            let value_dx = ((slot_w - vw) / 2.0).max(0.0);
+            (label_attr, label_dx, value_attr, value_dx, slot_w)
         });
 
         let mut total_width_pt = OUTER_PAD_PT * 2.0;
@@ -744,9 +790,9 @@ mod macos_render {
             if idx > 0 {
                 total_width_pt += ITEM_GAP_PT;
             }
-            total_width_pt += item.icon_size_pt + item.gap_pt + item.text_width;
+            total_width_pt += item.icon_size_pt + item.icon_x_offset_pt + item.gap_pt + item.text_width;
         }
-        if let Some((_, _, tok_w)) = &measured_tokens {
+        if let Some((_, _, _, _, tok_w)) = &measured_tokens {
             if measured_quota.is_empty() {
                 // Tokens-only mode: FrostGauge icon + stacked Tokens / value
                 total_width_pt += ICON_SIZE_PT + ICON_TEXT_GAP_PT + tok_w;
@@ -784,8 +830,8 @@ mod macos_render {
 
         let mut cursor_x = OUTER_PAD_PT;
         let icon_y = (BAR_HEIGHT_PT - ICON_SIZE_PT) / 2.0;
-        let label_y = 10.8;
-        let value_y = 0.5;
+        let label_y = 11.8;
+        let value_y = 0.3;
 
         for (idx, item) in measured_quota.iter().enumerate() {
             if idx > 0 {
@@ -795,7 +841,7 @@ mod macos_render {
             if let Some(icon_img) = load_nsimage(item.icon_bytes) {
                 icon_img.drawInRect_fromRect_operation_fraction(
                     NSRect::new(
-                        NSPoint::new(cursor_x, item_icon_y),
+                        NSPoint::new(cursor_x + item.icon_x_offset_pt, item_icon_y),
                         NSSize::new(item.icon_size_pt, item.icon_size_pt),
                     ),
                     NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)),
@@ -803,20 +849,20 @@ mod macos_render {
                     1.0,
                 );
             }
-            cursor_x += item.icon_size_pt + item.gap_pt;
+            cursor_x += item.icon_size_pt + item.icon_x_offset_pt + item.gap_pt;
             if let Some(label_attr) = &item.label_attr {
-                label_attr.drawAtPoint(NSPoint::new(cursor_x, label_y));
+                label_attr.drawAtPoint(NSPoint::new(cursor_x + item.label_dx, label_y));
                 item.value_attr
-                    .drawAtPoint(NSPoint::new(cursor_x, value_y));
+                    .drawAtPoint(NSPoint::new(cursor_x + item.value_dx, value_y));
             } else {
-                let centered_y = ((BAR_HEIGHT_PT - item.value_height) / 2.0 + 0.5).max(0.0);
+                let centered_y = ((BAR_HEIGHT_PT - item.value_height) / 2.0 + 0.4).max(0.0);
                 item.value_attr
                     .drawAtPoint(NSPoint::new(cursor_x, centered_y));
             }
             cursor_x += item.text_width;
         }
 
-        if let Some((label_attr, value_attr, _tok_w)) = measured_tokens {
+        if let Some((label_attr, label_dx, value_attr, value_dx, _tok_w)) = measured_tokens {
             if measured_quota.is_empty() {
                 if let Some(icon_img) = load_nsimage(ICON_FROSTGAUGE) {
                     icon_img.drawInRect_fromRect_operation_fraction(
@@ -839,8 +885,8 @@ mod macos_render {
                 ));
                 cursor_x += DIVIDER_WIDTH_PT + DIVIDER_GAP_PT;
             }
-            label_attr.drawAtPoint(NSPoint::new(cursor_x, label_y));
-            value_attr.drawAtPoint(NSPoint::new(cursor_x, value_y));
+            label_attr.drawAtPoint(NSPoint::new(cursor_x + label_dx, label_y));
+            value_attr.drawAtPoint(NSPoint::new(cursor_x + value_dx, value_y));
         }
 
         ctx.flushGraphics();
@@ -1455,12 +1501,39 @@ mod tests {
     #[test]
     fn dsh_icon_draws_larger_to_match_other_provider_icons() {
         assert_eq!(macos_render::provider_icon_size_pt(PROVIDER_CLAUDE), 15.0);
-        assert_eq!(macos_render::provider_icon_size_pt(PROVIDER_CODEX), 15.0);
         assert_eq!(macos_render::provider_icon_size_pt(PROVIDER_DSH), 18.5);
         assert!(
             macos_render::provider_icon_size_pt(PROVIDER_DSH)
                 > macos_render::provider_icon_size_pt(PROVIDER_CLAUDE)
         );
+        // Optical balancing: dense glyphs shrink slightly, thin/narrow glyphs grow slightly.
+        assert!(macos_render::provider_icon_size_pt(PROVIDER_CODEX) < 15.0);
+        assert!(macos_render::provider_icon_size_pt(PROVIDER_QODER) < 15.0);
+        assert!(macos_render::provider_icon_size_pt(PROVIDER_GROK) > 15.0);
+        assert!(macos_render::provider_icon_size_pt(PROVIDER_KIMI) > 15.0);
+        assert!(macos_render::provider_icon_x_offset_pt(PROVIDER_KIMI) < 0.0);
+        assert_eq!(macos_render::provider_icon_x_offset_pt(PROVIDER_CLAUDE), 0.0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn menu_bar_item_width_is_stable_across_percent_digit_counts() {
+        let render_width = |value: &str| {
+            let plan = TrayRenderPlan {
+                quota_items: vec![TrayQuotaItem {
+                    provider: PROVIDER_CLAUDE,
+                    label: "Weekly".to_string(),
+                    value: value.to_string(),
+                }],
+                tokens: None,
+            };
+            macos_render::render_macos_tray_rgba(&plan).map(|(_, w, _)| w)
+        };
+        let w8 = render_width("8%").expect("render 8%");
+        let w82 = render_width("82%").expect("render 82%");
+        let w100 = render_width("100%").expect("render 100%");
+        assert_eq!(w8, w82, "1-digit vs 2-digit percentage must not resize the status item");
+        assert_eq!(w82, w100, "2-digit vs 3-digit percentage must not resize the status item");
     }
 
     #[cfg(target_os = "macos")]

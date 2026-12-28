@@ -5,12 +5,12 @@
 //! pool health counters, and a "Details" button that opens the full FrostGauge window.
 
 use crate::pty_quota::{AccountBalance, QuotaGroup, QuotaSnapshot, QuotaWindow};
-use crate::storage::{AccountProfile, ACCOUNT_PROVIDERS};
+use crate::storage::AccountProfile;
 use serde::Serialize;
 
 /// Fixed logical width of the tray panel window.
 pub const TRAY_PANEL_WIDTH: f64 = 420.0;
-pub const TRAY_PANEL_MIN_HEIGHT: f64 = 180.0;
+pub const TRAY_PANEL_MIN_HEIGHT: f64 = 160.0;
 pub const TRAY_PANEL_MAX_HEIGHT: f64 = 620.0;
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,18 +213,22 @@ pub fn compute_tray_panel_height(account_count: usize, group_count: usize) -> f6
     if account_count == 0 {
         return 252.0;
     }
-    let base = 55.0 + 12.0; // footer + list paddings
+    let base = 55.0 + 16.0; // footer + list paddings
     let rows = account_count as f64 * 61.0;
-    let groups = group_count as f64 * 31.0;
+    let groups = group_count as f64 * 40.0;
     (base + rows + groups).clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT)
 }
 
-/// Count distinct account providers (claude/codex/antigravity) present in the pool.
+/// Count distinct providers (pool accounts and default provider rows) present in the panel.
 pub fn count_provider_groups(accounts: &[TrayPanelAccount]) -> usize {
-    ACCOUNT_PROVIDERS
-        .iter()
-        .filter(|pid| accounts.iter().any(|a| a.provider == **pid))
-        .count()
+    let mut seen: Vec<&str> = Vec::new();
+    for acc in accounts {
+        let provider = acc.provider.as_str();
+        if !seen.contains(&provider) {
+            seen.push(provider);
+        }
+    }
+    seen.len()
 }
 
 #[cfg(test)]
@@ -434,5 +438,18 @@ mod tests {
         });
         assert_eq!(count_provider_groups(std::slice::from_ref(&acc)), 1);
         assert_eq!(count_provider_groups(&[]), 0);
+        // Default provider rows for other providers count as their own groups.
+        let mut dsh_snap = mk_snapshot(None, None);
+        dsh_snap.provider = "dsh".to_string();
+        dsh_snap.groups.clear();
+        dsh_snap.balance = Some(AccountBalance {
+            recharge: vec![crate::pty_quota::Wallet {
+                currency: "CNY".to_string(),
+                balance: "7.87".to_string(),
+            }],
+            bonus: vec![],
+        });
+        let dsh_row = build_default_provider_account("dsh", &dsh_snap, false, None);
+        assert_eq!(count_provider_groups(&[acc, dsh_row]), 2);
     }
 }

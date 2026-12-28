@@ -228,7 +228,12 @@
       const bonus = Array.isArray(acc.balance.bonus) ? acc.balance.bonus : [];
       if (recharge.length || bonus.length) {
         try {
-          balanceText = window.formatWallets(recharge) || window.formatWallets(bonus) || "—";
+          // Match the menu bar / tray semantics: total = recharge + bonus per currency.
+          const total =
+            typeof window.formatWalletTotal === "function"
+              ? window.formatWalletTotal(acc.balance)
+              : null;
+          balanceText = total || window.formatWallets(recharge) || window.formatWallets(bonus) || "—";
         } catch (_) {
           balanceText = "—";
         }
@@ -387,7 +392,9 @@
         const icon = PROVIDER_ICONS[pid] || PROVIDER_ICONS.claude;
         return `<section class="tp-group" data-provider="${escapeHtml(pid)}">
           <header class="tp-group-head">
-            <img class="tp-group-icon" src="${icon}" width="14" height="14" alt="" />
+            <span class="tp-group-icon-well" aria-hidden="true">
+              <img class="tp-group-icon is-${escapeHtml(pid)}" src="${icon}" width="15" height="15" alt="" />
+            </span>
             <span class="tp-group-name">${escapeHtml(PROVIDER_LABELS[pid] || pid)}</span>
             <span class="tp-group-count">${items.length}</span>
           </header>
@@ -397,11 +404,23 @@
       .join("");
   }
 
+  function updateListScrollState() {
+    const list = $("tp-list");
+    if (!list) return;
+    const scrollable = list.scrollHeight > list.clientHeight + 1;
+    list.classList.toggle("is-scrollable", scrollable);
+    list.classList.toggle("at-top", list.scrollTop <= 1);
+    list.classList.toggle(
+      "at-bottom",
+      list.scrollTop + list.clientHeight >= list.scrollHeight - 1,
+    );
+  }
+
   function syncWindowHeight() {
     const shell = $("tp-shell");
     if (!shell) return;
     const desired = Math.ceil(shell.scrollHeight);
-    const clamped = Math.max(180, Math.min(620, desired));
+    const clamped = Math.max(160, Math.min(620, desired));
     const current = Math.round(window.innerHeight || 0);
     if (Math.abs(clamped - current) < 1) return;
     invoke("resize_tray_panel", { height: clamped }).catch(() => {});
@@ -410,7 +429,11 @@
   function scheduleHeightSync() {
     requestAnimationFrame(() => {
       syncWindowHeight();
-      setTimeout(syncWindowHeight, 140);
+      updateListScrollState();
+      setTimeout(() => {
+        syncWindowHeight();
+        updateListScrollState();
+      }, 140);
     });
   }
 
@@ -434,7 +457,8 @@
     themeBtn.title = themeTitle;
     themeBtn.setAttribute("aria-label", themeTitle);
 
-    $("tp-list").innerHTML = renderList(payload, dict);
+    const list = $("tp-list");
+    list.innerHTML = renderList(payload, dict);
     $("tp-details-text").textContent = dict.details;
 
     $("tp-shell").classList.add("ready");
@@ -484,6 +508,7 @@
     });
 
     window.addEventListener("resize", () => syncWindowHeight());
+    $("tp-list").addEventListener("scroll", updateListScrollState, { passive: true });
 
     if (window.matchMedia) {
       const mq = window.matchMedia("(prefers-reduced-transparency: reduce)");

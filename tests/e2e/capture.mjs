@@ -121,7 +121,111 @@ const trayPanelAccounts = [
   { id: "provider:dsh", provider: "dsh", label: "", is_default: true, enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: null, five_hour: null, balance: { recharge: [{ currency: "CNY", balance: "7.87" }], bonus: [] } },
 ];
 
-const trayPanelMock = (theme, language, frosted = true) => ({
+const mkPanelAccount = (provider, label, opts = {}) => {
+  const {
+    id = `${provider}:${label || "default"}`,
+    enabled = true,
+    main = false,
+    is_default = false,
+    refreshing = false,
+    lastError = null,
+    weekly = null,
+    five = null,
+    balance = null,
+    fetchedAt = now,
+  } = opts;
+  return {
+    id,
+    provider,
+    label,
+    is_default,
+    enabled,
+    main,
+    refreshing,
+    last_error: lastError,
+    last_attempt_at: now,
+    fetched_at: fetchedAt,
+    weekly:
+      weekly == null
+        ? null
+        : { remaining_percent: weekly[0], resets_in: weekly[1] },
+    five_hour: five == null ? null : { remaining_percent: five[0], resets_in: five[1] },
+    balance,
+  };
+};
+
+const compactPanelAccounts = [
+  mkPanelAccount("claude", "Work", {
+    id: "claude:work",
+    main: true,
+    weekly: [82, "3d 4h"],
+    five: [46, "2h 15m"],
+  }),
+];
+
+const fullPanelAccounts = [
+  mkPanelAccount("claude", "", {
+    id: "provider:claude",
+    is_default: true,
+    weekly: [64, "5d 2h"],
+    five: [30, "3h 12m"],
+  }),
+  mkPanelAccount("claude", "Personal (Plus) Enterprise Workspace", {
+    id: "claude:enterprise",
+    main: true,
+    weekly: [100, "6d 23h"],
+    five: [8, "45m"],
+  }),
+  mkPanelAccount("codex", "", {
+    id: "provider:codex",
+    is_default: true,
+    weekly: [92, "4d 8h"],
+    five: [55, "1h 30m"],
+  }),
+  mkPanelAccount("codex", "Old", {
+    id: "codex:old",
+    enabled: false,
+    weekly: [60, "2d 1h"],
+  }),
+  mkPanelAccount("antigravity", "", {
+    id: "provider:antigravity",
+    is_default: true,
+    weekly: [40, "6h 45m"],
+    five: [59, "27m"],
+  }),
+  mkPanelAccount("antigravity", "jqbuilds", {
+    id: "antigravity:jqbuilds",
+    weekly: [15, "18h 29m"],
+    five: [100, "5h"],
+  }),
+  mkPanelAccount("antigravity", "mmjjqq", {
+    id: "antigravity:mmjjqq",
+    weekly: [3, "22h 31m"],
+    five: [100, "4h 58m"],
+  }),
+  mkPanelAccount("antigravity", "Agy Work", {
+    id: "antigravity:login",
+    lastError: "Not signed in. Run agy login.",
+    fetchedAt: null,
+  }),
+  mkPanelAccount("grok", "", { id: "provider:grok", is_default: true, weekly: [94, "3d 2h"] }),
+  mkPanelAccount("kimi", "", { id: "provider:kimi", is_default: true, weekly: [63, "5d 4h"] }),
+  mkPanelAccount("minimax", "", { id: "provider:minimax", is_default: true, weekly: [78, "2d 9h"] }),
+  mkPanelAccount("codebuddy", "", { id: "provider:codebuddy", is_default: true, weekly: [55, "4d 1h"] }),
+  mkPanelAccount("qoder", "", { id: "provider:qoder", is_default: true, weekly: [77, "14d 2h"] }),
+  mkPanelAccount("trae", "", { id: "provider:trae", is_default: true, weekly: [44, "6d 12h"] }),
+  mkPanelAccount("commandcode", "", { id: "provider:commandcode", is_default: true, weekly: [88, "3d 5h"] }),
+  mkPanelAccount("workbuddy", "", { id: "provider:workbuddy", is_default: true, weekly: [20, "1d 3h"] }),
+  mkPanelAccount("doubaowork", "", { id: "provider:doubaowork", is_default: true, weekly: [0, "9h 15m"] }),
+  mkPanelAccount("dsh", "", {
+    id: "provider:dsh",
+    is_default: true,
+    balance: { recharge: [{ currency: "CNY", balance: "7.87" }], bonus: [{ currency: "CNY", balance: "2.00" }] },
+  }),
+  mkPanelAccount("opencode", "", { id: "provider:opencode", is_default: true, weekly: [71, "2d 4h"] }),
+];
+
+const trayPanelMock = (theme, language, frosted = true, accounts = trayPanelAccounts) => ({
   platform: "MacIntel",
   language,
   initialSettings: { theme, frosted_glass: false },
@@ -134,7 +238,7 @@ const trayPanelMock = (theme, language, frosted = true) => ({
     updated_at: now,
     next_refresh_at: accountsNextRefreshAt,
     auto_refresh_minutes: 30,
-    accounts: trayPanelAccounts,
+    accounts,
   },
 });
 
@@ -156,6 +260,8 @@ const scenarios = [
   { name: "overview-30d-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: '#analytics-card .range-btn[data-range="last_30d"]', wait: "#analytics-card .capsule-chart-svg" },
   { name: "overview-30d-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: '#analytics-card .range-btn[data-range="last_30d"]', wait: "#analytics-card .capsule-chart-svg" },
   { name: "settings-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-settings", wait: "#view-settings:not(.hidden)" },
+  { name: "settings-menubar-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false, tray_quota_providers: ["codex", "claude", "minimax"], show_tray_tokens: true } }, click: "#nav-settings", click2: "#tab-settings-menubar", wait: "#tray-preview-strip .tray-preview-item" },
+  { name: "settings-menubar-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, tray_quota_providers: ["codex", "claude", "minimax"], show_tray_tokens: true } }, click: "#nav-settings", click2: "#tab-settings-menubar", wait: "#tray-preview-strip .tray-preview-item" },
   { name: "models-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } }, click: "#nav-models", wait: "#pools-card .card-head, #pools-card .pool-box" },
   { name: "models-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: "#nav-models", wait: "#pools-card .card-head, #pools-card .pool-box" },
   { name: "requests-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, click: "#nav-requests", wait: "#req-table-card table, #req-table-card .req-empty" },
@@ -167,10 +273,15 @@ const scenarios = [
   { name: "toast-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } }, evalBefore: `window.__VIBEBAR_E2E_EMIT_QUOTA_ALERT__({ is_test: true, items: [{ severity: "critical", threshold_percent: 5, remaining_percent: 3.8, provider: "codex", group_name: "Codex", window: "weekly", resets_in: "1h 42m" }] })` },
   { name: "accounts-light-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
   { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
-  { name: "tray-panel-light-zh-420x600", page: "tray-panel.html", viewport: { width: 420, height: 600 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true) },
-  { name: "tray-panel-dark-zh-420x600", page: "tray-panel.html", viewport: { width: 420, height: 600 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true) },
-  { name: "tray-panel-light-en-420x600", page: "tray-panel.html", viewport: { width: 420, height: 600 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "en", true) },
-  { name: "tray-panel-solid-dark-zh-420x600", page: "tray-panel.html", viewport: { width: 420, height: 600 }, wallpaper: "#0f1622", mock: trayPanelMock("dark", "zh", false) },
+  { name: "tray-panel-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true) },
+  { name: "tray-panel-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true) },
+  { name: "tray-panel-light-en", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "en", true) },
+  { name: "tray-panel-solid-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: "#0f1622", mock: trayPanelMock("dark", "zh", false) },
+  { name: "tray-panel-compact-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 420 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true, compactPanelAccounts) },
+  { name: "tray-panel-compact-dark-en", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 420 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "en", true, compactPanelAccounts) },
+  { name: "tray-panel-full-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true, fullPanelAccounts) },
+  { name: "tray-panel-full-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true, fullPanelAccounts) },
+  { name: "tray-panel-full-dark-zh-bottom", page: "tray-panel.html", autoHeight: true, scrollListBottom: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true, fullPanelAccounts) },
 ];
 
 for (const sc of scenarios) {
@@ -208,6 +319,23 @@ async function main() {
               document.documentElement.style.background = bg;
             }, sc.wallpaper);
             await page.waitForTimeout(120);
+          }
+          if (sc.scrollListBottom) {
+            await page.evaluate(() => {
+              const list = document.getElementById("tp-list");
+              if (list) list.scrollTop = list.scrollHeight;
+            });
+            await page.waitForTimeout(120);
+          }
+          if (sc.autoHeight) {
+            const h = await page.evaluate(() => {
+              const shell = document.getElementById("tp-shell");
+              return shell ? Math.ceil(shell.getBoundingClientRect().height) : 0;
+            });
+            if (h > 0) {
+              await page.setViewportSize({ width: sc.viewport.width, height: h });
+              await page.waitForTimeout(160);
+            }
           }
         } else {
           await page.waitForSelector("#view-overview:not(.hidden), #app .sidebar", { timeout: 15000 });

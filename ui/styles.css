@@ -3538,9 +3538,38 @@ html[data-theme="dark"] .tray-preview-strip {
 }
 
 .tray-preview-icon svg {
-  width: 15px;
-  height: 15px;
+  width: 100%;
+  height: 100%;
   display: block;
+}
+
+/* Optical icon sizing mirrors the native macOS menu bar renderer. */
+.tray-preview-item[data-preview-provider="codex"] .tray-preview-icon,
+.tray-preview-item[data-preview-provider="qoder"] .tray-preview-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.tray-preview-item[data-preview-provider="grok"] .tray-preview-icon,
+.tray-preview-item[data-preview-provider="kimi"] .tray-preview-icon,
+.tray-preview-item[data-preview-provider="opencode"] .tray-preview-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.tray-preview-item[data-preview-provider="antigravity"] .tray-preview-icon,
+.tray-preview-item[data-preview-provider="minimax"] .tray-preview-icon {
+  width: 15.5px;
+  height: 15.5px;
+}
+
+.tray-preview-item[data-preview-provider="dsh"] .tray-preview-icon {
+  width: 18.5px;
+  height: 18.5px;
+}
+
+.tray-preview-item[data-preview-provider="kimi"] {
+  gap: 3.5px;
 }
 
 .tray-preview-stack {
@@ -3553,9 +3582,9 @@ html[data-theme="dark"] .tray-preview-strip {
 }
 
 .tray-preview-k {
-  font-size: 8.5px;
-  font-weight: 500;
-  opacity: 0.68;
+  font-size: 8px;
+  font-weight: 600;
+  opacity: 0.72;
   letter-spacing: 0.01em;
 }
 
@@ -3575,8 +3604,8 @@ html[data-theme="dark"] .tray-preview-strip {
 }
 
 .tray-preview-value-only {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -3590,7 +3619,7 @@ html[data-theme="dark"] .tray-preview-strip {
   width: 1px;
   height: 14px;
   background: currentColor;
-  opacity: 0.25;
+  opacity: 0.3;
   flex-shrink: 0;
   margin: 0 -2px;
 }
@@ -7872,11 +7901,14 @@ body {
 }
 
 .tray-preview-k {
-  font-size: 9.5px;
+  font-size: 9px;
+  font-weight: 600;
+  opacity: 0.72;
 }
 
 .tray-preview-v {
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .tray-provider-chips {

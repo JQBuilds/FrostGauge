@@ -1,5 +1,5 @@
 /* ============================================================================
-   TRAY PANEL — macOS-style liquid glass flyout for the multi-account pool
+   TRAY PANEL — macOS-style liquid glass flyout for the menu bar / taskbar pool
    Loaded by tray-panel.html. Works with native NSVisualEffectView "Popover"
    vibrancy when data-frosted="on" (translucent surfaces) and falls back to a
    solid glacier gradient when frosted glass is off / Reduce Transparency is on.
@@ -15,30 +15,33 @@
 html[data-theme="light"] {
   color-scheme: light;
   --tp-ink: #0f172a;
-  --tp-ink-2: #465267;
-  --tp-ink-3: #6b778b;
-  --tp-panel-bg: rgba(244, 248, 255, 0.56);
-  --tp-panel-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 34%);
-  --tp-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.34), 0 18px 42px rgba(15, 35, 80, 0.2);
-  --tp-tile-bg: rgba(255, 255, 255, 0.5);
-  --tp-tile-border: rgba(255, 255, 255, 0.72);
-  --tp-tile-inner: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --tp-ink-2: #3d495c;
+  --tp-ink-3: #5e6a7d;
+  --tp-panel-bg: rgba(246, 249, 255, 0.6);
+  --tp-panel-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 32%);
+  --tp-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 18px 42px rgba(15, 35, 80, 0.22);
+  --tp-tile-bg: rgba(255, 255, 255, 0.54);
+  --tp-tile-border: rgba(255, 255, 255, 0.78);
+  --tp-tile-inner: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --tp-tile-shadow: 0 4px 12px rgba(30, 64, 120, 0.07);
-  --tp-divider: rgba(15, 23, 42, 0.075);
-  --tp-row-hover: rgba(255, 255, 255, 0.42);
-  --tp-track: rgba(15, 23, 42, 0.085);
+  --tp-divider: rgba(15, 23, 42, 0.085);
+  --tp-row-hover: rgba(255, 255, 255, 0.48);
+  --tp-track: rgba(15, 23, 42, 0.095);
   --tp-accent: #2563eb;
-  --tp-accent-soft: rgba(37, 99, 235, 0.13);
-  --tp-green: #16a34a;
+  --tp-accent-soft: rgba(37, 99, 235, 0.12);
+  --tp-green: #15803d;
+  --tp-green-bar: #22c55e;
   --tp-green-soft: rgba(22, 163, 74, 0.14);
-  --tp-amber: #d97706;
+  --tp-amber: #f59e0b;
+  --tp-amber-ink: #b45309;
   --tp-amber-soft: rgba(245, 158, 11, 0.16);
   --tp-red: #dc2626;
+  --tp-red-bar: #ef4444;
   --tp-red-soft: rgba(220, 38, 38, 0.12);
-  --tp-btn-bg: rgba(255, 255, 255, 0.56);
-  --tp-btn-border: rgba(255, 255, 255, 0.74);
-  --tp-btn-hover: rgba(255, 255, 255, 0.88);
+  --tp-btn-bg: rgba(255, 255, 255, 0.58);
+  --tp-btn-border: rgba(255, 255, 255, 0.78);
+  --tp-btn-hover: rgba(255, 255, 255, 0.9);
   --tp-btn-ink: #2b3648;
   --tp-cta-bg: linear-gradient(180deg, #2f6ff0, #1d55d6);
   --tp-cta-hover: linear-gradient(180deg, #3b7bf7, #2360e4);
@@ -49,30 +52,33 @@ html[data-theme="light"] {
 html[data-theme="dark"] {
   color-scheme: dark;
   --tp-ink: #f1f5f9;
-  --tp-ink-2: #bcc8d8;
-  --tp-ink-3: #8a97ab;
-  --tp-panel-bg: rgba(17, 23, 34, 0.58);
-  --tp-panel-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 36%);
-  --tp-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 20px 48px rgba(0, 0, 0, 0.45);
-  --tp-tile-bg: rgba(255, 255, 255, 0.065);
-  --tp-tile-border: rgba(255, 255, 255, 0.11);
-  --tp-tile-inner: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --tp-ink-2: #c2cedd;
+  --tp-ink-3: #8f9cb0;
+  --tp-panel-bg: rgba(17, 23, 34, 0.6);
+  --tp-panel-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0) 36%);
+  --tp-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 20px 48px rgba(0, 0, 0, 0.48);
+  --tp-tile-bg: rgba(255, 255, 255, 0.07);
+  --tp-tile-border: rgba(255, 255, 255, 0.12);
+  --tp-tile-inner: inset 0 1px 0 rgba(255, 255, 255, 0.11);
   --tp-tile-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-  --tp-divider: rgba(255, 255, 255, 0.085);
+  --tp-divider: rgba(255, 255, 255, 0.09);
   --tp-row-hover: rgba(255, 255, 255, 0.055);
-  --tp-track: rgba(255, 255, 255, 0.11);
+  --tp-track: rgba(255, 255, 255, 0.115);
   --tp-accent: #60a5fa;
   --tp-accent-soft: rgba(96, 165, 250, 0.18);
   --tp-green: #34d399;
+  --tp-green-bar: #34d399;
   --tp-green-soft: rgba(52, 211, 153, 0.16);
   --tp-amber: #fbbf24;
+  --tp-amber-ink: #fbbf24;
   --tp-amber-soft: rgba(251, 191, 36, 0.16);
   --tp-red: #f87171;
+  --tp-red-bar: #f87171;
   --tp-red-soft: rgba(248, 113, 113, 0.16);
-  --tp-btn-bg: rgba(255, 255, 255, 0.08);
-  --tp-btn-border: rgba(255, 255, 255, 0.12);
-  --tp-btn-hover: rgba(255, 255, 255, 0.15);
+  --tp-btn-bg: rgba(255, 255, 255, 0.085);
+  --tp-btn-border: rgba(255, 255, 255, 0.13);
+  --tp-btn-hover: rgba(255, 255, 255, 0.16);
   --tp-btn-ink: #dbe4f0;
   --tp-cta-bg: linear-gradient(180deg, #3b82f6, #2563eb);
   --tp-cta-hover: linear-gradient(180deg, #4b90fb, #2f70f2);
@@ -171,31 +177,105 @@ button:focus-visible {
   display: none;
 }
 
+/* Soft edge fades when the provider list is scrollable, so clipped rows read as
+   scrollable content instead of a hard cut against the footer. */
+.tp-list.is-scrollable.at-top:not(.at-bottom) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
+}
+
+.tp-list.is-scrollable.at-bottom:not(.at-top) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 100%);
+}
+
+.tp-list.is-scrollable:not(.at-top):not(.at-bottom) {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 14px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 14px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+.tp-group {
+  position: relative;
+}
+
 .tp-group + .tp-group {
-  border-top: 1px solid var(--tp-divider);
-  margin-top: 4px;
-  padding-top: 4px;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+
+.tp-group + .tp-group::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--tp-divider) 12%,
+    var(--tp-divider) 88%,
+    transparent
+  );
 }
 
 .tp-group-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 10px 5px;
+  gap: 8px;
+  padding: 6px 8px 5px;
+}
+
+.tp-group-icon-well {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tp-tile-bg);
+  border: 1px solid var(--tp-tile-border);
+  box-shadow: var(--tp-tile-inner);
 }
 
 .tp-group-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
+  display: block;
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
   border-radius: 4px;
 }
 
+.tp-group-icon.is-dsh {
+  width: 16px;
+  height: 16px;
+}
+
+.tp-group-icon.is-opencode {
+  width: 14px;
+  height: 14px;
+}
+
 .tp-group-name {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--tp-ink-2);
   letter-spacing: 0.01em;
+  line-height: 1.2;
+  min-width: 0;
 }
 
 .tp-group-count {
@@ -203,27 +283,29 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   min-width: 20px;
-  height: 20px;
+  height: 18px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--tp-tile-bg);
-  border: 1px solid var(--tp-tile-border);
+  background: var(--tp-track);
   color: var(--tp-ink-3);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .tp-group-body {
   display: flex;
   flex-direction: column;
+  padding: 0 2px;
 }
 
 .tp-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px 10px;
+  padding: 9px 8px 10px;
   border-radius: 12px;
   transition: background-color 120ms ease;
 }
@@ -233,7 +315,7 @@ button:focus-visible {
 }
 
 .tp-row.is-disabled {
-  opacity: 0.58;
+  opacity: 0.55;
 }
 
 .tp-row-main {
@@ -247,7 +329,9 @@ button:focus-visible {
 .tp-row-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 3px;
   min-width: 0;
 }
 
@@ -298,21 +382,23 @@ button:focus-visible {
 }
 
 .tp-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.015em;
+  line-height: 1.25;
   color: var(--tp-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 150px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tp-badge-main {
   flex: none;
   height: 18px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--tp-accent-soft);
   color: var(--tp-accent);
   font-size: 10.5px;
@@ -320,14 +406,16 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .tp-row-state {
   flex: none;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--tp-ink-3);
   white-space: nowrap;
+  line-height: 1.3;
 }
 
 .tp-row-state.is-ok {
@@ -337,7 +425,7 @@ button:focus-visible {
 .tp-row-state.is-tight,
 .tp-row-state.is-needs-login,
 .tp-row-state.is-idle {
-  color: var(--tp-amber);
+  color: var(--tp-amber-ink);
 }
 
 .tp-row-state.is-exhausted,
@@ -351,10 +439,10 @@ button:focus-visible {
 
 .tp-row-resets {
   font-size: 12px;
+  line-height: 1.4;
   color: var(--tp-ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -364,7 +452,7 @@ button:focus-visible {
 
 .tp-row-meters {
   flex: none;
-  width: 150px;
+  width: 154px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -378,10 +466,10 @@ button:focus-visible {
 
 .tp-meter-k {
   flex: none;
-  width: 20px;
+  width: 18px;
   text-align: right;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--tp-ink-3);
   line-height: 1;
 }
@@ -398,7 +486,7 @@ button:focus-visible {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--tp-green);
+  background: var(--tp-green-bar);
   transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -407,7 +495,7 @@ button:focus-visible {
 }
 
 .tp-meter-fill.is-exhausted {
-  background: var(--tp-red);
+  background: var(--tp-red-bar);
 }
 
 .tp-meter-fill.is-disabled,
@@ -417,17 +505,18 @@ button:focus-visible {
 
 .tp-meter-v {
   flex: none;
-  width: 38px;
+  width: 40px;
   text-align: right;
   font-size: 13px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--tp-ink);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
 .tp-meter-v.is-tight {
-  color: var(--tp-amber);
+  color: var(--tp-amber-ink);
 }
 
 .tp-meter-v.is-exhausted {
@@ -445,14 +534,16 @@ button:focus-visible {
   align-items: flex-end;
   gap: 2px;
   min-width: 0;
-  max-width: 150px;
+  max-width: 154px;
 }
 
 .tp-balance-val {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 750;
+  letter-spacing: -0.01em;
   color: var(--tp-ink);
   font-variant-numeric: tabular-nums;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -468,7 +559,7 @@ button:focus-visible {
   width: 100%;
   text-align: right;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--tp-ink-3);
 }
 
@@ -479,7 +570,7 @@ button:focus-visible {
   align-items: center;
   text-align: center;
   gap: 7px;
-  padding: 22px 24px 22px;
+  padding: 24px 24px 24px;
 }
 
 .tp-empty-icon {
@@ -506,7 +597,7 @@ button:focus-visible {
   font-size: 12.5px;
   color: var(--tp-ink-3);
   line-height: 1.5;
-  max-width: 280px;
+  max-width: 286px;
 }
 
 .tp-empty-btn {
@@ -538,7 +629,7 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px 12px;
+  padding: 10px 12px 12px;
   border-top: 1px solid var(--tp-divider);
 }
 
@@ -604,14 +695,16 @@ html[data-theme="dark"] .tp-theme-btn .tp-icon-moon {
   flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
+  min-width: 88px;
   height: 32px;
-  padding: 0 12px 0 18px;
+  padding: 0 12px 0 16px;
   border-radius: 999px;
   border: none;
   background: var(--tp-cta-bg);
   color: var(--tp-cta-ink);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 650;
   letter-spacing: -0.005em;
   cursor: pointer;

@@ -2197,6 +2197,245 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
   });
 
+  it("keeps long tray panel names untruncated, sums balances and stabilizes column widths", async () => {
+    const now = new Date().toISOString();
+    const longName = "Personal (Plus) Enterprise Workspace Account";
+    const mkAcc = (provider, label, opts = {}) => ({
+      id: `${provider}:${label}`,
+      provider,
+      label,
+      config_dir: "/tmp/account",
+      enabled: true,
+      main: false,
+      is_default: false,
+      refreshing: false,
+      last_error: null,
+      last_attempt_at: now,
+      fetched_at: now,
+      weekly: null,
+      five_hour: null,
+      balance: null,
+      ...opts,
+    });
+    const payload = {
+      seq: 1,
+      language: "zh",
+      theme: "light",
+      resolved_theme: "light",
+      frosted: true,
+      updated_at: now,
+      next_refresh_at: null,
+      auto_refresh_minutes: 30,
+      accounts: [
+        mkAcc("claude", longName, {
+          id: "claude:long",
+          main: true,
+          weekly: { remaining_percent: 100, resets_in: "6d 23h" },
+          five_hour: { remaining_percent: 8, resets_in: "45m" },
+        }),
+        mkAcc("claude", "Tiny", {
+          id: "claude:tiny",
+          weekly: { remaining_percent: 8, resets_in: "3h" },
+        }),
+        mkAcc("claude", "Mid", {
+          id: "claude:mid",
+          weekly: { remaining_percent: 82, resets_in: "2d" },
+          five_hour: { remaining_percent: 46, resets_in: "1h" },
+        }),
+        mkAcc("dsh", "", {
+          id: "provider:dsh",
+          is_default: true,
+          balance: {
+            recharge: [{ currency: "CNY", balance: "7.87" }],
+            bonus: [{ currency: "CNY", balance: "2.00" }],
+          },
+        }),
+      ],
+    };
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 420, height: 620 }, {
+      platform: "MacIntel",
+      language: "zh",
+      trayPanelState: payload,
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+
+      // Long account names wrap onto multiple lines instead of being ellipsized.
+      const longRow = await page.$eval('#tp-list .tp-row[data-account-id="claude:long"] .tp-row-name', (el) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent,
+          whiteSpace: cs.whiteSpace,
+          textOverflow: cs.textOverflow,
+          overflow: cs.overflow,
+          height: el.getBoundingClientRect().height,
+          overflows: el.scrollWidth > el.clientWidth + 1,
+        };
+      });
+      assert.equal(longRow.text, longName);
+      assert.equal(longRow.whiteSpace, "normal");
+      assert.notEqual(longRow.textOverflow, "ellipsis");
+      assert.equal(longRow.overflows, false);
+      assert.ok(longRow.height >= 32, `long name should wrap to >=2 lines, got height ${longRow.height}`);
+
+      // Column widths stay identical whether the percentage has 1, 2 or 3 digits.
+      const metrics = await page.$$eval("#tp-list .tp-row", (rows) =>
+        rows
+          .filter((row) => row.querySelector(".tp-meter"))
+          .map((row) => ({
+            pcts: Array.from(row.querySelectorAll(".tp-meter-v")).map((el) => ({
+              text: el.textContent,
+              width: Math.round(el.getBoundingClientRect().width),
+            })),
+            meterWidth: Math.round(row.querySelector(".tp-row-meters").getBoundingClientRect().width),
+            barWidth: Math.round(row.querySelector(".tp-meter-bar").getBoundingClientRect().width),
+          })),
+      );
+      const allPctWidths = new Set(metrics.flatMap((m) => m.pcts.map((p) => p.width)));
+      const allMeterWidths = new Set(metrics.map((m) => m.meterWidth));
+      const allBarWidths = new Set(metrics.map((m) => m.barWidth));
+      assert.equal(allPctWidths.size, 1, `percentage column widths drifted: ${JSON.stringify(metrics)}`);
+      assert.equal(allMeterWidths.size, 1, `meter column widths drifted: ${JSON.stringify(metrics)}`);
+      assert.equal(allBarWidths.size, 1, `progress bar widths drifted: ${JSON.stringify(metrics)}`);
+      const pctTexts = metrics.flatMap((m) => m.pcts.map((p) => p.text));
+      assert.ok(pctTexts.includes("8%") && pctTexts.includes("82%") && pctTexts.includes("100%"), `missing digit variants: ${pctTexts}`);
+
+      // DeepSeek balance sums recharge + bonus (7.87 + 2.00) like the menu bar.
+      const dsh = await page.$eval('#tp-list .tp-row[data-account-id="provider:dsh"]', (el) => ({
+        balance: el.querySelector(".tp-balance-val")?.textContent,
+        title: el.querySelector(".tp-balance-val")?.getAttribute("title"),
+        label: el.querySelector(".tp-balance-lbl")?.textContent,
+      }));
+      assert.equal(dsh.balance, "¥9.87");
+      assert.equal(dsh.title, "¥9.87");
+      assert.equal(dsh.label, "余额");
+
+      // Provider group headers render icon wells with real provider artwork.
+      const groups = await page.$$eval("#tp-list .tp-group", (els) =>
+        els.map((el) => ({
+          provider: el.dataset.provider,
+          iconSrc: el.querySelector(".tp-group-icon-well img")?.getAttribute("src"),
+        })),
+      );
+      assert.deepEqual(groups, [
+        { provider: "claude", iconSrc: "./icons/claude-color.svg" },
+        { provider: "dsh", iconSrc: "./icons/dsh-color.svg" },
+      ]);
+      assert.deepEqual(errors, [], `Tray panel refinement errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("renders all 14 providers in the tray panel with stable scrolling and edge fades", async () => {
+    const now = new Date().toISOString();
+    const providers = [
+      "claude", "codex", "antigravity", "grok", "kimi", "minimax", "codebuddy",
+      "qoder", "trae", "commandcode", "workbuddy", "doubaowork", "dsh", "opencode",
+    ];
+    const accounts = [];
+    for (const pid of providers) {
+      if (pid === "dsh") {
+        accounts.push({
+          id: "provider:dsh", provider: "dsh", label: "", is_default: true, enabled: true, main: false,
+          refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now,
+          weekly: null, five_hour: null,
+          balance: { recharge: [{ currency: "CNY", balance: "7.87" }], bonus: [] },
+        });
+      } else {
+        accounts.push({
+          id: `provider:${pid}`, provider: pid, label: "", is_default: true, enabled: true, main: false,
+          refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now,
+          weekly: { remaining_percent: pid === "doubaowork" ? 0 : 72, resets_in: "3d 4h" },
+          five_hour: { remaining_percent: 45, resets_in: "1h 20m" },
+          balance: null,
+        });
+      }
+    }
+    // Extra pool rows so the list overflows its 552px scroll region.
+    for (let i = 1; i <= 3; i += 1) {
+      accounts.push({
+        id: `antigravity:extra${i}`, provider: "antigravity", label: `Extra Account ${i}`, is_default: false,
+        enabled: true, main: i === 1, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now,
+        weekly: { remaining_percent: 15 + i, resets_in: "5h" }, five_hour: { remaining_percent: 100, resets_in: "2h" },
+        balance: null,
+      });
+    }
+    const payload = {
+      seq: 1, language: "zh", theme: "dark", resolved_theme: "dark", frosted: true,
+      updated_at: now, next_refresh_at: null, auto_refresh_minutes: 30, accounts,
+    };
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 420, height: 620 }, {
+      platform: "MacIntel",
+      language: "zh",
+      trayPanelState: payload,
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+      const groupProviders = await page.$$eval("#tp-list .tp-group", (els) =>
+        els.map((el) => el.dataset.provider),
+      );
+      assert.deepEqual(groupProviders, providers);
+      const groupNames = await page.$$eval("#tp-list .tp-group-name", (els) => els.map((el) => el.textContent));
+      assert.equal(groupNames.length, 14);
+      assert.ok(groupNames.includes("DeepSeek Harness"));
+      const iconsOk = await page.$$eval("#tp-list .tp-group-icon", (els) =>
+        els.every((img) => (img.getAttribute("src") || "").startsWith("./icons/")),
+      );
+      assert.equal(iconsOk, true);
+      // Antigravity has 1 default + 3 extra rows; count pill must not wrap.
+      const antigravityCount = await page.$eval(
+        '.tp-group[data-provider="antigravity"] .tp-group-count',
+        (el) => ({ text: el.textContent, height: el.getBoundingClientRect().height }),
+      );
+      assert.equal(antigravityCount.text, "4");
+      assert.ok(antigravityCount.height <= 20, `count pill should stay single-line, got ${antigravityCount.height}`);
+
+      const scrollInfo = await page.$eval("#tp-list", (el) => ({
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        scrollable: el.classList.contains("is-scrollable"),
+        atTop: el.classList.contains("at-top"),
+        atBottom: el.classList.contains("at-bottom"),
+      }));
+      assert.ok(scrollInfo.scrollHeight > scrollInfo.clientHeight, `expected scrollable list: ${JSON.stringify(scrollInfo)}`);
+      assert.equal(scrollInfo.scrollable, true);
+      assert.equal(scrollInfo.atTop, true);
+      assert.equal(scrollInfo.atBottom, false);
+
+      // Footer stays pinned and panel height is capped at 620px.
+      const shellHeight = await page.$eval("#tp-shell", (el) => Math.round(el.getBoundingClientRect().height));
+      assert.ok(shellHeight <= 620, `panel height should be capped at 620, got ${shellHeight}`);
+      const footerVisible = await page.$eval(".tp-footer", (el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom <= window.innerHeight + 1 && r.height > 30;
+      });
+      assert.equal(footerVisible, true);
+
+      // Scrolling to the bottom flips the edge-fade state classes.
+      await page.$eval("#tp-list", (el) => {
+        el.scrollTop = el.scrollHeight;
+        el.dispatchEvent(new Event("scroll"));
+      });
+      await page.waitForFunction(() =>
+        document.querySelector("#tp-list").classList.contains("at-bottom"),
+      );
+      assert.equal(
+        await page.$eval("#tp-list", (el) => el.classList.contains("at-top")),
+        false,
+      );
+
+      // No horizontal overflow in either language.
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        true,
+      );
+      assert.deepEqual(errors, [], `Tray panel full-list errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("renders desktop alert toast cleanly without errors", async () => {
     const { context, page, errors } = await openPage("toast.html", { width: 380, height: 112 });
     try {
