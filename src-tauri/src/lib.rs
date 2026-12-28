@@ -1784,6 +1784,15 @@ fn position_window_by_tray(
     window: &WebviewWindow,
     tray_rect: Option<tauri::Rect>,
 ) {
+    position_window_by_tray_with_gap(app, window, tray_rect, 8.0);
+}
+
+fn position_window_by_tray_with_gap(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    tray_rect: Option<tauri::Rect>,
+    gap: f64,
+) {
     let rect = tray_rect.or_else(|| {
         // On macOS tray.rect() may describe the primary display even when
         // the user is on another screen. Prefer the event rect when available.
@@ -1806,7 +1815,7 @@ fn position_window_by_tray(
 
     if rect
         .as_ref()
-        .and_then(|r| position_popover_near_tray(window, r))
+        .and_then(|r| position_popover_near_tray(window, r, gap))
         .is_none()
     {
         let _ = position_popover_fallback(window);
@@ -1864,15 +1873,17 @@ fn position_tray_panel_window(
 ) {
     let clamped = height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT);
     let _ = window.set_size(tauri::LogicalSize::new(TRAY_PANEL_WIDTH, clamped));
-    position_window_by_tray(app, window, tray_rect);
+    // dot-style popover: the panel's top edge sits flush against the menu bar / taskbar border
+    // line (gap 0) instead of floating with an 8px gap like the hover card.
+    position_window_by_tray_with_gap(app, window, tray_rect, 0.0);
 }
 
 /// Apply rounded corners, floating level and (on macOS) native popover vibrancy to the panel.
 fn apply_tray_panel_chrome(window: &WebviewWindow, resolved_theme: &str, frosted: bool) {
     let bg = main_window_bg_color(resolved_theme);
-    macos_window::configure_toast_window(window);
+    macos_window::configure_tray_panel_window(window);
     #[cfg(target_os = "macos")]
-    macos_window::apply_toast_window_theme_chrome(window, (bg.0, bg.1, bg.2), frosted);
+    macos_window::apply_tray_panel_theme_chrome(window, (bg.0, bg.1, bg.2), frosted);
     #[cfg(not(target_os = "macos"))]
     {
         let _ = frosted;
@@ -3346,6 +3357,7 @@ fn ensure_popover_fits_work_area(window: &WebviewWindow, monitor: &tauri::Monito
 fn position_popover_near_tray(
     window: &WebviewWindow,
     tray_rect: &tauri::Rect,
+    gap: f64,
 ) -> Option<(i32, i32)> {
     let monitor = find_monitor_for_tray(window, tray_rect);
     if let Some(ref m) = monitor {
@@ -3381,7 +3393,7 @@ fn position_popover_near_tray(
             },
             (win_size.width, win_size.height),
             work_area,
-            8.0,
+            gap,
         );
 
         let target_logical = tauri::LogicalPosition::new(x, y);
@@ -3425,7 +3437,7 @@ fn position_popover_near_tray(
         };
         let win_w = (win_size.width as f64 * ratio).round() as i32;
         let win_h = (win_size.height as f64 * ratio).round() as i32;
-        let gap = (8.0 * scale).round() as i32;
+        let gap = (gap * scale).round() as i32;
 
         let mut x = tray_pos.x + (tray_size.width as i32 / 2) - (win_w / 2);
         let mut y = tray_pos.y + tray_size.height as i32 + gap;

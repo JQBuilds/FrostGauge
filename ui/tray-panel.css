@@ -130,7 +130,7 @@ button:focus-visible {
   width: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--tp-panel-bg);
   box-shadow: var(--tp-panel-shadow);
   overflow: hidden;

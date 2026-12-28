@@ -422,6 +422,7 @@ mod platform {
 
     const MAIN_WINDOW_CORNER_RADIUS: f64 = 18.0;
     const TOAST_WINDOW_CORNER_RADIUS: f64 = 16.0;
+    const TRAY_PANEL_CORNER_RADIUS: f64 = 20.0;
 
     /// Query macOS Accessibility "Reduce Transparency" preference.
     pub fn system_reduce_transparency() -> bool {
@@ -574,6 +575,20 @@ mod platform {
         apply_rounded_window_chrome(ns_window, TOAST_WINDOW_CORNER_RADIUS, None);
     }
 
+    fn apply_tray_panel_behavior(ns_window: &NSWindow) {
+        let current = ns_window.collectionBehavior().bits();
+        let updated =
+            NSWindowCollectionBehavior::from_bits_retain(toast_collection_behavior(current));
+        if updated != ns_window.collectionBehavior() {
+            ns_window.setCollectionBehavior(updated);
+        }
+        ns_window.setHidesOnDeactivate(false);
+        if ns_window.level() < NSFloatingWindowLevel {
+            ns_window.setLevel(NSFloatingWindowLevel);
+        }
+        apply_rounded_window_chrome(ns_window, TRAY_PANEL_CORNER_RADIUS, None);
+    }
+
     pub fn apply_main_window_theme_chrome(
         window: &WebviewWindow,
         rgb: (u8, u8, u8),
@@ -627,6 +642,36 @@ mod platform {
     pub fn configure_toast_window(window: &WebviewWindow) {
         run_with_ns_window_async(window, |ns_window, _mtm| {
             apply_toast_behavior(ns_window);
+        });
+    }
+
+    pub fn configure_tray_panel_window(window: &WebviewWindow) {
+        run_with_ns_window_async(window, |ns_window, _mtm| {
+            apply_tray_panel_behavior(ns_window);
+        });
+    }
+
+    /// Tray panel chrome: larger 20px continuous corners (dot-style popover) + native Popover
+    /// vibrancy when frosted glass is enabled, solid rounded layer otherwise.
+    pub fn apply_tray_panel_theme_chrome(
+        window: &WebviewWindow,
+        rgb: (u8, u8, u8),
+        frosted: bool,
+    ) {
+        let effective_frosted = frosted && !system_reduce_transparency();
+        if effective_frosted {
+            let effects = EffectsBuilder::new()
+                .effect(Effect::Popover)
+                .state(EffectState::Active)
+                .radius(TRAY_PANEL_CORNER_RADIUS)
+                .build();
+            let _ = window.set_effects(effects);
+        } else {
+            let _ = window.set_effects(None);
+        }
+        run_with_ns_window_async(window, move |ns_window, _mtm| {
+            let bg = if effective_frosted { None } else { Some(rgb) };
+            apply_rounded_window_chrome(ns_window, TRAY_PANEL_CORNER_RADIUS, Some(bg));
         });
     }
 
@@ -734,7 +779,7 @@ mod platform {
     /// focus-loss dismissal all work) without activating the app or switching Spaces.
     pub fn reveal_tray_panel_window(window: &WebviewWindow) {
         run_with_ns_window_async(window, |ns_window, _mtm| {
-            apply_toast_behavior(ns_window);
+            apply_tray_panel_behavior(ns_window);
             if ns_window.isVisible() && !ns_window.isOnActiveSpace() {
                 ns_window.orderOut(None);
             }
@@ -785,6 +830,16 @@ mod platform {
     pub fn configure_main_window(_window: &WebviewWindow, _hide_dock_icon: bool, _pinned: bool) {}
 
     pub fn configure_toast_window(_window: &WebviewWindow) {}
+
+    pub fn configure_tray_panel_window(_window: &WebviewWindow) {}
+
+    #[allow(dead_code)]
+    pub fn apply_tray_panel_theme_chrome(
+        _window: &WebviewWindow,
+        _rgb: (u8, u8, u8),
+        _frosted: bool,
+    ) {
+    }
 
     #[allow(dead_code)]
     pub fn system_reduce_transparency() -> bool {
@@ -879,14 +934,16 @@ mod platform {
 
 pub use platform::{
     apply_activation_policy_and_window_mode, configure_main_window, configure_toast_window,
-    hide_main_window_native, is_main_thread, is_on_active_space, minimize_main_window_native,
-    prepare_main_window_for_active_space, reveal_main_window_native, reveal_toast_window,
-    reveal_tray_panel_window, system_reduce_transparency,
+    configure_tray_panel_window, hide_main_window_native, is_main_thread, is_on_active_space,
+    minimize_main_window_native, prepare_main_window_for_active_space,
+    reveal_main_window_native, reveal_toast_window, reveal_tray_panel_window,
+    system_reduce_transparency,
 };
 
 #[cfg(target_os = "macos")]
 pub use platform::{
-    apply_main_window_theme_chrome, apply_toast_window_theme_chrome, mouse_location_logical,
+    apply_main_window_theme_chrome, apply_toast_window_theme_chrome,
+    apply_tray_panel_theme_chrome, mouse_location_logical,
 };
 
 #[cfg(test)]

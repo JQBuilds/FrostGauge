@@ -451,8 +451,25 @@
     try {
       const pending = await invoke("get_tray_panel_state");
       if (pending) render(pending);
-    } catch (_) {}
+      else showFatal();
+    } catch (_) {
+      showFatal();
+    }
   }
 
-  init().catch(() => {});
+  function showFatal() {
+    // Never leave an invisible glass shell if IPC or the page script fails unexpectedly.
+    const shell = $("tp-shell");
+    if (!shell) return;
+    const list = $("tp-list");
+    if (list && !list.innerHTML.trim()) {
+      list.innerHTML = `<div class="tp-empty">
+        <div class="tp-empty-title">FrostGauge</div>
+        <div class="tp-empty-body">Could not load account pool. Open the app for details.</div>
+      </div>`;
+    }
+    shell.classList.add("ready");
+  }
+
+  init().catch(() => showFatal());
 })();
