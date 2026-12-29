@@ -28,6 +28,24 @@
         </div>
       </section>
 
+      <button type="button" class="tp-radar-strip hidden" id="tp-radar-strip" aria-label="Official reset radar">
+        <div class="tp-radar-top">
+          <div class="tp-radar-left">
+            <span class="tp-radar-dot" id="tp-radar-dot" aria-hidden="true"></span>
+            <span class="tp-radar-label" id="tp-radar-label"></span>
+            <span class="tp-radar-probs" id="tp-radar-probs"></span>
+          </div>
+          <div class="tp-radar-right">
+            <span class="tp-radar-health hidden" id="tp-radar-health"></span>
+            <span class="tp-radar-unread hidden" id="tp-radar-unread"></span>
+            <svg class="tp-radar-chevron" viewBox="0 0 12 12" width="11" height="11" fill="none" aria-hidden="true">
+              <path d="M4.2 2.4 7.8 6l-3.6 3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+        <div class="tp-radar-msg hidden" id="tp-radar-msg"></div>
+      </button>
+
       <section class="tp-list" id="tp-list" aria-label="Account pool"></section>
 
       <footer class="tp-footer">

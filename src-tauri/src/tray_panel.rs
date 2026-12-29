@@ -5,7 +5,9 @@
 //! pool health counters, and a "Details" button that opens the full FrostGauge window.
 
 use crate::pty_quota::{AccountBalance, QuotaGroup, QuotaSnapshot, QuotaWindow};
+use crate::radar::RadarSnapshot;
 use crate::storage::AccountProfile;
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::Serialize;
 
 /// Fixed logical width of the tray panel window.
@@ -42,6 +44,38 @@ pub struct TrayPanelAccount {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct TrayPanelRadarForecast {
+    pub provider: String,
+    pub prob_24h: Option<u32>,
+    pub prob_48h: Option<u32>,
+    pub confidence: Option<String>,
+    pub last_reset_at: Option<String>,
+    pub median_days: Option<f64>,
+    pub accelerating: bool,
+    pub source_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrayPanelRadarHighlight {
+    pub category: String,
+    pub provider: String,
+    pub kind: String,
+    pub title: String,
+    pub published_at: String,
+    pub usable_until: Option<String>,
+    pub source_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrayPanelRadarSummary {
+    pub unread_count: usize,
+    pub healthy_count: usize,
+    pub issue_count: usize,
+    pub forecast: Option<TrayPanelRadarForecast>,
+    pub highlight: Option<TrayPanelRadarHighlight>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct TrayPanelPayload {
     pub seq: u64,
     pub language: String,
@@ -56,7 +90,111 @@ pub struct TrayPanelPayload {
     pub today_turns: Option<u64>,
     pub today_cache_hit_percent: Option<f64>,
     pub today_cache_hit_formatted: Option<String>,
+    pub radar: Option<TrayPanelRadarSummary>,
     pub accounts: Vec<TrayPanelAccount>,
+}
+
+fn parse_radar_ts(raw: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(raw.trim())
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
+}
+
+/// Distill the public Radar snapshot into a compact key-signal summary for the tray flyout:
+/// reset probability forecast, overall health counts, and the single highest-priority message
+/// (active incident -> active claimable promo/banked reset -> recent reset -> recent release).
+pub fn build_tray_panel_radar_summary(
+    snap: &RadarSnapshot,
+    hidden_providers: &[String],
+    now: DateTime<Utc>,
+) -> Option<TrayPanelRadarSummary> {
+    if !snap.enabled {
+        return None;
+    }
+    let feed = snap.feed.as_ref()?;
+    let healthy_count = feed
+        .provider_status
+        .iter()
+        .filter(|s| s.indicator == "none")
+        .count();
+    let issue_count = feed.provider_status.len().saturating_sub(healthy_count);
+
+    let forecast = feed.forecasts.first().map(|fc| TrayPanelRadarForecast {
+        provider: fc.provider.clone(),
+        prob_24h: fc.prob_24h,
+        prob_48h: fc.prob_48h,
+        confidence: fc.confidence.clone(),
+        last_reset_at: fc.last_reset_at.clone(),
+        median_days: fc.median_days,
+        accelerating: fc.accelerating,
+        source_name: fc.source_name.clone(),
+    });
+
+    let visible_items: Vec<_> = feed
+        .items
+        .iter()
+        .filter(|it| !hidden_providers.iter().any(|h| h == &it.provider))
+        .collect();
+    let pool = if visible_items.is_empty() {
+        feed.items.iter().collect::<Vec<_>>()
+    } else {
+        visible_items
+    };
+
+    let incident_cutoff = now - ChronoDuration::hours(24);
+    let reset_cutoff = now - ChronoDuration::hours(72);
+    let release_cutoff = now - ChronoDuration::days(7);
+
+    let picked = pool
+        .iter()
+        .copied()
+        .find(|it| {
+            it.category == "incident"
+                && parse_radar_ts(&it.published_at).is_some_and(|dt| dt >= incident_cutoff)
+        })
+        .or_else(|| {
+            pool.iter().copied().find(|it| {
+                it.usable_until
+                    .as_deref()
+                    .and_then(parse_radar_ts)
+                    .is_some_and(|dl| dl > now)
+            })
+        })
+        .or_else(|| {
+            pool.iter().copied().find(|it| {
+                it.category == "reset"
+                    && parse_radar_ts(&it.published_at).is_some_and(|dt| dt >= reset_cutoff)
+            })
+        })
+        .or_else(|| {
+            pool.iter().copied().find(|it| {
+                it.category == "release"
+                    && parse_radar_ts(&it.published_at).is_some_and(|dt| dt >= release_cutoff)
+            })
+        })
+        .or_else(|| pool.first().copied());
+
+    let highlight = picked.map(|it| TrayPanelRadarHighlight {
+        category: it.category.clone(),
+        provider: it.provider.clone(),
+        kind: it.kind.clone(),
+        title: it.title.clone(),
+        published_at: it.published_at.clone(),
+        usable_until: it.usable_until.clone(),
+        source_name: it.source_name.clone(),
+    });
+
+    if forecast.is_none() && highlight.is_none() && healthy_count + issue_count == 0 {
+        return None;
+    }
+
+    Some(TrayPanelRadarSummary {
+        unread_count: snap.unread_count,
+        healthy_count,
+        issue_count,
+        forecast,
+        highlight,
+    })
 }
 
 /// Compute prompt cache hit rate matching `ui/app.js::computeCacheHitRate`:
@@ -498,5 +636,101 @@ mod tests {
         assert_eq!(format_cache_hit_percent(rate), "75.0%");
         assert_eq!(format_cache_hit_percent(99.96), "99.9%");
         assert_eq!(format_cache_hit_percent(0.04), "<0.1%");
+    }
+
+    #[test]
+    fn radar_summary_prioritizes_incident_then_active_promo_then_reset_and_respects_disabled() {
+        use crate::radar::{RadarFeed, RadarForecast, RadarItem, RadarProviderStatus};
+
+        let now = parse_radar_ts("2026-12-28T23:00:00Z").unwrap();
+        let make_item = |id: &str, cat: &str, prov: &str, pub_at: &str, dl: Option<&str>| {
+            RadarItem {
+                id: id.to_string(),
+                source_id: "src".to_string(),
+                category: cat.to_string(),
+                provider: prov.to_string(),
+                kind: cat.to_string(),
+                title: format!("title:{id}"),
+                summary: String::new(),
+                published_at: pub_at.to_string(),
+                usable_until: dl.map(str::to_string),
+                scope: None,
+                url: None,
+                source_name: "codex-reset.com".to_string(),
+                source_url: "https://codex-reset.com/".to_string(),
+                trust: "community".to_string(),
+            }
+        };
+        let feed = RadarFeed {
+            schema_version: 1,
+            generated_at: "2026-12-28T23:00:00Z".to_string(),
+            sources: vec![],
+            forecasts: vec![RadarForecast {
+                provider: "codex".to_string(),
+                prob_24h: Some(18),
+                prob_48h: Some(36),
+                confidence: Some("medium".to_string()),
+                last_reset_at: Some("2026-12-28T20:00:00Z".to_string()),
+                median_days: Some(1.1),
+                accelerating: true,
+                time_window: None,
+                source_name: "codex-reset.com".to_string(),
+                source_url: "https://codex-reset.com/".to_string(),
+            }],
+            provider_status: vec![
+                RadarProviderStatus {
+                    provider: "codex".to_string(),
+                    indicator: "none".to_string(),
+                    description: "Operational".to_string(),
+                    updated_at: None,
+                    source_url: "https://status.openai.com/".to_string(),
+                },
+                RadarProviderStatus {
+                    provider: "grok".to_string(),
+                    indicator: "minor".to_string(),
+                    description: "Latency".to_string(),
+                    updated_at: None,
+                    source_url: "https://status.x.ai/".to_string(),
+                },
+            ],
+            items: vec![
+                make_item("reset1", "reset", "codex", "2026-12-28T21:00:00Z", None),
+                make_item(
+                    "promo1",
+                    "reset",
+                    "claude",
+                    "2026-12-21T00:00:00Z",
+                    Some("2027-01-03T00:00:00Z"),
+                ),
+                make_item("inc1", "incident", "grok", "2026-12-28T22:00:00Z", None),
+            ],
+        };
+        let mut snap = RadarSnapshot {
+            enabled: true,
+            status: "ok".to_string(),
+            last_fetched_at: None,
+            last_error: None,
+            last_seen_at: None,
+            unread_count: 3,
+            feed_url: String::new(),
+            feed: Some(feed),
+        };
+
+        // Visible incident wins over promo & reset.
+        let s1 = build_tray_panel_radar_summary(&snap, &[], now).expect("summary");
+        assert_eq!(s1.unread_count, 3);
+        assert_eq!(s1.healthy_count, 1);
+        assert_eq!(s1.issue_count, 1);
+        assert_eq!(s1.forecast.as_ref().unwrap().prob_24h, Some(18));
+        assert_eq!(s1.highlight.as_ref().unwrap().title, "title:inc1");
+
+        // Hiding grok falls through to the active promo with future deadline.
+        let s2 =
+            build_tray_panel_radar_summary(&snap, &["grok".to_string()], now).expect("summary");
+        assert_eq!(s2.highlight.as_ref().unwrap().title, "title:promo1");
+
+        // Disabled radar returns None.
+        snap.enabled = false;
+        assert!(build_tray_panel_radar_summary(&snap, &[], now).is_none());
     }
 }

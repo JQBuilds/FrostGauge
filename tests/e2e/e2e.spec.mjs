@@ -2043,6 +2043,30 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       today_turns: 788,
       today_cache_hit_percent: 96.9,
       today_cache_hit_formatted: "96.9%",
+      radar: {
+        unread_count: 4,
+        healthy_count: 3,
+        issue_count: 0,
+        forecast: {
+          provider: "codex",
+          prob_24h: 11,
+          prob_48h: 21,
+          confidence: "medium",
+          last_reset_at: now,
+          median_days: 1.1,
+          accelerating: true,
+          source_name: "codex-reset.com",
+        },
+        highlight: {
+          category: "reset",
+          provider: "claude",
+          kind: "policy",
+          title: "Holiday 2x usage promotion",
+          published_at: now,
+          usable_until: new Date(Date.now() + 5 * 86400000).toISOString(),
+          source_name: "claude-resets.com",
+        },
+      },
       accounts: [
         { id: "claude:work", provider: "claude", label: "Work", config_dir: "/x", enabled: true, main: true, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 82, resets_in: "3d 4h" }, five_hour: { remaining_percent: 12, resets_in: "1h 20m" }, balance: null },
         { id: "claude:backup", provider: "claude", label: "Backup", config_dir: "/y", enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: { remaining_percent: 0, resets_in: "1h 2m" }, five_hour: null, balance: null },
@@ -2078,6 +2102,22 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.style.width), "96.9%");
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), false);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), true);
+
+      // Compact Radar summary strip shows reset probability, health, deadline, and unread count.
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("hidden")), false);
+      assert.equal(await page.textContent("#tp-radar-label"), "Codex 重置");
+      assert.match(await page.textContent("#tp-radar-probs"), /24h 11%/);
+      assert.match(await page.textContent("#tp-radar-probs"), /48h 21%/);
+      assert.equal(await page.textContent("#tp-radar-health"), "服务正常");
+      assert.equal(await page.textContent("#tp-radar-unread"), "4");
+      assert.match(await page.textContent("#tp-radar-msg"), /Holiday 2x usage promotion/);
+      assert.match(await page.textContent("#tp-radar-msg"), /截止/);
+      await page.click("#tp-radar-strip");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) => e.cmd === "open_main_from_tray_panel" && e.args && e.args.view === "radar",
+        ),
+      );
 
       // Provider groups in canonical order.
       const groups = await page.$$eval("#tp-list .tp-group", (els) =>
@@ -2211,7 +2251,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           .filter((e) => e.cmd === "open_main_from_tray_panel")
           .map((e) => (e.args && e.args.view !== undefined ? e.args.view : null)),
       );
-      assert.deepEqual(opened, [null]);
+      assert.deepEqual(opened, ["radar", null]);
 
       // Escape dismisses the native panel.
       await page.keyboard.press("Escape");
@@ -2263,6 +2303,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-mid")), true);
       assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.classList.contains("hit-mid")), true);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), false);
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("hidden")), true);
       assert.equal(await page.textContent(".tp-row-name"), "Personal");
       const darkMeters = await page.$$eval("#tp-list .tp-meter", (els) => els.map((el) => el.dataset.window));
       assert.deepEqual(darkMeters, ["weekly", "5h"]);
@@ -2487,6 +2528,20 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       updated_at: now, next_refresh_at: null, auto_refresh_minutes: 30,
       today_tokens: 8_420_000, today_tokens_formatted: "842万", today_turns: 91,
       today_cache_hit_percent: 12.4, today_cache_hit_formatted: "12.4%",
+      radar: {
+        unread_count: 2,
+        healthy_count: 2,
+        issue_count: 1,
+        forecast: {
+          provider: "codex", prob_24h: 11, prob_48h: 21,
+          confidence: "medium", last_reset_at: now, median_days: 1.1, accelerating: true,
+          source_name: "codex-reset.com",
+        },
+        highlight: {
+          category: "incident", provider: "grok", kind: "incident",
+          title: "Latency spike", published_at: now, usable_until: null, source_name: "status.x.ai",
+        },
+      },
       accounts,
     };
     const { context, page, errors } = await openPage("tray-panel.html", { width: 420, height: 620 }, {
@@ -2496,6 +2551,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     });
     try {
       await page.waitForSelector("#tp-shell.ready");
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("is-incident")), true);
+      assert.equal(await page.textContent("#tp-radar-health"), "1 项异常");
       assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-low")), true);
       assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.classList.contains("hit-low")), true);
       const groupProviders = await page.$$eval("#tp-list .tp-group", (els) =>

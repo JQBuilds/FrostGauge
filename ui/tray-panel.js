@@ -104,6 +104,12 @@
       cacheHitLabel: "Cache Hit",
       turnsCount: (n) => `${n} turns`,
       zeroOAuthTitle: "Zero-OAuth · All CLIs summarized offline",
+      radarLabel: "Reset Radar",
+      radarCodexReset: "Codex reset",
+      radarHealthOk: "All OK",
+      radarHealthIssue: (n) => `${n} issue${n > 1 ? "s" : ""}`,
+      radarDeadline: (d) => `by ${d}`,
+      radarOpenAria: "Open Radar announcements",
     },
     zh: {
       refreshing: "正在刷新…",
@@ -144,6 +150,12 @@
       cacheHitLabel: "缓存命中率",
       turnsCount: (n) => `${n} 轮`,
       zeroOAuthTitle: "零 OAuth · 全部 CLI 离线汇总",
+      radarLabel: "重置雷达",
+      radarCodexReset: "Codex 重置",
+      radarHealthOk: "服务正常",
+      radarHealthIssue: (n) => `${n} 项异常`,
+      radarDeadline: (d) => `截止 ${d}`,
+      radarOpenAria: "查看动态雷达",
     },
   };
 
@@ -535,6 +547,100 @@
       updatedTextEl.textContent = "";
     }
 
+    // Compact official reset probability & key signal strip (opens main Radar tab on click).
+    const shellEl = $("tp-shell");
+    const radarStrip = $("tp-radar-strip");
+    const radar = payload.radar && typeof payload.radar === "object" ? payload.radar : null;
+    if (radar && (radar.forecast || radar.highlight || (radar.healthy_count || 0) + (radar.issue_count || 0) > 0)) {
+      shellEl.classList.add("has-radar");
+      todayStrip.classList.add("has-radar");
+      radarStrip.classList.remove("hidden", "is-incident", "has-msg");
+      radarStrip.setAttribute("aria-label", dict.radarOpenAria);
+
+      const dotEl = $("tp-radar-dot");
+      dotEl.classList.remove("is-ok", "is-warn", "is-incident");
+      const hl = radar.highlight;
+      const hasIssue = Number(radar.issue_count || 0) > 0;
+      const dlMs = hl && hl.usable_until ? Date.parse(hl.usable_until) : NaN;
+      const hasActiveDeadline = Number.isFinite(dlMs) && dlMs > Date.now();
+      if ((hl && hl.category === "incident") || hasIssue) {
+        dotEl.classList.add("is-incident");
+        if (hl && hl.category === "incident") radarStrip.classList.add("is-incident");
+      } else if (hasActiveDeadline) {
+        dotEl.classList.add("is-warn");
+      } else if (hl && hl.category === "reset") {
+        // Default accent pulse dot for reset probability/announcement.
+      } else {
+        dotEl.classList.add("is-ok");
+      }
+
+      const fc = radar.forecast;
+      $("tp-radar-label").textContent =
+        fc && fc.provider === "codex" ? dict.radarCodexReset : dict.radarLabel;
+      const probsEl = $("tp-radar-probs");
+      if (fc && (fc.prob_24h != null || fc.prob_48h != null)) {
+        const chips = [];
+        if (fc.prob_24h != null) chips.push(`<span class="tp-radar-prob">24h ${Math.round(fc.prob_24h)}%</span>`);
+        if (fc.prob_48h != null) chips.push(`<span class="tp-radar-prob">48h ${Math.round(fc.prob_48h)}%</span>`);
+        probsEl.innerHTML = chips.join("");
+      } else {
+        probsEl.innerHTML = "";
+      }
+
+      const healthEl = $("tp-radar-health");
+      const totalHealth = Number(radar.healthy_count || 0) + Number(radar.issue_count || 0);
+      if (totalHealth > 0) {
+        healthEl.classList.remove("hidden", "is-issue");
+        if (hasIssue) {
+          healthEl.classList.add("is-issue");
+          healthEl.textContent = dict.radarHealthIssue(radar.issue_count);
+        } else {
+          healthEl.textContent = dict.radarHealthOk;
+        }
+      } else {
+        healthEl.classList.add("hidden");
+      }
+
+      const unreadEl = $("tp-radar-unread");
+      const unread = Number(radar.unread_count || 0);
+      if (unread > 0) {
+        unreadEl.classList.remove("hidden");
+        unreadEl.textContent = unread > 99 ? "99+" : String(unread);
+      } else {
+        unreadEl.classList.add("hidden");
+      }
+
+      const msgEl = $("tp-radar-msg");
+      if (hl && hl.title) {
+        const pName = PROVIDER_LABELS[hl.provider] || hl.provider || "";
+        const age = hl.published_at ? relativeTime(hl.published_at, dict) : "";
+        let tail = age;
+        if (hasActiveDeadline) {
+          const d = new Date(dlMs);
+          tail = dict.radarDeadline(`${d.getMonth() + 1}/${d.getDate()}`);
+        }
+        const parts = [pName ? `${pName}: ${hl.title}` : hl.title, tail].filter(Boolean);
+        msgEl.textContent = parts.join(" · ");
+        msgEl.classList.remove("hidden");
+        radarStrip.classList.add("has-msg");
+      } else {
+        msgEl.textContent = "";
+        msgEl.classList.add("hidden");
+      }
+
+      const attrParts = [];
+      if (fc && fc.source_name) attrParts.push(fc.source_name);
+      if (hl && hl.source_name && hl.source_name !== (fc && fc.source_name)) {
+        attrParts.push(hl.source_name);
+      }
+      radarStrip.title = attrParts.length ? `${dict.radarOpenAria} · Data: ${attrParts.join(" / ")}` : dict.radarOpenAria;
+    } else {
+      shellEl.classList.remove("has-radar");
+      todayStrip.classList.remove("has-radar");
+      radarStrip.classList.add("hidden");
+      radarStrip.classList.remove("is-incident", "has-msg");
+    }
+
     $("tp-shell").classList.add("ready");
     scheduleHeightSync();
     return true;
@@ -567,6 +673,10 @@
 
     $("tp-details-btn").addEventListener("click", () => {
       void openMain(null);
+    });
+
+    $("tp-radar-strip").addEventListener("click", () => {
+      void openMain("radar");
     });
 
     $("tp-list").addEventListener("click", (ev) => {

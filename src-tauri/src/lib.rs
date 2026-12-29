@@ -1630,7 +1630,10 @@ fn looks_like_signed_out_error(err: &str) -> bool {
 /// Build a fresh payload for the click-to-open tray panel from the current pool settings,
 /// per-account runtime state and every logged-in provider's default snapshot. Never touches
 /// credentials or spawns CLIs.
-fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
+fn build_tray_panel_payload(
+    state: &AppStateHandle,
+    radar_snapshot: Option<&RadarSnapshot>,
+) -> TrayPanelPayload {
     type PoolRuntimeClone = (
         Option<QuotaSnapshot>,
         bool,
@@ -1777,6 +1780,13 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
         .as_ref()
         .and_then(|t| compute_cache_hit_percent(t.input_tokens, t.cached_input_tokens));
     let today_cache_hit_formatted = today_cache_hit_percent.map(format_cache_hit_percent);
+    let radar = radar_snapshot.and_then(|snap| {
+        tray_panel::build_tray_panel_radar_summary(
+            snap,
+            &settings.hidden_providers,
+            chrono::Utc::now(),
+        )
+    });
     let updated_at = accounts.iter().filter_map(|a| a.fetched_at.clone()).max();
     TrayPanelPayload {
         seq,
@@ -1792,6 +1802,7 @@ fn build_tray_panel_payload(state: &AppStateHandle) -> TrayPanelPayload {
         today_turns,
         today_cache_hit_percent,
         today_cache_hit_formatted,
+        radar,
         accounts,
     }
 }
@@ -1839,6 +1850,18 @@ fn hide_tray_panel_now(app: &AppHandle, state: &AppStateHandle, from_focus_loss:
     });
 }
 
+fn current_radar_snapshot_for_panel(app: &AppHandle, state: &AppStateHandle) -> RadarSnapshot {
+    let (enabled, last_seen) = {
+        let guard = state.inner.0.lock().unwrap();
+        (
+            guard.settings.radar_enabled,
+            guard.settings.radar_last_seen_at.clone(),
+        )
+    };
+    app.state::<RadarManager>()
+        .snapshot(enabled, last_seen.as_deref())
+}
+
 fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<tauri::Rect>) {
     {
         let mut guard = state.inner.0.lock().unwrap();
@@ -1847,12 +1870,14 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
         guard.tray_panel_seq = guard.tray_panel_seq.wrapping_add(1).max(1);
         guard.tray_panel_tray_rect = tray_rect;
     }
-    let payload = build_tray_panel_payload(state);
+    let radar_snap = current_radar_snapshot_for_panel(app, state);
+    let payload = build_tray_panel_payload(state, Some(&radar_snap));
     maybe_refresh_today_totals_for_panel(app, state);
+    let radar_extra = if payload.radar.is_some() { 64.0 } else { 0.0 };
     let height = tray_panel::compute_tray_panel_height(
         payload.accounts.len(),
         tray_panel::count_provider_groups(&payload.accounts),
-    );
+    ) + radar_extra;
     let resolved_theme = payload.resolved_theme.clone();
     let frosted = payload.frosted;
     {
@@ -1971,7 +1996,8 @@ fn refresh_visible_tray_panel_if_needed(app: &AppHandle, state: &AppStateHandle)
     if !visible {
         return;
     }
-    let payload = build_tray_panel_payload(state);
+    let radar_snap = current_radar_snapshot_for_panel(app, state);
+    let payload = build_tray_panel_payload(state, Some(&radar_snap));
     let chrome_key = (payload.resolved_theme.clone(), payload.frosted);
     let chrome_changed = {
         let mut guard = state.inner.0.lock().unwrap();
@@ -4727,6 +4753,7 @@ async fn refresh_radar(
     if demo_data::is_demo_mode() || !enabled {
         let snap = radar.snapshot(enabled, last_seen.as_deref());
         let _ = app.emit_to("main", "radar-updated", &snap);
+        refresh_visible_tray_panel_if_needed(&app, state.inner());
         return Ok(snap);
     }
     radar.mark_refreshing(true);
@@ -4740,6 +4767,7 @@ async fn refresh_radar(
     .await
     .map_err(|e| format!("Radar refresh task failed: {e}"))?;
     let _ = app_clone.emit_to("main", "radar-updated", &snap);
+    refresh_visible_tray_panel_if_needed(&app_clone, state.inner());
     Ok(snap)
 }
 
@@ -4764,6 +4792,7 @@ fn mark_radar_seen(
     };
     let snap = radar.snapshot(enabled, next_seen.as_deref());
     let _ = app.emit_to("main", "radar-updated", &snap);
+    refresh_visible_tray_panel_if_needed(&app, state.inner());
     Ok(snap)
 }
 
@@ -5324,8 +5353,9 @@ fn get_pending_alert(state: State<'_, AppStateHandle>) -> Option<QuotaAlertPaylo
 
 /// Fresh pool snapshot for the click-to-open tray panel.
 #[tauri::command]
-fn get_tray_panel_state(state: State<'_, AppStateHandle>) -> TrayPanelPayload {
-    build_tray_panel_payload(state.inner())
+fn get_tray_panel_state(app: AppHandle, state: State<'_, AppStateHandle>) -> TrayPanelPayload {
+    let radar_snap = current_radar_snapshot_for_panel(&app, state.inner());
+    build_tray_panel_payload(state.inner(), Some(&radar_snap))
 }
 
 #[tauri::command]
@@ -6040,6 +6070,10 @@ pub fn run() {
                                 .await
                                 {
                                     let _ = app_handle.emit_to("main", "radar-updated", &snap);
+                                    refresh_visible_tray_panel_if_needed(
+                                        &app_handle,
+                                        &state_handle,
+                                    );
                                 }
                             }
                             tokio::time::sleep(Duration::from_secs(30 * 60)).await;
@@ -6927,7 +6961,7 @@ mod tests {
             tray_panel_chrome: None,
         });
 
-        let payload = build_tray_panel_payload(&handle);
+        let payload = build_tray_panel_payload(&handle, None);
         assert_eq!(payload.today_tokens, Some(153_000_000));
         assert_eq!(payload.today_tokens_formatted.as_deref(), Some("1.53亿"));
         assert_eq!(payload.today_turns, Some(788));
@@ -6940,7 +6974,7 @@ mod tests {
             let mut guard = handle.inner.0.lock().unwrap();
             guard.today_totals = Some(("1999-01-01".to_string(), TokenTotals::default()));
         }
-        let stale_payload = build_tray_panel_payload(&handle);
+        let stale_payload = build_tray_panel_payload(&handle, None);
         assert!(stale_payload.today_tokens.is_none());
         assert!(stale_payload.today_tokens_formatted.is_none());
         assert!(stale_payload.today_turns.is_none());
