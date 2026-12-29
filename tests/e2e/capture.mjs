@@ -225,7 +225,7 @@ const fullPanelAccounts = [
   mkPanelAccount("opencode", "", { id: "provider:opencode", is_default: true, weekly: [71, "2d 4h"] }),
 ];
 
-const trayPanelMock = (theme, language, frosted = true, accounts = trayPanelAccounts) => ({
+const trayPanelMock = (theme, language, frosted = true, accounts = trayPanelAccounts, nativeLiquidGlass = false) => ({
   platform: "MacIntel",
   language,
   initialSettings: { theme, frosted_glass: false },
@@ -235,6 +235,7 @@ const trayPanelMock = (theme, language, frosted = true, accounts = trayPanelAcco
     theme,
     resolved_theme: theme,
     frosted,
+    native_liquid_glass: nativeLiquidGlass,
     updated_at: now,
     next_refresh_at: accountsNextRefreshAt,
     auto_refresh_minutes: 30,
@@ -255,6 +256,7 @@ const trayPanelMock = (theme, language, frosted = true, accounts = trayPanelAcco
         last_reset_at: new Date(Date.now() - 2 * 3600000).toISOString(),
         median_days: 1.1,
         accelerating: true,
+        time_window: "10 PM – 1 AM UTC",
         source_name: "codex-reset.com",
       },
       highlight: {
@@ -304,6 +306,8 @@ const scenarios = [
   { name: "accounts-dark-zh-1040x720", viewport: { width: 1040, height: 720 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, active_provider: "claude", accounts: poolAccounts }, accountRuntime: poolRuntime, accountsNextRefreshAt }, click: "#nav-settings", click2: "#tab-settings-clis", wait: "#accounts-list .account-row", scrollTo: "#accounts-group" },
   { name: "tray-panel-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true) },
   { name: "tray-panel-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true) },
+  { name: "tray-panel-native-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true, trayPanelAccounts, true) },
+  { name: "tray-panel-native-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true, trayPanelAccounts, true) },
   { name: "tray-panel-light-en", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "en", true) },
   { name: "tray-panel-solid-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: "#0f1622", mock: trayPanelMock("dark", "zh", false) },
   { name: "tray-panel-compact-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 420 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true, compactPanelAccounts) },

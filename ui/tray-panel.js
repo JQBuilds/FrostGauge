@@ -3,6 +3,7 @@
   const { listen } = window.__TAURI__.event;
 
   const $ = (id) => document.getElementById(id);
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 12.5;
 
   const PROVIDER_ORDER = [
     "claude",
@@ -78,18 +79,16 @@
       weeklyName: "Weekly",
       fiveHourName: "5H",
       resetsIn: (t) => `resets in ${t}`,
-      weeklyResets: (t) => `Wk resets ${t}`,
-      fiveResets: (t) => `5H resets ${t}`,
-      mainBadge: "Main",
+      mainBadge: "Primary",
       defaultLabel: "Default",
-      statusOk: "Available",
-      statusTight: "Tight",
-      statusExhausted: "Exhausted",
-      statusNeedsLogin: "Sign-in needed",
-      statusError: "Error",
-      statusIdle: "Not checked",
+      statusOk: "Healthy",
+      statusTight: "Low Quota",
+      statusExhausted: "Depleted",
+      statusNeedsLogin: "Auth Required",
+      statusError: "Sync Error",
+      statusIdle: "Pending",
       statusDisabled: "Disabled",
-      statusRefreshing: "Refreshing",
+      statusRefreshing: "Syncing",
       balanceLabel: "Balance",
       details: "Details",
       refreshTitle: "Refresh all accounts",
@@ -98,64 +97,82 @@
       emptyTitle: "No pool accounts yet",
       emptyBody: "Add accounts in Settings → Multi-Account to monitor their quota resets here.",
       emptyCta: "Open Settings",
-      lastOk: (t) => `Last OK ${t}`,
+      lastOk: (t) => `Synced ${t}`,
+      nextRefreshIn: (m) => (m <= 1 ? "Next auto refresh <1m" : `Next auto refresh in ${m}m`),
       todayUsageAria: "Today's usage",
       todayTokensLabel: "Today Tokens",
       cacheHitLabel: "Cache Hit",
       turnsCount: (n) => `${n} turns`,
+      avgPerTurn: (v) => `Avg ${v}/turn`,
+      tierHigh: "Optimal",
+      tierMid: "Nominal",
+      tierLow: "Low",
       zeroOAuthTitle: "Zero-OAuth · All CLIs summarized offline",
+      bestLabel: (pct) => `Peak ${pct}`,
+      poolAvail: (ok, total) => `${ok}/${total} active`,
       radarLabel: "Reset Radar",
-      radarCodexReset: "Codex reset",
-      radarHealthOk: "All OK",
+      radarCodexReset: "Codex Reset Forecast",
+      radarAccel: "↑ Accelerating",
+      radarHealthOk: "Operational",
       radarHealthIssue: (n) => `${n} issue${n > 1 ? "s" : ""}`,
-      radarDeadline: (d) => `by ${d}`,
+      radarDeadline: (d) => `Ends ${d}`,
       radarOpenAria: "Open Radar announcements",
+      radarSourcePrefix: "Data:",
+      radarWindowPrefix: "Window:",
     },
     zh: {
-      refreshing: "正在刷新…",
+      refreshing: "正在同步…",
       justNow: "刚刚",
       secsAgo: (n) => `${n}s 前`,
       minsAgo: (n) => `${n}m 前`,
       hoursAgo: (n) => `${n}h 前`,
       daysAgo: (n) => `${n}d 前`,
-      never: "尚未刷新",
+      never: "尚未同步",
       weeklyShort: "周",
       fiveHourShort: "5H",
-      weeklyName: "周额度",
-      fiveHourName: "5 小时",
+      weeklyName: "周配额",
+      fiveHourName: "5 小时窗口",
       resetsIn: (t) => `${t} 后重置`,
-      weeklyResets: (t) => `周 ${t} 后重置`,
-      fiveResets: (t) => `5H ${t} 后重置`,
-      mainBadge: "主",
+      mainBadge: "主账号",
       defaultLabel: "默认",
-      statusOk: "可用",
-      statusTight: "偏紧",
-      statusExhausted: "耗尽",
-      statusNeedsLogin: "需登录",
-      statusError: "刷新失败",
-      statusIdle: "待刷新",
+      statusOk: "正常",
+      statusTight: "低余量",
+      statusExhausted: "已耗尽",
+      statusNeedsLogin: "未登录",
+      statusError: "同步异常",
+      statusIdle: "待同步",
       statusDisabled: "已停用",
-      statusRefreshing: "刷新中",
+      statusRefreshing: "同步中",
       balanceLabel: "余额",
       details: "详情",
       refreshTitle: "刷新全部账号",
       switchToLight: "切换到浅色",
       switchToDark: "切换到深色",
-      emptyTitle: "还没有号池账号",
-      emptyBody: "在「设置 → CLI 与更新 → 多账号」中添加账号后，这里会显示额度与重置时间。",
+      emptyTitle: "暂无号池账号",
+      emptyBody: "在「设置 → CLI 与更新 → 多账号」中添加账号后，即可在此监控配额与重置进度。",
       emptyCta: "打开设置",
-      lastOk: (t) => `上次成功 ${t}`,
+      lastOk: (t) => `同步于 ${t}`,
+      nextRefreshIn: (m) => (m <= 1 ? "下次自动同步 <1 分钟" : `下次自动同步约 ${m} 分钟后`),
       todayUsageAria: "今日用量",
       todayTokensLabel: "今日 Token",
       cacheHitLabel: "缓存命中率",
       turnsCount: (n) => `${n} 轮`,
+      avgPerTurn: (v) => `均值 ${v}/轮`,
+      tierHigh: "高效",
+      tierMid: "常规",
+      tierLow: "低效",
       zeroOAuthTitle: "零 OAuth · 全部 CLI 离线汇总",
+      bestLabel: (pct) => `最优余量 ${pct}`,
+      poolAvail: (ok, total) => `${ok}/${total} 可用`,
       radarLabel: "重置雷达",
-      radarCodexReset: "Codex 重置",
+      radarCodexReset: "Codex 重置预测",
+      radarAccel: "↑ 趋势加速",
       radarHealthOk: "服务正常",
       radarHealthIssue: (n) => `${n} 项异常`,
       radarDeadline: (d) => `截止 ${d}`,
       radarOpenAria: "查看动态雷达",
+      radarSourcePrefix: "来源：",
+      radarWindowPrefix: "常见窗口：",
     },
   };
 
@@ -189,9 +206,11 @@
           : "light";
     const reduced = prefersReducedTransparency();
     const frosted = Boolean(payload?.frosted) && !reduced;
+    const nativeGlass = frosted && Boolean(payload?.native_liquid_glass);
     document.documentElement.dataset.theme = resolved;
     document.documentElement.dataset.themePref = pref;
     document.documentElement.dataset.frosted = frosted ? "on" : "off";
+    document.documentElement.dataset.nativeGlass = nativeGlass ? "on" : "off";
     document.documentElement.dataset.reduceTransparency = reduced ? "true" : "false";
     document.documentElement.lang = payload?.language === "zh" ? "zh-CN" : "en";
   }
@@ -207,6 +226,27 @@
     if (n > 99.5) return "99%";
     if (n < 1) return "<1%";
     return `${Math.round(n)}%`;
+  }
+
+  function formatCompactTokens(tokens, isZh) {
+    const num = Number(tokens) || 0;
+    if (num <= 0) return "0";
+    if (isZh) {
+      if (num >= 99_995_000) {
+        const yi = num / 1e8;
+        return `${yi >= 9.995 ? yi.toFixed(1) : yi.toFixed(2)}亿`;
+      }
+      if (num >= 9_999.5) {
+        const wan = num / 1e4;
+        return wan >= 99.95
+          ? `${Math.round(wan)}万`
+          : `${wan.toFixed(1).replace(/\.0$/, "")}万`;
+      }
+      return String(Math.round(num));
+    }
+    if (num >= 999_500) return `${(num / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+    if (num >= 999.5) return `${Math.round(num / 1e3)}K`;
+    return String(Math.round(num));
   }
 
   function relativeTime(iso, dict) {
@@ -250,7 +290,6 @@
       const bonus = Array.isArray(acc.balance.bonus) ? acc.balance.bonus : [];
       if (recharge.length || bonus.length) {
         try {
-          // Match the menu bar / tray semantics: total = recharge + bonus per currency.
           const total =
             typeof window.formatWalletTotal === "function"
               ? window.formatWalletTotal(acc.balance)
@@ -284,22 +323,30 @@
     return "ok";
   }
 
-  function resetsLine(acc, quota, status, dict) {
+  function accountBestPct(quota) {
+    const wins = [quota.weekly, quota.five].filter(Boolean);
+    if (!wins.length) return null;
+    // Account usable headroom is constrained by its tightest active window.
+    return Math.min(...wins.map((w) => w.pct));
+  }
+
+  function rowMetaLine(acc, quota, status, dict) {
     if (status === "needs_login" || status === "error") {
-      return acc.last_error || dict.statusError;
+      return { text: acc.last_error || dict.statusError, isError: true };
     }
-    const parts = [];
-    if (quota.weekly && quota.weekly.resetsIn) {
-      parts.push(dict.weeklyResets(quota.weekly.resetsIn));
+    if (status === "disabled") return null;
+    if (status === "refreshing") return { text: dict.refreshing, isError: false };
+    if (quota.balanceText && acc.fetched_at) {
+      return { text: dict.lastOk(relativeTime(acc.fetched_at, dict)), isError: false };
     }
-    if (quota.five && quota.five.resetsIn) {
-      parts.push(dict.fiveResets(quota.five.resetsIn));
+    if (!quota.weekly && !quota.five) {
+      return {
+        text: acc.fetched_at ? dict.lastOk(relativeTime(acc.fetched_at, dict)) : dict.never,
+        isError: false,
+      };
     }
-    if (parts.length) return parts.join(" · ");
-    if (status === "disabled") return dict.statusDisabled;
-    if (status === "refreshing") return dict.refreshing;
-    if (acc.fetched_at) return dict.lastOk(relativeTime(acc.fetched_at, dict));
-    return dict.never;
+    // Quota countdowns sit directly inside each window meter bar — no duplicate sentence here.
+    return null;
   }
 
   function metersHtml(quota, status, dict) {
@@ -342,44 +389,76 @@
           ? `${w.name} · ${dict.resetsIn(w.resetsIn)}`
           : `${w.name} · ${formatPct(w.pct)}`;
         return `<div class="tp-meter" data-window="${w.key}" title="${escapeHtml(title)}">
-          <span class="tp-meter-k">${escapeHtml(w.label)}</span>
+          <div class="tp-meter-head">
+            <span class="tp-meter-k">${escapeHtml(w.label)}</span>
+            <span class="tp-meter-reset">${escapeHtml(w.resetsIn)}</span>
+            <span class="tp-meter-v is-${lvl}">${escapeHtml(formatPct(w.pct))}</span>
+          </div>
           <div class="tp-meter-bar"><span class="tp-meter-fill is-${lvl}" style="width:${w.pct}%"></span></div>
-          <span class="tp-meter-v is-${lvl}">${escapeHtml(formatPct(w.pct))}</span>
         </div>`;
       })
       .join("");
   }
 
-  function renderRow(acc, dict) {
-    const quota = accountQuota(acc);
-    const status = accountStatus(acc, quota);
+  function renderRow(acc, quota, status, dict) {
     const statusClass = `is-${status.replace(/_/g, "-")}`;
-    const statusLabel = dict[STATUS_LABEL_KEY[status] || "statusIdle"] || "";
-    const resetText = resetsLine(acc, quota, status, dict);
-    const isErrorText = status === "needs_login" || status === "error";
     const displayName = acc.is_default ? dict.defaultLabel : acc.label || acc.id;
     const mainBadge =
       acc.main && !acc.is_default
         ? `<span class="tp-badge-main">${escapeHtml(dict.mainBadge)}</span>`
         : "";
+    // Healthy rows rely on the glowing green dot + meters; only non-ok rows show a chip.
+    const stateChip =
+      status !== "ok" && status !== "disabled"
+        ? `<span class="tp-row-state ${statusClass}">${escapeHtml(dict[STATUS_LABEL_KEY[status] || "statusIdle"] || "")}</span>`
+        : status === "disabled"
+          ? `<span class="tp-row-state is-disabled">${escapeHtml(dict.statusDisabled)}</span>`
+          : "";
+    const meta = rowMetaLine(acc, quota, status, dict);
+    const metaHtml = meta
+      ? `<div class="tp-row-meta${meta.isError ? " is-error" : ""}" title="${escapeHtml(meta.text)}">${escapeHtml(meta.text)}</div>`
+      : "";
     return `<div class="tp-row${status === "disabled" ? " is-disabled" : ""}${acc.is_default ? " is-default" : ""}" data-account-id="${escapeHtml(acc.id)}" data-account-status="${escapeHtml(status)}"${acc.is_default ? ' data-account-default="1"' : ""}>
       <div class="tp-row-main">
         <div class="tp-row-title">
           <span class="tp-status-dot ${statusClass}" aria-hidden="true"></span>
-          <span class="tp-row-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
-          ${mainBadge}
-          <span class="tp-row-state ${statusClass}">${escapeHtml(statusLabel)}</span>
+          <div class="tp-row-name-wrap">
+            <span class="tp-row-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
+            ${mainBadge}
+            ${stateChip}
+          </div>
         </div>
-        <div class="tp-row-resets${isErrorText ? " is-error" : ""}" title="${escapeHtml(resetText)}">${escapeHtml(resetText)}</div>
+        ${metaHtml}
       </div>
       <div class="tp-row-meters">${metersHtml(quota, status, dict)}</div>
     </div>`;
   }
 
+  function groupSummaryChip(entries, dict) {
+    const active = entries.filter((e) => e.acc.enabled !== false);
+    if (active.length < 2) return "";
+    const okCount = active.filter((e) => e.status === "ok" || e.status === "tight").length;
+    const pcts = active
+      .map((e) => accountBestPct(e.quota))
+      .filter((v) => typeof v === "number");
+    const best = pcts.length ? Math.max(...pcts) : null;
+    if (best == null) {
+      if (okCount === active.length) return "";
+      const cls = okCount === 0 ? "is-exhausted" : "is-tight";
+      return `<span class="tp-group-summary ${cls}">${escapeHtml(dict.poolAvail(okCount, active.length))}</span>`;
+    }
+    const lvl = pctLevel(best);
+    const text =
+      okCount < active.length
+        ? `${dict.poolAvail(okCount, active.length)} · ${formatPct(best)}`
+        : dict.bestLabel(formatPct(best));
+    return `<span class="tp-group-summary is-${lvl}">${escapeHtml(text)}</span>`;
+  }
+
   function renderList(payload, dict) {
     const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
     if (!accounts.length) {
-      return `<div class="tp-empty">
+      return `<div class="tp-glass-card tp-empty">
         <span class="tp-empty-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
             <circle cx="9" cy="8.5" r="3.2" stroke="currentColor" stroke-width="1.6"/>
@@ -411,16 +490,24 @@
             return String(a.label || "").localeCompare(String(b.label || ""));
           });
         if (!items.length) return "";
+        const entries = items.map((acc) => {
+          const quota = accountQuota(acc);
+          const status = accountStatus(acc, quota);
+          return { acc, quota, status };
+        });
         const icon = PROVIDER_ICONS[pid] || PROVIDER_ICONS.claude;
-        return `<section class="tp-group" data-provider="${escapeHtml(pid)}">
+        return `<section class="tp-glass-card tp-group" data-provider="${escapeHtml(pid)}">
           <header class="tp-group-head">
-            <span class="tp-group-icon-well" aria-hidden="true">
-              <img class="tp-group-icon is-${escapeHtml(pid)}" src="${icon}" width="15" height="15" alt="" />
-            </span>
-            <span class="tp-group-name">${escapeHtml(PROVIDER_LABELS[pid] || pid)}</span>
-            <span class="tp-group-count">${items.length}</span>
+            <div class="tp-group-head-left">
+              <span class="tp-group-icon-well" aria-hidden="true">
+                <img class="tp-group-icon is-${escapeHtml(pid)}" src="${icon}" width="14" height="14" alt="" />
+              </span>
+              <span class="tp-group-name">${escapeHtml(PROVIDER_LABELS[pid] || pid)}</span>
+              <span class="tp-group-count">${items.length}</span>
+            </div>
+            ${groupSummaryChip(entries, dict)}
           </header>
-          <div class="tp-group-body">${items.map((acc) => renderRow(acc, dict)).join("")}</div>
+          <div class="tp-group-body">${entries.map((e) => renderRow(e.acc, e.quota, e.status, dict)).join("")}</div>
         </section>`;
       })
       .join("");
@@ -463,7 +550,8 @@
     if (!payload || typeof payload !== "object") return false;
     currentPayload = payload;
     applyChrome(payload);
-    const dict = payload.language === "zh" ? TEXT.zh : TEXT.en;
+    const isZh = payload.language === "zh";
+    const dict = isZh ? TEXT.zh : TEXT.en;
     const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
     const anyRefreshing = accounts.some((a) => a.refreshing);
     const spinning = anyRefreshing || Date.now() < refreshBusyUntil;
@@ -483,7 +571,7 @@
     list.innerHTML = renderList(payload, dict);
     $("tp-details-text").textContent = dict.details;
 
-    // Today Tokens & Cache Hit Rate strip (ported from legacy hover preview).
+    // Hero KPI Tile 1: Today Tokens + Turns pill + derived avg/turn
     const todayStrip = $("tp-today-strip");
     todayStrip.setAttribute("aria-label", dict.todayUsageAria);
     todayStrip.title = dict.zeroOAuthTitle;
@@ -492,6 +580,7 @@
 
     const tokValEl = $("tp-today-tok-val");
     const turnsEl = $("tp-today-turns");
+    const avgEl = $("tp-today-avg");
     if (payload.today_tokens_formatted) {
       tokValEl.textContent = payload.today_tokens_formatted;
       tokValEl.classList.remove("is-muted");
@@ -499,15 +588,30 @@
       tokValEl.textContent = "--";
       tokValEl.classList.add("is-muted");
     }
-    turnsEl.textContent =
-      typeof payload.today_turns === "number" && payload.today_turns > 0
-        ? dict.turnsCount(payload.today_turns)
-        : "";
+    const turns = typeof payload.today_turns === "number" ? payload.today_turns : 0;
+    if (turns > 0) {
+      turnsEl.textContent = dict.turnsCount(turns);
+      turnsEl.classList.remove("hidden");
+    } else {
+      turnsEl.textContent = "";
+      turnsEl.classList.add("hidden");
+    }
+    if (typeof payload.today_tokens === "number" && payload.today_tokens > 0 && turns > 0) {
+      const avg = formatCompactTokens(payload.today_tokens / turns, isZh);
+      avgEl.textContent = dict.avgPerTurn(avg);
+      avgEl.classList.remove("hidden");
+    } else {
+      avgEl.textContent = "";
+      avgEl.classList.add("hidden");
+    }
 
+    // Hero KPI Tile 2: Cache Hit Rate + SVG Ring Gauge
     const hitValEl = $("tp-cache-hit-val");
-    const hitBarEl = $("tp-cache-hit-bar");
+    const hitTierEl = $("tp-cache-hit-tier");
+    const ringArc = $("tp-cache-ring-arc");
     hitValEl.classList.remove("is-muted", "hit-high", "hit-mid", "hit-low");
-    hitBarEl.classList.remove("hit-mid", "hit-low");
+    hitTierEl.classList.remove("hidden", "hit-high", "hit-mid", "hit-low");
+    ringArc.classList.remove("is-muted", "hit-mid", "hit-low");
     if (
       typeof payload.today_cache_hit_percent === "number" &&
       Number.isFinite(payload.today_cache_hit_percent) &&
@@ -515,27 +619,48 @@
     ) {
       const rate = Math.max(0, Math.min(100, payload.today_cache_hit_percent));
       hitValEl.textContent = payload.today_cache_hit_formatted;
-      hitBarEl.style.width = `${rate.toFixed(1)}%`;
+      const offset = RING_CIRCUMFERENCE * (1 - rate / 100);
+      ringArc.setAttribute("stroke-dashoffset", offset.toFixed(2));
+      ringArc.dataset.pct = rate.toFixed(1);
       if (rate >= 50) {
         hitValEl.classList.add("hit-high");
+        hitTierEl.classList.add("hit-high");
+        hitTierEl.textContent = dict.tierHigh;
       } else if (rate < 20) {
         hitValEl.classList.add("hit-low");
-        hitBarEl.classList.add("hit-low");
+        hitTierEl.classList.add("hit-low");
+        hitTierEl.textContent = dict.tierLow;
+        ringArc.classList.add("hit-low");
       } else {
         hitValEl.classList.add("hit-mid");
-        hitBarEl.classList.add("hit-mid");
+        hitTierEl.classList.add("hit-mid");
+        hitTierEl.textContent = dict.tierMid;
+        ringArc.classList.add("hit-mid");
       }
     } else {
       hitValEl.textContent = "--";
       hitValEl.classList.add("is-muted");
-      hitBarEl.style.width = "0%";
+      hitTierEl.classList.add("hidden");
+      hitTierEl.textContent = "";
+      ringArc.classList.add("is-muted");
+      ringArc.setAttribute("stroke-dashoffset", RING_CIRCUMFERENCE.toFixed(2));
+      ringArc.dataset.pct = "0";
     }
 
-    // Quiet freshness indicator in the footer (ported from legacy hover preview header).
+    // Footer freshness pill (with next auto-refresh tooltip when scheduled)
     const updatedEl = $("tp-updated");
     const updatedTextEl = $("tp-updated-text");
     updatedEl.classList.remove("hidden", "is-refreshing", "is-warn");
     const anyError = accounts.some((a) => a.enabled !== false && Boolean(a.last_error));
+    let nextTip = "";
+    if (payload.auto_refresh_minutes > 0 && payload.next_refresh_at) {
+      const nextMs = Date.parse(payload.next_refresh_at);
+      if (Number.isFinite(nextMs)) {
+        const diffMin = Math.max(1, Math.ceil((nextMs - Date.now()) / 60000));
+        nextTip = dict.nextRefreshIn(diffMin);
+      }
+    }
+    updatedEl.title = nextTip;
     if (anyRefreshing) {
       updatedEl.classList.add("is-refreshing");
       updatedTextEl.textContent = dict.refreshing;
@@ -547,14 +672,13 @@
       updatedTextEl.textContent = "";
     }
 
-    // Compact official reset probability & key signal strip (opens main Radar tab on click).
+    // Reset Radar Glass Card: probability micro-meters, accelerating chip, health & highlight
     const shellEl = $("tp-shell");
     const radarStrip = $("tp-radar-strip");
     const radar = payload.radar && typeof payload.radar === "object" ? payload.radar : null;
     if (radar && (radar.forecast || radar.highlight || (radar.healthy_count || 0) + (radar.issue_count || 0) > 0)) {
       shellEl.classList.add("has-radar");
-      todayStrip.classList.add("has-radar");
-      radarStrip.classList.remove("hidden", "is-incident", "has-msg");
+      radarStrip.classList.remove("hidden", "is-incident");
       radarStrip.setAttribute("aria-label", dict.radarOpenAria);
 
       const dotEl = $("tp-radar-dot");
@@ -568,23 +692,45 @@
         if (hl && hl.category === "incident") radarStrip.classList.add("is-incident");
       } else if (hasActiveDeadline) {
         dotEl.classList.add("is-warn");
-      } else if (hl && hl.category === "reset") {
-        // Default accent pulse dot for reset probability/announcement.
-      } else {
+      } else if (!hl || hl.category !== "reset") {
         dotEl.classList.add("is-ok");
       }
 
       const fc = radar.forecast;
       $("tp-radar-label").textContent =
         fc && fc.provider === "codex" ? dict.radarCodexReset : dict.radarLabel;
+      const accelEl = $("tp-radar-accel");
+      if (fc && fc.accelerating) {
+        accelEl.textContent = dict.radarAccel;
+        accelEl.classList.remove("hidden");
+      } else {
+        accelEl.classList.add("hidden");
+      }
+
       const probsEl = $("tp-radar-probs");
       if (fc && (fc.prob_24h != null || fc.prob_48h != null)) {
-        const chips = [];
-        if (fc.prob_24h != null) chips.push(`<span class="tp-radar-prob">24h ${Math.round(fc.prob_24h)}%</span>`);
-        if (fc.prob_48h != null) chips.push(`<span class="tp-radar-prob">48h ${Math.round(fc.prob_48h)}%</span>`);
-        probsEl.innerHTML = chips.join("");
+        const blocks = [];
+        if (fc.prob_24h != null) {
+          const p = Math.max(0, Math.min(100, Math.round(fc.prob_24h)));
+          blocks.push(`<div class="tp-prob-meter">
+            <span class="tp-prob-k">24h</span>
+            <div class="tp-prob-bar"><span class="tp-prob-fill" style="width:${p}%"></span></div>
+            <span class="tp-prob-v">${p}%</span>
+          </div>`);
+        }
+        if (fc.prob_48h != null) {
+          const p = Math.max(0, Math.min(100, Math.round(fc.prob_48h)));
+          blocks.push(`<div class="tp-prob-meter">
+            <span class="tp-prob-k">48h</span>
+            <div class="tp-prob-bar"><span class="tp-prob-fill" style="width:${p}%"></span></div>
+            <span class="tp-prob-v">${p}%</span>
+          </div>`);
+        }
+        probsEl.innerHTML = blocks.join("");
+        probsEl.classList.remove("hidden");
       } else {
         probsEl.innerHTML = "";
+        probsEl.classList.add("hidden");
       }
 
       const healthEl = $("tp-radar-health");
@@ -610,38 +756,53 @@
         unreadEl.classList.add("hidden");
       }
 
+      const msgRow = $("tp-radar-msg-row");
+      const msgIcon = $("tp-radar-msg-icon");
       const msgEl = $("tp-radar-msg");
+      const msgTail = $("tp-radar-msg-tail");
       if (hl && hl.title) {
-        const pName = PROVIDER_LABELS[hl.provider] || hl.provider || "";
-        const age = hl.published_at ? relativeTime(hl.published_at, dict) : "";
-        let tail = age;
+        const iconSrc = PROVIDER_ICONS[hl.provider];
+        if (iconSrc) {
+          msgIcon.setAttribute("src", iconSrc);
+          msgIcon.classList.remove("hidden");
+        } else {
+          msgIcon.classList.add("hidden");
+        }
+        msgEl.textContent = hl.title;
+        msgTail.classList.remove("hidden", "is-deadline");
         if (hasActiveDeadline) {
           const d = new Date(dlMs);
-          tail = dict.radarDeadline(`${d.getMonth() + 1}/${d.getDate()}`);
+          msgTail.textContent = dict.radarDeadline(`${d.getMonth() + 1}/${d.getDate()}`);
+          msgTail.classList.add("is-deadline");
+        } else if (hl.published_at) {
+          msgTail.textContent = relativeTime(hl.published_at, dict);
+        } else {
+          msgTail.classList.add("hidden");
+          msgTail.textContent = "";
         }
-        const parts = [pName ? `${pName}: ${hl.title}` : hl.title, tail].filter(Boolean);
-        msgEl.textContent = parts.join(" · ");
-        msgEl.classList.remove("hidden");
-        radarStrip.classList.add("has-msg");
+        msgRow.classList.remove("hidden");
       } else {
         msgEl.textContent = "";
-        msgEl.classList.add("hidden");
+        msgTail.textContent = "";
+        msgRow.classList.add("hidden");
       }
 
+      const tipParts = [dict.radarOpenAria];
+      if (fc && fc.time_window) tipParts.push(`${dict.radarWindowPrefix} ${fc.time_window}`);
       const attrParts = [];
       if (fc && fc.source_name) attrParts.push(fc.source_name);
       if (hl && hl.source_name && hl.source_name !== (fc && fc.source_name)) {
         attrParts.push(hl.source_name);
       }
-      radarStrip.title = attrParts.length ? `${dict.radarOpenAria} · Data: ${attrParts.join(" / ")}` : dict.radarOpenAria;
+      if (attrParts.length) tipParts.push(`${dict.radarSourcePrefix}${attrParts.join(" / ")}`);
+      radarStrip.title = tipParts.join(" · ");
     } else {
       shellEl.classList.remove("has-radar");
-      todayStrip.classList.remove("has-radar");
       radarStrip.classList.add("hidden");
-      radarStrip.classList.remove("is-incident", "has-msg");
+      radarStrip.classList.remove("is-incident");
     }
 
-    $("tp-shell").classList.add("ready");
+    shellEl.classList.add("ready");
     scheduleHeightSync();
     return true;
   }
@@ -652,7 +813,37 @@
     } catch (_) {}
   }
 
+  function bindPointerSheen() {
+    const shell = $("tp-shell");
+    if (!shell) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    shell.addEventListener(
+      "pointermove",
+      (ev) => {
+        const rect = shell.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = ((ev.clientX - rect.left) / rect.width) * 100;
+        const y = ((ev.clientY - rect.top) / rect.height) * 100;
+        shell.style.setProperty("--tp-lx", `${x.toFixed(1)}%`);
+        shell.style.setProperty("--tp-ly", `${y.toFixed(1)}%`);
+        shell.style.setProperty("--tp-sheen-o", "1");
+      },
+      { passive: true },
+    );
+    shell.addEventListener(
+      "pointerleave",
+      () => {
+        shell.style.setProperty("--tp-sheen-o", "0");
+      },
+      { passive: true },
+    );
+  }
+
   async function init() {
+    bindPointerSheen();
+
     const refreshBtn = $("tp-refresh-btn");
     refreshBtn.addEventListener("click", () => {
       if (refreshBtn.disabled) return;
@@ -717,12 +908,11 @@
   }
 
   function showFatal() {
-    // Never leave an invisible glass shell if IPC or the page script fails unexpectedly.
     const shell = $("tp-shell");
     if (!shell) return;
     const list = $("tp-list");
     if (list && !list.innerHTML.trim()) {
-      list.innerHTML = `<div class="tp-empty">
+      list.innerHTML = `<div class="tp-glass-card tp-empty">
         <div class="tp-empty-title">FrostGauge</div>
         <div class="tp-empty-body">Could not load account pool. Open the app for details.</div>
       </div>`;

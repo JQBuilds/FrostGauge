@@ -411,12 +411,15 @@ pub fn should_reveal_toast(
 mod platform {
     use super::*;
     use block2::RcBlock;
-    use objc2::MainThreadMarker;
+    use objc2::rc::{Allocated, Retained};
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::{msg_send, sel, MainThreadMarker};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSColor, NSEvent, NSEventMask,
-        NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen, NSWindow,
-        NSWindowCollectionBehavior, NSWorkspace,
+        NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSColor, NSEvent,
+        NSEventMask, NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen, NSView, NSWindow,
+        NSWindowCollectionBehavior, NSWindowOrderingMode, NSWorkspace,
     };
+    use objc2_foundation::NSString;
     use objc2_quartz_core::kCACornerCurveContinuous;
     use std::cell::RefCell;
     use std::ptr::NonNull;
@@ -429,11 +432,120 @@ mod platform {
         static TRAY_PANEL_OUTSIDE_MONITOR: RefCell<
             Option<objc2::rc::Retained<objc2::runtime::AnyObject>>,
         > = const { RefCell::new(None) };
+        /// Cached native macOS 26+/27+ `NSGlassEffectView` (Liquid Glass) backing the tray panel.
+        static TRAY_PANEL_GLASS_VIEW: RefCell<Option<Retained<NSView>>> =
+            const { RefCell::new(None) };
     }
 
     const MAIN_WINDOW_CORNER_RADIUS: f64 = 18.0;
     const TOAST_WINDOW_CORNER_RADIUS: f64 = 16.0;
-    const TRAY_PANEL_CORNER_RADIUS: f64 = 20.0;
+    const TRAY_PANEL_CORNER_RADIUS: f64 = 24.0;
+
+    fn has_native_liquid_glass() -> bool {
+        AnyClass::get(c"NSGlassEffectView").is_some()
+    }
+
+    /// Match the native window appearance (Aqua / DarkAqua) to the tray panel's resolved theme
+    /// so `NSGlassEffectView` and `NSVisualEffectView` refract light/dark rims accurately even
+    /// when the panel theme overrides the OS appearance.
+    fn apply_window_appearance(ns_window: &NSWindow, is_dark: bool) {
+        let Some(cls) = AnyClass::get(c"NSAppearance") else {
+            return;
+        };
+        let name = NSString::from_str(if is_dark {
+            "NSAppearanceNameDarkAqua"
+        } else {
+            "NSAppearanceNameAqua"
+        });
+        // SAFETY: `NSAppearance +appearanceNamed:` and `NSWindow -setAppearance:` are public
+        // AppKit main-thread APIs.
+        unsafe {
+            let appearance: Option<Retained<AnyObject>> =
+                msg_send![cls, appearanceNamed: &*name];
+            if let Some(ref ap) = appearance {
+                let _: () = msg_send![ns_window, setAppearance: &**ap];
+            }
+        }
+    }
+
+    /// Lazily install or toggle Apple's native `NSGlassEffectView` (macOS 26+ Liquid Glass)
+    /// strictly beneath the transparent `WKWebView` sibling inside `contentView`.
+    fn sync_tray_panel_glass_view(ns_window: &NSWindow, visible: bool, is_dark: bool) -> bool {
+        let Some(content_view) = ns_window.contentView() else {
+            return false;
+        };
+        if !visible {
+            TRAY_PANEL_GLASS_VIEW.with(|cell| {
+                if let Some(ref gv) = *cell.borrow() {
+                    gv.setHidden(true);
+                }
+            });
+            return false;
+        }
+        let Some(glass_cls) = AnyClass::get(c"NSGlassEffectView") else {
+            return false;
+        };
+        TRAY_PANEL_GLASS_VIEW.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            let bounds = content_view.bounds();
+            if slot.is_none() {
+                // SAFETY: `NSGlassEffectView` is a public AppKit `NSView` subclass on macOS 26+.
+                let allocated: Allocated<NSView> = unsafe { msg_send![glass_cls, alloc] };
+                let obj: Option<Retained<NSView>> =
+                    unsafe { msg_send![allocated, initWithFrame: bounds] };
+                if let Some(gv) = obj {
+                    gv.setAutoresizingMask(
+                        NSAutoresizingMaskOptions::ViewWidthSizable
+                            | NSAutoresizingMaskOptions::ViewHeightSizable,
+                    );
+                    content_view.addSubview_positioned_relativeTo(
+                        &gv,
+                        NSWindowOrderingMode::Below,
+                        None,
+                    );
+                    *slot = Some(gv);
+                }
+            }
+            if let Some(ref gv) = *slot {
+                gv.setFrame(bounds);
+                gv.setHidden(false);
+                let radius: f64 = TRAY_PANEL_CORNER_RADIUS;
+                let style: isize = 0; // NSGlassEffectViewStyleRegular
+                let tint = if is_dark {
+                    NSColor::colorWithSRGBRed_green_blue_alpha(0.05, 0.08, 0.16, 0.24)
+                } else {
+                    NSColor::colorWithSRGBRed_green_blue_alpha(0.95, 0.97, 1.0, 0.18)
+                };
+                // SAFETY: Selectors match `AppKit/NSGlassEffectView.h`; macOS 27's
+                // `setEffectIsInteractive:` is guarded via `respondsToSelector:`.
+                unsafe {
+                    let _: () = msg_send![&**gv, setCornerRadius: radius];
+                    let _: () = msg_send![&**gv, setStyle: style];
+                    let _: () = msg_send![&**gv, setTintColor: &*tint];
+                    let has_interactive: Bool = msg_send![
+                        &**gv,
+                        respondsToSelector: sel!(setEffectIsInteractive:)
+                    ];
+                    if has_interactive.as_bool() {
+                        let _: () = msg_send![&**gv, setEffectIsInteractive: Bool::NO];
+                    }
+                }
+                // Keep the glass backdrop strictly behind the WKWebView.
+                if let Some(first) = content_view.subviews().firstObject() {
+                    if !std::ptr::eq(&*first, &**gv) {
+                        gv.removeFromSuperview();
+                        content_view.addSubview_positioned_relativeTo(
+                            gv,
+                            NSWindowOrderingMode::Below,
+                            None,
+                        );
+                    }
+                }
+                return true;
+            }
+            false
+        })
+    }
 
     /// Query macOS Accessibility "Reduce Transparency" preference.
     pub fn system_reduce_transparency() -> bool {
@@ -662,15 +774,18 @@ mod platform {
         });
     }
 
-    /// Tray panel chrome: larger 20px continuous corners (dot-style popover) + native Popover
-    /// vibrancy when frosted glass is enabled, solid rounded layer otherwise.
+    /// Tray panel chrome: 24px continuous squircle corners with native macOS 26+ Liquid Glass
+    /// (`NSGlassEffectView`) when available, falling back cleanly to `NSVisualEffectView` Popover
+    /// vibrancy on older macOS and opaque rounded chrome when frosted glass / transparency is off.
     pub fn apply_tray_panel_theme_chrome(
         window: &WebviewWindow,
         rgb: (u8, u8, u8),
         frosted: bool,
     ) {
         let effective_frosted = frosted && !system_reduce_transparency();
-        if effective_frosted {
+        let is_dark = (f64::from(rgb.0) + f64::from(rgb.1) + f64::from(rgb.2)) / 3.0 < 128.0;
+        let use_liquid_glass = effective_frosted && has_native_liquid_glass();
+        if effective_frosted && !use_liquid_glass {
             let effects = EffectsBuilder::new()
                 .effect(Effect::Popover)
                 .state(EffectState::Active)
@@ -681,9 +796,32 @@ mod platform {
             let _ = window.set_effects(None);
         }
         run_with_ns_window_async(window, move |ns_window, _mtm| {
+            apply_window_appearance(ns_window, is_dark);
+            let _ = sync_tray_panel_glass_view(ns_window, use_liquid_glass, is_dark);
             let bg = if effective_frosted { None } else { Some(rgb) };
             apply_rounded_window_chrome(ns_window, TRAY_PANEL_CORNER_RADIUS, Some(bg));
         });
+    }
+
+    /// Re-sync the native Liquid Glass backdrop bounds after a dynamic panel height change.
+    pub fn sync_tray_panel_glass_bounds(window: &WebviewWindow) {
+        run_with_ns_window_async(window, |ns_window, _mtm| {
+            let Some(content_view) = ns_window.contentView() else {
+                return;
+            };
+            let bounds = content_view.bounds();
+            TRAY_PANEL_GLASS_VIEW.with(|cell| {
+                if let Some(ref gv) = *cell.borrow() {
+                    if !gv.isHidden() {
+                        gv.setFrame(bounds);
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn supports_native_liquid_glass() -> bool {
+        has_native_liquid_glass()
     }
 
     pub fn is_on_active_space(window: &WebviewWindow) -> bool {
@@ -978,6 +1116,14 @@ mod platform {
     pub fn mouse_location_logical(_window: &WebviewWindow) -> Option<(f64, f64)> {
         None
     }
+
+    #[allow(dead_code)]
+    pub fn supports_native_liquid_glass() -> bool {
+        false
+    }
+
+    #[allow(dead_code)]
+    pub fn sync_tray_panel_glass_bounds(_window: &WebviewWindow) {}
 }
 
 pub use platform::{
@@ -985,7 +1131,8 @@ pub use platform::{
     configure_tray_panel_window, hide_main_window_native, install_tray_panel_outside_click_monitor,
     is_main_thread, is_on_active_space, minimize_main_window_native,
     prepare_main_window_for_active_space, reveal_main_window_native, reveal_toast_window,
-    reveal_tray_panel_window, system_reduce_transparency,
+    reveal_tray_panel_window, supports_native_liquid_glass, sync_tray_panel_glass_bounds,
+    system_reduce_transparency,
 };
 
 #[cfg(target_os = "macos")]

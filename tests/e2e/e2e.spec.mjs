@@ -2035,6 +2035,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       theme: "light",
       resolved_theme: "light",
       frosted: true,
+      native_liquid_glass: true,
       updated_at: now,
       next_refresh_at: next,
       auto_refresh_minutes: 30,
@@ -2084,6 +2085,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     try {
       await page.waitForSelector("#tp-shell.ready");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "on");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.nativeGlass), "on");
       // No logo/brand header or stat tiles — just the pool list plus the footer toolbar.
       assert.equal(await page.locator(".tp-header").count(), 0);
       assert.equal(await page.locator(".tp-brand-name").count(), 0);
@@ -2096,22 +2098,32 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.textContent("#tp-today-tok-label"), "今日 Token");
       assert.equal(await page.textContent("#tp-today-tok-val"), "1.53亿");
       assert.equal(await page.textContent("#tp-today-turns"), "788 轮");
+      assert.equal(await page.textContent("#tp-today-avg"), "均值 19.4万/轮");
       assert.equal(await page.textContent("#tp-cache-hit-label"), "缓存命中率");
       assert.equal(await page.textContent("#tp-cache-hit-val"), "96.9%");
       assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-high")), true);
-      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.style.width), "96.9%");
+      assert.equal(await page.textContent("#tp-cache-hit-tier"), "高效");
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.dataset.pct), "96.9");
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.classList.contains("is-muted")), false);
+      const kpiHeight = await page.$eval(".tp-kpi-tile", (el) => Math.round(el.getBoundingClientRect().height));
+      assert.ok(kpiHeight <= 52, `expected compact Today KPI card (<=52px), got ${kpiHeight}px`);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), false);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), true);
+      assert.match(await page.getAttribute("#tp-updated", "title"), /下次自动同步/);
 
-      // Compact Radar summary strip shows reset probability, health, deadline, and unread count.
+      // Compact Radar summary strip shows reset probability bars, accelerating pill, health, deadline, and unread count.
       assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("hidden")), false);
-      assert.equal(await page.textContent("#tp-radar-label"), "Codex 重置");
-      assert.match(await page.textContent("#tp-radar-probs"), /24h 11%/);
-      assert.match(await page.textContent("#tp-radar-probs"), /48h 21%/);
+      assert.equal(await page.textContent("#tp-radar-label"), "Codex 重置预测");
+      assert.equal(await page.textContent("#tp-radar-accel"), "↑ 趋势加速");
+      assert.match(await page.textContent("#tp-radar-probs"), /24h\s*11%/);
+      assert.match(await page.textContent("#tp-radar-probs"), /48h\s*21%/);
+      assert.equal(await page.locator("#tp-radar-probs .tp-prob-meter").count(), 2);
       assert.equal(await page.textContent("#tp-radar-health"), "服务正常");
       assert.equal(await page.textContent("#tp-radar-unread"), "4");
+      assert.equal(await page.$eval("#tp-radar-msg-icon", (el) => el.classList.contains("hidden")), false);
       assert.match(await page.textContent("#tp-radar-msg"), /Holiday 2x usage promotion/);
-      assert.match(await page.textContent("#tp-radar-msg"), /截止/);
+      assert.match(await page.textContent("#tp-radar-msg-tail"), /截止/);
+      assert.equal(await page.$eval("#tp-radar-msg-tail", (el) => el.classList.contains("is-deadline")), true);
       await page.click("#tp-radar-strip");
       await page.waitForFunction(() =>
         window.__VIBEBAR_E2E_LOG__.some(
@@ -2119,26 +2131,28 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         ),
       );
 
-      // Provider groups in canonical order.
+      // Provider groups in canonical order (multi-account groups include a pool summary chip).
       const groups = await page.$$eval("#tp-list .tp-group", (els) =>
         els.map((el) => ({
           provider: el.dataset.provider,
           count: el.querySelector(".tp-group-count")?.textContent,
+          summary: el.querySelector(".tp-group-summary")?.textContent || null,
         })),
       );
       assert.deepEqual(groups, [
-        { provider: "claude", count: "2" },
-        { provider: "codex", count: "2" },
-        { provider: "antigravity", count: "1" },
-        { provider: "dsh", count: "1" },
+        { provider: "claude", count: "2", summary: "1/2 可用 · 12%" },
+        { provider: "codex", count: "2", summary: null },
+        { provider: "antigravity", count: "1", summary: null },
+        { provider: "dsh", count: "1", summary: null },
       ]);
 
       // Default (system login) providers with balance/quota data appear too — e.g. DeepSeek.
+      // Healthy ok rows omit the redundant "可用" chip and rely on the status dot + value.
       const dshRow = await page.$eval('#tp-list .tp-row[data-account-id="provider:dsh"]', (el) => ({
         status: el.dataset.accountStatus,
         isDefault: el.dataset.accountDefault === "1",
         name: el.querySelector(".tp-row-name")?.textContent,
-        state: el.querySelector(".tp-row-state")?.textContent,
+        state: el.querySelector(".tp-row-state")?.textContent || null,
         mainBadge: !!el.querySelector(".tp-badge-main"),
         balance: el.querySelector(".tp-balance-val")?.textContent,
         balanceLbl: el.querySelector(".tp-balance-lbl")?.textContent,
@@ -2148,23 +2162,24 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(dshRow.status, "ok");
       assert.equal(dshRow.isDefault, true);
       assert.equal(dshRow.name, "默认");
-      assert.equal(dshRow.state, "可用");
+      assert.equal(dshRow.state, null);
       assert.equal(dshRow.mainBadge, false);
       assert.equal(dshRow.balance, "¥7.87");
       assert.equal(dshRow.balanceLbl, "余额");
       assert.equal(dshRow.meters, 0);
       assert.equal(dshRow.groupName, "DeepSeek Harness");
 
-      // Work row: both windows, reset countdowns, tight status (5h at 12%).
+      // Work row: both windows with paired inline reset countdowns, tight status (5h at 12%).
       const work = await page.$eval('#tp-list .tp-row[data-account-id="claude:work"]', (el) => ({
         status: el.dataset.accountStatus,
         name: el.querySelector(".tp-row-name")?.textContent,
         state: el.querySelector(".tp-row-state")?.textContent,
         main: !!el.querySelector(".tp-badge-main"),
-        resets: el.querySelector(".tp-row-resets")?.textContent,
+        meta: el.querySelector(".tp-row-meta")?.textContent || null,
         meters: Array.from(el.querySelectorAll(".tp-meter")).map((m) => ({
           window: m.dataset.window,
           label: m.querySelector(".tp-meter-k")?.textContent,
+          reset: m.querySelector(".tp-meter-reset")?.textContent,
           pct: m.querySelector(".tp-meter-v")?.textContent,
           width: m.querySelector(".tp-meter-fill")?.style.width,
           title: m.getAttribute("title"),
@@ -2172,10 +2187,11 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       }));
       assert.equal(work.status, "tight");
       assert.equal(work.name, "Work");
-      assert.equal(work.state, "偏紧");
+      assert.equal(work.state, "低余量");
       assert.equal(work.main, true);
-      assert.equal(work.resets, "周 3d 4h 后重置 · 5H 1h 20m 后重置");
+      assert.equal(work.meta, null);
       assert.deepEqual(work.meters.map((m) => m.window), ["weekly", "5h"]);
+      assert.deepEqual(work.meters.map((m) => m.reset), ["3d 4h", "1h 20m"]);
       assert.deepEqual(work.meters.map((m) => m.pct), ["82%", "12%"]);
       assert.deepEqual(work.meters.map((m) => m.width), ["82%", "12%"]);
       assert.ok(work.meters[1].title.includes("1h 20m"), `5h tooltip missing reset: ${work.meters[1].title}`);
@@ -2183,30 +2199,35 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       // Backup: weekly-only exhausted row.
       const backup = await page.$eval('#tp-list .tp-row[data-account-id="claude:backup"]', (el) => ({
         status: el.dataset.accountStatus,
-        meters: Array.from(el.querySelectorAll(".tp-meter")).map((m) => m.dataset.window),
-        resets: el.querySelector(".tp-row-resets")?.textContent,
+        meters: Array.from(el.querySelectorAll(".tp-meter")).map((m) => ({
+          window: m.dataset.window,
+          reset: m.querySelector(".tp-meter-reset")?.textContent,
+        })),
       }));
       assert.equal(backup.status, "exhausted");
-      assert.deepEqual(backup.meters, ["weekly"]);
-      assert.equal(backup.resets, "周 1h 2m 后重置");
+      assert.deepEqual(backup.meters, [{ window: "weekly", reset: "1h 2m" }]);
 
       // Needs-login row shows the error text; disabled row is dimmed with its last quota.
       const loginRow = await page.$eval('#tp-list .tp-row[data-account-id="antigravity:login"]', (el) => ({
         status: el.dataset.accountStatus,
         state: el.querySelector(".tp-row-state")?.textContent,
-        resets: el.querySelector(".tp-row-resets")?.textContent,
+        meta: el.querySelector(".tp-row-meta")?.textContent,
+        isError: el.querySelector(".tp-row-meta")?.classList.contains("is-error"),
       }));
       assert.equal(loginRow.status, "needs_login");
-      assert.equal(loginRow.state, "需登录");
-      assert.ok(loginRow.resets.includes("Not signed in"));
+      assert.equal(loginRow.state, "未登录");
+      assert.equal(loginRow.isError, true);
+      assert.ok(loginRow.meta.includes("Not signed in"));
       const oldRow = await page.$eval('#tp-list .tp-row[data-account-id="codex:old"]', (el) => ({
         status: el.dataset.accountStatus,
         disabledClass: el.classList.contains("is-disabled"),
         state: el.querySelector(".tp-row-state")?.textContent,
+        meta: el.querySelector(".tp-row-meta")?.textContent || null,
       }));
       assert.equal(oldRow.status, "disabled");
       assert.equal(oldRow.disabledClass, true);
       assert.equal(oldRow.state, "已停用");
+      assert.equal(oldRow.meta, null);
 
       // Window height is reported back so the native panel hugs its content.
       const resized = await page.evaluate(() =>
@@ -2265,6 +2286,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           theme: "dark",
           resolved_theme: "dark",
           frosted: false,
+          native_liquid_glass: false,
           updated_at: new Date().toISOString(),
           next_refresh_at: null,
           auto_refresh_minutes: 0,
@@ -2294,14 +2316,18 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       });
       await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "off");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.nativeGlass), "off");
       assert.equal(await page.textContent("#tp-details-text"), "Details");
       assert.equal(await page.textContent("#tp-today-tok-label"), "Today Tokens");
       assert.equal(await page.textContent("#tp-today-tok-val"), "1.16M");
       assert.equal(await page.textContent("#tp-today-turns"), "48 turns");
+      assert.equal(await page.textContent("#tp-today-avg"), "Avg 24K/turn");
       assert.equal(await page.textContent("#tp-cache-hit-label"), "Cache Hit");
       assert.equal(await page.textContent("#tp-cache-hit-val"), "42.0%");
+      assert.equal(await page.textContent("#tp-cache-hit-tier"), "Nominal");
       assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-mid")), true);
-      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.classList.contains("hit-mid")), true);
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.classList.contains("hit-mid")), true);
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.dataset.pct), "42.0");
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), false);
       assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("hidden")), true);
       assert.equal(await page.textContent(".tp-row-name"), "Personal");
@@ -2342,7 +2368,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.textContent("#tp-empty-cta"), "Open Settings");
       assert.equal(await page.textContent("#tp-today-tok-val"), "--");
       assert.equal(await page.textContent("#tp-cache-hit-val"), "--");
-      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.style.width), "0%");
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.dataset.pct), "0");
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.classList.contains("is-muted")), true);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), true);
       assert.equal(await page.locator("#tp-stats").count(), 0);
       assert.equal(await page.textContent("#tp-details-text"), "Details");
@@ -2385,6 +2412,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       theme: "light",
       resolved_theme: "light",
       frosted: true,
+      native_liquid_glass: true,
       updated_at: now,
       next_refresh_at: null,
       auto_refresh_minutes: 30,
@@ -2423,21 +2451,27 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await page.waitForSelector("#tp-shell.ready");
 
       // Long account names wrap onto multiple lines instead of being ellipsized.
-      const longRow = await page.$eval('#tp-list .tp-row[data-account-id="claude:long"] .tp-row-name', (el) => {
+      const longRow = await page.$eval('#tp-list .tp-row[data-account-id="claude:long"]', (row) => {
+        const el = row.querySelector(".tp-row-name");
+        const dot = row.querySelector(".tp-status-dot");
         const cs = getComputedStyle(el);
+        const er = el.getBoundingClientRect();
+        const dr = dot.getBoundingClientRect();
         return {
           text: el.textContent,
           whiteSpace: cs.whiteSpace,
           textOverflow: cs.textOverflow,
           overflow: cs.overflow,
-          height: el.getBoundingClientRect().height,
+          height: er.height,
           overflows: el.scrollWidth > el.clientWidth + 1,
+          dotSideBySide: dr.right <= er.left + 2 && Math.abs(dr.top - er.top) < 12,
         };
       });
       assert.equal(longRow.text, longName);
       assert.equal(longRow.whiteSpace, "normal");
       assert.notEqual(longRow.textOverflow, "ellipsis");
       assert.equal(longRow.overflows, false);
+      assert.equal(longRow.dotSideBySide, true, "status dot should sit beside line 1, not alone above wrapped name");
       assert.ok(longRow.height >= 32, `long name should wrap to >=2 lines, got height ${longRow.height}`);
 
       // Column widths stay identical whether the percentage has 1, 2 or 3 digits.
@@ -2554,7 +2588,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("is-incident")), true);
       assert.equal(await page.textContent("#tp-radar-health"), "1 项异常");
       assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-low")), true);
-      assert.equal(await page.$eval("#tp-cache-hit-bar", (el) => el.classList.contains("hit-low")), true);
+      assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.classList.contains("hit-low")), true);
+      assert.equal(await page.textContent("#tp-cache-hit-tier"), "低效");
       const groupProviders = await page.$$eval("#tp-list .tp-group", (els) =>
         els.map((el) => el.dataset.provider),
       );

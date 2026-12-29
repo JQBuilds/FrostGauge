@@ -9,42 +9,87 @@
   </head>
   <body>
     <main class="tp-shell" id="tp-shell" aria-live="polite">
-      <section class="tp-today-strip" id="tp-today-strip" aria-label="Today's usage">
-        <div class="tp-kpi-tile">
-          <div class="tp-kpi-head">
-            <span class="tp-kpi-label" id="tp-today-tok-label"></span>
-            <span class="tp-kpi-sub" id="tp-today-turns"></span>
-          </div>
-          <div class="tp-kpi-val is-muted" id="tp-today-tok-val">--</div>
-        </div>
-        <div class="tp-kpi-tile">
-          <div class="tp-kpi-head">
-            <span class="tp-kpi-label" id="tp-cache-hit-label"></span>
-          </div>
-          <div class="tp-kpi-val is-muted" id="tp-cache-hit-val">--</div>
-          <div class="tp-kpi-track" aria-hidden="true">
-            <div class="tp-kpi-fill" id="tp-cache-hit-bar" style="width:0%"></div>
-          </div>
-        </div>
-      </section>
+      <div class="tp-caustics" aria-hidden="true"></div>
+      <div class="tp-sheen" aria-hidden="true"></div>
 
-      <button type="button" class="tp-radar-strip hidden" id="tp-radar-strip" aria-label="Official reset radar">
-        <div class="tp-radar-top">
-          <div class="tp-radar-left">
-            <span class="tp-radar-dot" id="tp-radar-dot" aria-hidden="true"></span>
-            <span class="tp-radar-label" id="tp-radar-label"></span>
-            <span class="tp-radar-probs" id="tp-radar-probs"></span>
+      <section class="tp-header-deck" id="tp-header-deck">
+        <section class="tp-today-strip" id="tp-today-strip" aria-label="Today's usage">
+          <div class="tp-glass-card tp-kpi-tile tp-kpi-tokens">
+            <div class="tp-kpi-head">
+              <span class="tp-kpi-label" id="tp-today-tok-label"></span>
+              <span class="tp-kpi-pill hidden" id="tp-today-turns"></span>
+            </div>
+            <div class="tp-kpi-metric-row">
+              <span class="tp-kpi-val is-muted" id="tp-today-tok-val">--</span>
+              <span class="tp-kpi-sub hidden" id="tp-today-avg"></span>
+            </div>
           </div>
-          <div class="tp-radar-right">
-            <span class="tp-radar-health hidden" id="tp-radar-health"></span>
-            <span class="tp-radar-unread hidden" id="tp-radar-unread"></span>
-            <svg class="tp-radar-chevron" viewBox="0 0 12 12" width="11" height="11" fill="none" aria-hidden="true">
-              <path d="M4.2 2.4 7.8 6l-3.6 3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+
+          <div class="tp-glass-card tp-kpi-tile tp-kpi-cache">
+            <div class="tp-cache-copy">
+              <span class="tp-kpi-label" id="tp-cache-hit-label"></span>
+              <div class="tp-kpi-metric-row">
+                <span class="tp-kpi-val is-muted" id="tp-cache-hit-val">--</span>
+                <span class="tp-kpi-tier hidden" id="tp-cache-hit-tier"></span>
+              </div>
+            </div>
+            <div class="tp-ring-wrap" aria-hidden="true">
+              <svg class="tp-ring-svg" viewBox="0 0 32 32" width="30" height="30">
+                <defs>
+                  <linearGradient id="tp-ring-grad-high" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#34d399" />
+                    <stop offset="100%" stop-color="#16a34a" />
+                  </linearGradient>
+                  <linearGradient id="tp-ring-grad-mid" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#fcd34d" />
+                    <stop offset="100%" stop-color="#d97706" />
+                  </linearGradient>
+                  <linearGradient id="tp-ring-grad-low" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#fca5a5" />
+                    <stop offset="100%" stop-color="#dc2626" />
+                  </linearGradient>
+                </defs>
+                <circle class="tp-ring-track" cx="16" cy="16" r="12.5" stroke-width="3.5" fill="none" />
+                <circle
+                  class="tp-ring-arc is-muted"
+                  id="tp-cache-ring-arc"
+                  cx="16"
+                  cy="16"
+                  r="12.5"
+                  stroke-width="3.5"
+                  stroke-linecap="round"
+                  fill="none"
+                  stroke-dasharray="78.54"
+                  stroke-dashoffset="78.54"
+                />
+              </svg>
+            </div>
           </div>
-        </div>
-        <div class="tp-radar-msg hidden" id="tp-radar-msg"></div>
-      </button>
+        </section>
+
+        <button type="button" class="tp-glass-card tp-radar-strip hidden" id="tp-radar-strip" aria-label="Official reset radar">
+          <div class="tp-radar-top">
+            <div class="tp-radar-left">
+              <span class="tp-radar-dot" id="tp-radar-dot" aria-hidden="true"></span>
+              <span class="tp-radar-label" id="tp-radar-label"></span>
+              <span class="tp-radar-accel hidden" id="tp-radar-accel"></span>
+            </div>
+            <div class="tp-radar-right">
+              <span class="tp-radar-health hidden" id="tp-radar-health"></span>
+              <span class="tp-radar-unread hidden" id="tp-radar-unread"></span>
+              <svg class="tp-radar-chevron" viewBox="0 0 12 12" width="11" height="11" fill="none" aria-hidden="true">
+                <path d="M4.2 2.4 7.8 6l-3.6 3.6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+          <div class="tp-radar-probs hidden" id="tp-radar-probs"></div>
+          <div class="tp-radar-msg-row hidden" id="tp-radar-msg-row">
+            <img class="tp-radar-msg-icon hidden" id="tp-radar-msg-icon" width="13" height="13" alt="" />
+            <span class="tp-radar-msg" id="tp-radar-msg"></span>
+            <span class="tp-radar-msg-tail hidden" id="tp-radar-msg-tail"></span>
+          </div>
+        </button>
+      </section>
 
       <section class="tp-list" id="tp-list" aria-label="Account pool"></section>
 

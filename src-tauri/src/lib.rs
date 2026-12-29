@@ -1794,6 +1794,7 @@ fn build_tray_panel_payload(
         theme,
         resolved_theme,
         frosted,
+        native_liquid_glass: frosted && macos_window::supports_native_liquid_glass(),
         updated_at,
         next_refresh_at,
         auto_refresh_minutes: settings.accounts_auto_refresh_minutes,
@@ -1897,7 +1898,11 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
             macos_window::reveal_tray_panel_window(&existing);
             return;
         }
-        let bg = main_window_bg_color(&resolved_theme);
+        let bg = if frosted {
+            Color(0, 0, 0, 0)
+        } else {
+            main_window_bg_color(&resolved_theme)
+        };
         let builder = WebviewWindowBuilder::new(
             &app_clone,
             TRAY_PANEL_WINDOW_LABEL,
@@ -5432,6 +5437,7 @@ fn resize_tray_panel(app: AppHandle, state: State<'_, AppStateHandle>, height: f
     run_toast_op_on_main_thread(&app, move || {
         if let Some(win) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
             position_tray_panel_window(&app_clone, &win, tray_rect, height);
+            macos_window::sync_tray_panel_glass_bounds(&win);
         }
     });
 }

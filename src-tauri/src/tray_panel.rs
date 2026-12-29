@@ -52,6 +52,7 @@ pub struct TrayPanelRadarForecast {
     pub last_reset_at: Option<String>,
     pub median_days: Option<f64>,
     pub accelerating: bool,
+    pub time_window: Option<String>,
     pub source_name: String,
 }
 
@@ -82,6 +83,7 @@ pub struct TrayPanelPayload {
     pub theme: String,
     pub resolved_theme: String,
     pub frosted: bool,
+    pub native_liquid_glass: bool,
     pub updated_at: Option<String>,
     pub next_refresh_at: Option<String>,
     pub auto_refresh_minutes: u32,
@@ -127,6 +129,7 @@ pub fn build_tray_panel_radar_summary(
         last_reset_at: fc.last_reset_at.clone(),
         median_days: fc.median_days,
         accelerating: fc.accelerating,
+        time_window: fc.time_window.clone(),
         source_name: fc.source_name.clone(),
     });
 
@@ -673,7 +676,7 @@ mod tests {
                 last_reset_at: Some("2026-12-28T20:00:00Z".to_string()),
                 median_days: Some(1.1),
                 accelerating: true,
-                time_window: None,
+                time_window: Some("10 PM - 1 AM UTC".to_string()),
                 source_name: "codex-reset.com".to_string(),
                 source_url: "https://codex-reset.com/".to_string(),
             }],
