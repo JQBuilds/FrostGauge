@@ -30,6 +30,7 @@ jobs:
       - name: Checkout or initialize radar-data branch
         run: |
           if git -C repo ls-remote --exit-code --heads origin radar-data >/dev/null 2>&1; then
+            git -C repo fetch --depth=1 origin radar-data:refs/remotes/origin/radar-data
             git -C repo worktree add -B radar-data ../radar-data origin/radar-data
           else
             git -C repo worktree add --detach ../radar-data
