@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-29T15:54:58.165Z",
+  "generated_at": "2026-12-29T21:58:00.299Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-29T13:29:55.419Z",
+      "updated_at": "2026-12-29T18:49:20.487Z",
       "source_url": "https://status.claude.com/"
     },
     {
