@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-28T23:58:27.763Z",
+  "generated_at": "2026-12-29T07:29:47.303Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-28T22:17:45.645Z",
+      "updated_at": "2026-12-29T06:44:22.630Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -124,9 +124,9 @@
     },
     {
       "provider": "dsh",
-      "indicator": "none",
-      "description": "Operational",
-      "updated_at": "2026-12-26T06:50:00.000Z",
+      "indicator": "minor",
+      "description": "DeepSeek 网页/API 性能下降（DeepSeek Web/API Degraded Performance）",
+      "updated_at": "2026-12-29T07:25:56.000Z",
       "source_url": "https://status.deepseek.com/"
     },
     {
@@ -138,6 +138,70 @@
     }
   ],
   "items": [
+    {
+      "id": "status-deepseek:urn:flashduty:change:7449458497169",
+      "source_id": "status-deepseek",
+      "category": "incident",
+      "provider": "dsh",
+      "kind": "incident",
+      "title": "DeepSeek 网页/API 性能下降（DeepSeek Web/API Degraded Performance）",
+      "summary": "Status: Identified 已定位原因，正在实施修复。 The cause has been identified and a fix is being implemented. Affected components: DeepSeek V4 Pro API服务(API Service), DeepSeek V4.1 Flash API服务(API Service), 搜索服务(Search Service)",
+      "published_at": "2026-12-29T07:25:56.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://status.deepseek.com/incidents/7449458497169",
+      "source_name": "status.deepseek.com",
+      "source_url": "https://status.deepseek.com/",
+      "trust": "official"
+    },
+    {
+      "id": "gh-opencode:tag:github.com,2008:Repository/975734319/v2.7.0",
+      "source_id": "gh-opencode",
+      "category": "release",
+      "provider": "opencode",
+      "kind": "cli",
+      "title": "OpenCode v2.7.0",
+      "summary": "release: v2.7.0",
+      "published_at": "2026-12-29T06:59:19.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/anomalyco/opencode/releases/tag/v2.7.0",
+      "source_name": "OpenCode Releases",
+      "source_url": "https://github.com/anomalyco/opencode/releases",
+      "trust": "official"
+    },
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0-canary.20261229022333-ad911e3",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code Desktop 1.9.0-canary.20261229022333-ad911e3",
+      "summary": "目标版本：1.9.0；来源：main @ ad911e3 。CDN 需手动发布。 Windows Bash 源码",
+      "published_at": "2026-12-29T02:41:39.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0-canary.20261229022333-ad911e3",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261229020126-ad911e3",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code CLI 2.12.0-canary.20261229020126-ad911e3",
+      "summary": "What's Changed fix(desktop): polish extensions, MCP authorization, same-name overrides, and connection tests by @liruifengv in #7194 fix(desktop): separate SSH host command link from hint text by @kimi-agent-bot in #741…",
+      "published_at": "2026-12-29T02:18:45.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0-canary.20261229020126-ad911e3",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
     {
       "id": "codex-reset:2137685978311720999",
       "source_id": "codex-reset",
@@ -219,22 +283,6 @@
       "trust": "official"
     },
     {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0-canary.20261228085019-2019fa3",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code Desktop 1.9.0-canary.20261228085019-2019fa3",
-      "summary": "目标版本：1.9.0；来源：main @ 2019fa3 。CDN 需手动发布。 Windows Bash 源码",
-      "published_at": "2026-12-28T10:03:30.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0-canary.20261228085019-2019fa3",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
-      "trust": "official"
-    },
-    {
       "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261228085056-2019fa3",
       "source_id": "gh-kimi-code",
       "category": "release",
@@ -264,22 +312,6 @@
       "url": "https://github.com/openai/codex/releases/tag/rust-v0.181.0-alpha.33",
       "source_name": "OpenAI Codex Releases",
       "source_url": "https://github.com/openai/codex/releases",
-      "trust": "official"
-    },
-    {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261228020153-fb475a2",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code CLI 2.12.0-canary.20261228020153-fb475a2",
-      "summary": "What's Changed fix(tui): undo only the prompt you picked after ! commands and steered messages by @RealKai42 in #7313 test: check context usage after undo and subagent cards after a restart by @RealKai42 in #7319 fix(tu…",
-      "published_at": "2026-12-28T02:20:04.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0-canary.20261228020153-fb475a2",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
       "trust": "official"
     },
     {
@@ -539,22 +571,6 @@
       "trust": "community"
     },
     {
-      "id": "gh-opencode:tag:github.com,2008:Repository/975734319/v2.6.7",
-      "source_id": "gh-opencode",
-      "category": "release",
-      "provider": "opencode",
-      "kind": "cli",
-      "title": "OpenCode v2.6.7",
-      "summary": "Highlights Persistent mode on more models : The Persistent variant is now available on Responses API models that support it, keeping the agent working through a task to a verified result. ( #74258 ) Export sessions as M…",
-      "published_at": "2026-12-22T10:06:34.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/anomalyco/opencode/releases/tag/v2.6.7",
-      "source_name": "OpenCode Releases",
-      "source_url": "https://github.com/anomalyco/opencode/releases",
-      "trust": "official"
-    },
-    {
       "id": "claude-resets:claude:2135101202266481127",
       "source_id": "claude-resets",
       "category": "reset",
@@ -747,28 +763,12 @@
       "trust": "official"
     },
     {
-      "id": "status-deepseek:urn:flashduty:change:7387201450716",
-      "source_id": "status-deepseek",
-      "category": "incident",
-      "provider": "dsh",
-      "kind": "incident",
-      "title": "DeepSeek 网页 部分中断（DeepSeek Web Partially Unavailable）",
-      "summary": "Status: Resolved 本次问题已解决，服务已恢复。 The incident has been resolved and service has been restored. Affected components: 对话服务(Chatservice)",
-      "published_at": "2026-12-15T05:39:58.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://status.deepseek.com/incidents/7387201450716",
-      "source_name": "status.deepseek.com",
-      "source_url": "https://status.deepseek.com/",
-      "trust": "official"
-    },
-    {
-      "id": "models-dev:deepseek:deepseek-v4-flash",
+      "id": "models-dev:deepseek:deepseek-v4-flash-vision-exp",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4 Flash",
+      "title": "DeepSeek V4 Flash Vision Exp",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
