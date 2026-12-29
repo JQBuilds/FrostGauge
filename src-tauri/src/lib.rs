@@ -22,6 +22,7 @@ mod node_cli;
 mod opencode_quota;
 mod pty_quota;
 mod qoder_quota;
+mod radar;
 mod refresh_policy;
 mod request_metrics;
 mod retention_audit;
@@ -62,6 +63,7 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
+use radar::{RadarManager, RadarSnapshot};
 use request_metrics::{RequestMetricsManager, RequestMetricsQuery, RequestMetricsReport};
 use token_index::TokenIndexManager;
 use token_usage::{HeatmapUsageReport, LocalTokenRangeReport, LocalTokenUsageReport, TokenTotals};
@@ -3946,6 +3948,8 @@ async fn update_settings(
     skipped_update_version: Option<String>,
     accounts: Option<Vec<AccountProfile>>,
     accounts_auto_refresh_minutes: Option<u32>,
+    radar_enabled: Option<bool>,
+    radar_last_seen_at: Option<String>,
 ) -> Result<AppStateSnapshot, String> {
     // Serialize file persistence and in-memory mutation inside a scoped block so the
     // std::sync::MutexGuard is dropped before any `.await`.
@@ -4068,6 +4072,12 @@ async fn update_settings(
                 accounts: accounts.unwrap_or(current.accounts),
                 accounts_auto_refresh_minutes: accounts_auto_refresh_minutes
                     .unwrap_or(current.accounts_auto_refresh_minutes),
+                radar_enabled: radar_enabled.unwrap_or(current.radar_enabled),
+                radar_last_seen_at: if is_full_flat_payload {
+                    radar_last_seen_at
+                } else {
+                    radar_last_seen_at.or(current.radar_last_seen_at)
+                },
             };
             merged.sanitize()
         };
@@ -4685,6 +4695,85 @@ fn open_release_page() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_radar_state(
+    state: State<'_, AppStateHandle>,
+    radar: State<'_, RadarManager>,
+) -> RadarSnapshot {
+    let (enabled, last_seen) = {
+        let guard = state.inner.0.lock().unwrap();
+        (
+            guard.settings.radar_enabled,
+            guard.settings.radar_last_seen_at.clone(),
+        )
+    };
+    radar.snapshot(enabled, last_seen.as_deref())
+}
+
+#[tauri::command]
+async fn refresh_radar(
+    app: AppHandle,
+    state: State<'_, AppStateHandle>,
+    radar: State<'_, RadarManager>,
+) -> Result<RadarSnapshot, String> {
+    let (enabled, last_seen, proxy_mode, custom_proxy) = {
+        let guard = state.inner.0.lock().unwrap();
+        (
+            guard.settings.radar_enabled,
+            guard.settings.radar_last_seen_at.clone(),
+            guard.settings.update_proxy_mode.clone(),
+            guard.settings.update_custom_proxy.clone(),
+        )
+    };
+    if demo_data::is_demo_mode() || !enabled {
+        let snap = radar.snapshot(enabled, last_seen.as_deref());
+        let _ = app.emit_to("main", "radar-updated", &snap);
+        return Ok(snap);
+    }
+    radar.mark_refreshing(true);
+    let pending = radar.snapshot(enabled, last_seen.as_deref());
+    let _ = app.emit_to("main", "radar-updated", &pending);
+    let manager = radar.inner().clone();
+    let app_clone = app.clone();
+    let snap = tauri::async_runtime::spawn_blocking(move || {
+        manager.refresh_blocking(enabled, last_seen.as_deref(), &proxy_mode, custom_proxy.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Radar refresh task failed: {e}"))?;
+    let _ = app_clone.emit_to("main", "radar-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+fn mark_radar_seen(
+    app: AppHandle,
+    state: State<'_, AppStateHandle>,
+    radar: State<'_, RadarManager>,
+) -> Result<RadarSnapshot, String> {
+    let seen_at = radar.latest_seen_candidate();
+    let (enabled, next_seen) = {
+        let _io_guard = state.settings_io_lock.lock().unwrap();
+        let mut guard = state.inner.0.lock().unwrap();
+        guard.settings.radar_last_seen_at = seen_at.clone();
+        let clean = guard.settings.clone().sanitize();
+        storage::save_settings(&clean)?;
+        guard.settings = clean;
+        (
+            guard.settings.radar_enabled,
+            guard.settings.radar_last_seen_at.clone(),
+        )
+    };
+    let snap = radar.snapshot(enabled, next_seen.as_deref());
+    let _ = app.emit_to("main", "radar-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+fn open_radar_url(url: String) -> Result<(), String> {
+    let safe = radar::validate_external_https_url(&url)?;
+    open_external_url(&safe)
+}
+
+#[tauri::command]
 async fn inspect_cli_session_retention() -> Result<Vec<retention_audit::CliRetentionStatus>, String> {
     if demo_data::is_demo_mode() {
         return Ok(demo_data::build_demo_retention_audit());
@@ -5257,7 +5346,10 @@ fn open_main_from_tray_panel(
     if app.get_webview_window("main").is_some() {
         reveal_main_window(&app, state.inner(), true, tray_rect);
         if let Some(target) = view.as_deref().map(str::trim).filter(|v| {
-            matches!(*v, "overview" | "models" | "requests" | "share" | "settings")
+            matches!(
+                *v,
+                "overview" | "models" | "requests" | "share" | "radar" | "settings"
+            )
         }) {
             let _ = app.emit_to("main", "navigate-view", target.to_string());
         }
@@ -5600,6 +5692,11 @@ pub fn run() {
     let request_metrics = RequestMetricsManager::new_default();
     let request_metrics_setup = request_metrics.clone();
     let update_manager = UpdateManager::default();
+    let radar_manager = if is_demo {
+        RadarManager::new_demo(demo_data::build_demo_radar_feed())
+    } else {
+        RadarManager::new_default()
+    };
 
     let state_for_single_instance = shared.clone();
     let state_for_run = shared.clone();
@@ -5623,6 +5720,7 @@ pub fn run() {
         .manage(token_index)
         .manage(request_metrics)
         .manage(update_manager)
+        .manage(radar_manager)
         .setup(move |app| {
             // Standalone desktop app by default (visible in Dock / Taskbar), with optional
             // "Hide Dock / Taskbar Icon" menu-bar/tray-only mode.
@@ -5911,6 +6009,43 @@ pub fn run() {
                         }
                     });
                 }
+
+                // Background FrostGauge Radar poller (single public read-only static feed).
+                {
+                    let app_handle = app.handle().clone();
+                    let radar_mgr = app.state::<RadarManager>().inner().clone();
+                    let state_handle = shared.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(5)).await;
+                        loop {
+                            let (enabled, last_seen, proxy_mode, custom_proxy) = {
+                                let guard = state_handle.inner.0.lock().unwrap();
+                                (
+                                    guard.settings.radar_enabled,
+                                    guard.settings.radar_last_seen_at.clone(),
+                                    guard.settings.update_proxy_mode.clone(),
+                                    guard.settings.update_custom_proxy.clone(),
+                                )
+                            };
+                            if enabled {
+                                let mgr = radar_mgr.clone();
+                                if let Ok(snap) = tauri::async_runtime::spawn_blocking(move || {
+                                    mgr.refresh_blocking(
+                                        true,
+                                        last_seen.as_deref(),
+                                        &proxy_mode,
+                                        custom_proxy.as_deref(),
+                                    )
+                                })
+                                .await
+                                {
+                                    let _ = app_handle.emit_to("main", "radar-updated", &snap);
+                                }
+                            }
+                            tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+                        }
+                    });
+                }
             }
 
             Ok(())
@@ -5950,6 +6085,10 @@ pub fn run() {
             open_main_from_toast,
             open_github_repo,
             open_release_page,
+            get_radar_state,
+            refresh_radar,
+            mark_radar_seen,
+            open_radar_url,
             open_provider_install_page,
             inspect_cli_session_retention,
             open_cli_retention_settings,

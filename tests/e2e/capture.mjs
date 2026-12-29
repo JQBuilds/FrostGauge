@@ -287,6 +287,9 @@ const scenarios = [
   { name: "tray-panel-full-light-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_LIGHT, mock: trayPanelMock("light", "zh", true, fullPanelAccounts) },
   { name: "tray-panel-full-dark-zh", page: "tray-panel.html", autoHeight: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true, fullPanelAccounts) },
   { name: "tray-panel-full-dark-zh-bottom", page: "tray-panel.html", autoHeight: true, scrollListBottom: true, viewport: { width: 420, height: 620 }, wallpaper: WALLPAPER_DARK, mock: trayPanelMock("dark", "zh", true, fullPanelAccounts) },
+  { name: "radar-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false, radar_enabled: true } }, click: "#nav-radar", wait: "#radar-feed-list .radar-item-card" },
+  { name: "radar-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false, radar_enabled: true } }, click: "#nav-radar", wait: "#radar-feed-list .radar-item-card" },
+  { name: "radar-light-en-720x560", viewport: { width: 720, height: 560 }, mock: { ...base, language: "en", initialSettings: { frosted_glass: false, radar_enabled: true } }, click: "#nav-radar", wait: "#radar-feed-list .radar-item-card" },
 ];
 
 for (const sc of scenarios) {

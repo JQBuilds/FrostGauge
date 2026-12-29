@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./aurora.css" />
     <link rel="stylesheet" href="./accounts.css" />
+    <link rel="stylesheet" href="./radar.css" />
   </head>
   <body>
     <div class="aurora-stage" id="aurora-stage" aria-hidden="true">
@@ -388,6 +389,15 @@
               </svg>
               <span id="nav-share-label"></span>
             </button>
+            <button type="button" class="nav-pill" id="nav-radar" data-view="radar" role="tab" aria-selected="false">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none">
+                <circle cx="8" cy="8" r="5.4" stroke="currentColor" stroke-width="1.4" />
+                <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4" />
+                <path d="M8 8l3.7-3.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+              </svg>
+              <span id="nav-radar-label"></span>
+              <span class="nav-radar-dot hidden" id="nav-radar-dot" aria-hidden="true"></span>
+            </button>
           </nav>
 
           <div class="top-actions">
@@ -440,6 +450,21 @@
 
       <!-- VIEW 1: OVERVIEW BENTO DASHBOARD -->
       <main class="view-pane" id="view-overview">
+        <div class="radar-overview-banner hidden" id="radar-overview-banner" role="status">
+          <div class="radar-banner-main">
+            <span class="radar-banner-dot" id="radar-banner-dot" aria-hidden="true"></span>
+            <span class="radar-banner-text" id="radar-banner-text"></span>
+          </div>
+          <div class="radar-banner-actions">
+            <button type="button" class="pill-btn-light pill-btn-sm" id="btn-radar-banner-open"></button>
+            <button type="button" class="error-dismiss-btn" id="btn-radar-banner-dismiss" aria-label="Dismiss">
+              <svg viewBox="0 0 12 12" width="9" height="9" fill="none" aria-hidden="true">
+                <path d="M3 3l6 6M9 3L3 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
         <!-- Editorial Header + Inline KPI Strip -->
         <section class="hero-ribbon">
           <div class="hero-title-col">
@@ -697,6 +722,41 @@
         </div>
 
         <article class="bento-card req-table-card" id="req-table-card" data-spotlight="light"></article>
+      </section>
+
+      <!-- VIEW 2D: OFFICIAL RADAR (Resets, Model Releases & Service Status) -->
+      <section class="view-pane hidden" id="view-radar" aria-label="Radar">
+        <div class="radar-shell">
+          <div class="bento-card radar-head-card" data-spotlight="light">
+            <div class="radar-head-copy">
+              <div class="radar-title-row">
+                <h1 class="radar-title" id="radar-title"></h1>
+                <span class="radar-updated-pill hidden" id="radar-updated-pill"></span>
+              </div>
+              <p class="radar-sub" id="radar-sub"></p>
+            </div>
+            <div class="radar-head-actions">
+              <button type="button" class="pill-btn-light pill-btn-sm" id="btn-radar-mark-read"></button>
+              <button type="button" class="pill-btn-dark pill-btn-sm" id="btn-radar-refresh"></button>
+            </div>
+          </div>
+
+          <div class="radar-summary-grid" id="radar-summary-grid"></div>
+
+          <div class="radar-toolbar" id="radar-toolbar">
+            <div class="radar-filter-pills" id="radar-filter-pills" role="tablist" aria-label="Radar categories">
+              <button type="button" class="radar-filter-btn active" data-radar-cat="all" id="radar-cat-all" role="tab" aria-selected="true"></button>
+              <button type="button" class="radar-filter-btn" data-radar-cat="reset" id="radar-cat-reset" role="tab" aria-selected="false"></button>
+              <button type="button" class="radar-filter-btn" data-radar-cat="release" id="radar-cat-release" role="tab" aria-selected="false"></button>
+              <button type="button" class="radar-filter-btn" data-radar-cat="incident" id="radar-cat-incident" role="tab" aria-selected="false"></button>
+            </div>
+            <button type="button" class="radar-toggle-btn" id="btn-radar-only-visible" aria-pressed="false"></button>
+          </div>
+
+          <div class="radar-feed-list" id="radar-feed-list"></div>
+
+          <footer class="radar-attribution" id="radar-attribution"></footer>
+        </div>
       </section>
 
       <!-- VIEW 3: SETTINGS (Calm Single-Column 3-Tab Shell) -->
@@ -1373,6 +1433,18 @@
                     <p class="settings-note" id="help-updates"></p>
                   </div>
                 </details>
+              </div>
+
+              <div class="settings-group" id="settings-radar-group">
+                <label class="settings-row settings-row-clickable" for="opt-radar-enabled">
+                  <span class="settings-row-copy">
+                    <span class="settings-row-title" id="lbl-radar-enabled"></span>
+                    <span class="settings-row-sub" id="sub-radar-enabled"></span>
+                  </span>
+                  <span class="mini-switch">
+                    <input type="checkbox" id="opt-radar-enabled" />
+                  </span>
+                </label>
               </div>
 
               <div class="settings-group" id="settings-retention-group">

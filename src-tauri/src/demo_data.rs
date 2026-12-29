@@ -1226,3 +1226,144 @@ mod tests {
         let _ = _demo_timestamp_for_test(Local::now().date_naive());
     }
 }
+
+pub fn build_demo_radar_feed() -> crate::radar::RadarFeed {
+    use crate::radar::{
+        RadarFeed, RadarForecast, RadarItem, RadarProviderStatus, RadarSource,
+    };
+    let now = chrono::Utc::now();
+    let iso_ago = |hours: i64| (now - chrono::Duration::hours(hours)).to_rfc3339();
+    let iso_ahead = |days: i64| (now + chrono::Duration::days(days)).to_rfc3339();
+    RadarFeed {
+        schema_version: 1,
+        generated_at: iso_ago(0),
+        sources: vec![
+            RadarSource {
+                id: "codex-reset".to_string(),
+                name: "codex-reset.com".to_string(),
+                url: "https://codex-reset.com/".to_string(),
+                ok: true,
+            },
+            RadarSource {
+                id: "claude-resets".to_string(),
+                name: "claude-resets.com".to_string(),
+                url: "https://claude-resets.com/".to_string(),
+                ok: true,
+            },
+            RadarSource {
+                id: "models-dev".to_string(),
+                name: "models.dev".to_string(),
+                url: "https://models.dev/".to_string(),
+                ok: true,
+            },
+        ],
+        forecasts: vec![RadarForecast {
+            provider: "codex".to_string(),
+            prob_24h: Some(14),
+            prob_48h: Some(28),
+            confidence: Some("medium".to_string()),
+            last_reset_at: Some(iso_ago(2)),
+            median_days: Some(1.1),
+            accelerating: true,
+            time_window: Some("10 PM - 1 AM UTC".to_string()),
+            source_name: "codex-reset.com".to_string(),
+            source_url: "https://codex-reset.com/".to_string(),
+        }],
+        provider_status: vec![
+            RadarProviderStatus {
+                provider: "codex".to_string(),
+                indicator: "none".to_string(),
+                description: "All Systems Operational".to_string(),
+                updated_at: Some(iso_ago(1)),
+                source_url: "https://status.openai.com/".to_string(),
+            },
+            RadarProviderStatus {
+                provider: "claude".to_string(),
+                indicator: "none".to_string(),
+                description: "All Systems Operational".to_string(),
+                updated_at: Some(iso_ago(1)),
+                source_url: "https://status.claude.com/".to_string(),
+            },
+            RadarProviderStatus {
+                provider: "dsh".to_string(),
+                indicator: "none".to_string(),
+                description: "Operational".to_string(),
+                updated_at: Some(iso_ago(3)),
+                source_url: "https://status.deepseek.com/".to_string(),
+            },
+            RadarProviderStatus {
+                provider: "grok".to_string(),
+                indicator: "minor".to_string(),
+                description: "Degraded agent latency".to_string(),
+                updated_at: Some(iso_ago(2)),
+                source_url: "https://status.x.ai/".to_string(),
+            },
+        ],
+        items: vec![
+            RadarItem {
+                id: "demo:codex-reset".to_string(),
+                source_id: "codex-reset".to_string(),
+                category: "reset".to_string(),
+                provider: "codex".to_string(),
+                kind: "reset".to_string(),
+                title: "Codex global usage reset (synthetic demo)".to_string(),
+                summary: "Demo announcement mirroring codex-reset.com feed structure.".to_string(),
+                published_at: iso_ago(2),
+                usable_until: None,
+                scope: Some("Plus / Pro".to_string()),
+                url: Some("https://codex-reset.com/".to_string()),
+                source_name: "codex-reset.com".to_string(),
+                source_url: "https://codex-reset.com/".to_string(),
+                trust: "community".to_string(),
+            },
+            RadarItem {
+                id: "demo:claude-promo".to_string(),
+                source_id: "claude-resets".to_string(),
+                category: "reset".to_string(),
+                provider: "claude".to_string(),
+                kind: "policy".to_string(),
+                title: "Claude holiday 2x usage promotion (demo)".to_string(),
+                summary: "Usage counts at half rate toward 5-hour and weekly limits.".to_string(),
+                published_at: iso_ago(18),
+                usable_until: Some(iso_ahead(6)),
+                scope: Some("Pro, Max, Ultra + Team".to_string()),
+                url: Some("https://claude-resets.com/".to_string()),
+                source_name: "claude-resets.com".to_string(),
+                source_url: "https://claude-resets.com/".to_string(),
+                trust: "community".to_string(),
+            },
+            RadarItem {
+                id: "demo:model-drop".to_string(),
+                source_id: "models-dev".to_string(),
+                category: "release".to_string(),
+                provider: "antigravity".to_string(),
+                kind: "model".to_string(),
+                title: "Gemini Demo Ultra".to_string(),
+                summary: "1M ctx · $2/$10 per 1M · Synthetic demo model launch".to_string(),
+                published_at: iso_ago(30),
+                usable_until: None,
+                scope: Some("gemini".to_string()),
+                url: Some("https://models.dev/".to_string()),
+                source_name: "models.dev".to_string(),
+                source_url: "https://models.dev/".to_string(),
+                trust: "community".to_string(),
+            },
+            RadarItem {
+                id: "demo:cli-release".to_string(),
+                source_id: "gh-claude-code".to_string(),
+                category: "release".to_string(),
+                provider: "claude".to_string(),
+                kind: "cli".to_string(),
+                title: "Claude Code v2.x Demo Release".to_string(),
+                summary: "Improved context management and tool latency.".to_string(),
+                published_at: iso_ago(40),
+                usable_until: None,
+                scope: None,
+                url: Some("https://github.com/anthropics/claude-code/releases".to_string()),
+                source_name: "Claude Code Releases".to_string(),
+                source_url: "https://github.com/anthropics/claude-code/releases".to_string(),
+                trust: "official".to_string(),
+            },
+        ],
+    }
+}

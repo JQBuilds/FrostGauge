@@ -394,7 +394,48 @@
       navOverview: "Overview",
       navModels: "Models",
       navShare: "Share",
+      navRadar: "Radar",
       navRequests: "Requests",
+      radarTitle: "Radar",
+      radarSub: "Zero-OAuth public feed · Reset forecasts, model launches, CLI releases & service health",
+      radarRefresh: "Refresh",
+      radarRefreshing: "Refreshing…",
+      radarMarkRead: "Mark read",
+      radarUpdated: (t) => `Updated ${t}`,
+      radarErrorPrefix: (e) => `Sync failed: ${e}`,
+      radarDisabledTitle: "Radar is turned off",
+      radarDisabledBody: "Enable the public read-only FrostGauge feed to see quota reset notices, model launches, and outages.",
+      radarEnableBtn: "Enable Radar",
+      radarEmpty: "No announcements match this filter.",
+      radarFilterAll: "All",
+      radarFilterReset: "Resets & Promos",
+      radarFilterRelease: "Models & CLIs",
+      radarFilterIncident: "Incidents",
+      radarOnlyVisible: "My CLIs only",
+      radarForecastTitle: "Codex Reset Forecast",
+      radarProb24: "Next 24h",
+      radarProb48: "Next 48h",
+      radarLastReset: (t) => `Last reset ${t}`,
+      radarCadence: (d) => `Recent median ${d}d`,
+      radarAccelerating: "Accelerating",
+      radarStatusTitle: "Service Health",
+      radarOperational: "Operational",
+      radarDegraded: "Issue",
+      radarTrustOfficial: "Official",
+      radarTrustCommunity: "Community",
+      radarDeadline: (t) => `Deadline ${t}`,
+      radarExpired: "Ended",
+      radarOpenSource: "Source ↗",
+      radarBannerCta: "View",
+      radarSettingsTitle: "Official Radar Feed",
+      radarSettingsSub: "Read-only public JSON from JQBuilds/FrostGauge (no keys, no OAuth, no vendor API calls)",
+      radarAttributionPrefix: "Data:",
+      radarKindReset: "Reset",
+      radarKindBanked: "Banked Reset",
+      radarKindPolicy: "Promo / Policy",
+      radarKindModel: "New Model",
+      radarKindCli: "CLI Release",
+      radarKindIncident: "Incident",
       navSettings: "Settings",
       sidebarProviders: "Usage Sources",
       sidebarHiddenBadge: (n) => `+${n} more`,
@@ -1022,7 +1063,48 @@
       navOverview: "概览",
       navModels: "模型详情",
       navShare: "分享",
+      navRadar: "动态",
       navRequests: "请求",
+      radarTitle: "动态雷达",
+      radarSub: "零 OAuth 公开只读源 · 汇总重置预告、新模型发布、CLI 更新与官方服务状态",
+      radarRefresh: "刷新",
+      radarRefreshing: "刷新中…",
+      radarMarkRead: "全部已读",
+      radarUpdated: (t) => `更新于 ${t}`,
+      radarErrorPrefix: (e) => `同步失败：${e}`,
+      radarDisabledTitle: "动态雷达已关闭",
+      radarDisabledBody: "开启后仅拉取 FrostGauge 公开静态汇总源，即可查看额度重置、限时活动、新模型与故障动态。",
+      radarEnableBtn: "开启雷达",
+      radarEmpty: "当前筛选条件下暂无动态。",
+      radarFilterAll: "全部",
+      radarFilterReset: "重置与活动",
+      radarFilterRelease: "新模型与更新",
+      radarFilterIncident: "服务故障",
+      radarOnlyVisible: "仅看已启用",
+      radarForecastTitle: "Codex 重置预测",
+      radarProb24: "未来 24 小时",
+      radarProb48: "未来 48 小时",
+      radarLastReset: (t) => `上次重置 ${t}`,
+      radarCadence: (d) => `近期中位间隔 ${d} 天`,
+      radarAccelerating: "频率加快",
+      radarStatusTitle: "服务健康状态",
+      radarOperational: "正常",
+      radarDegraded: "异常",
+      radarTrustOfficial: "官方",
+      radarTrustCommunity: "社区",
+      radarDeadline: (t) => `截止 ${t}`,
+      radarExpired: "已结束",
+      radarOpenSource: "来源 ↗",
+      radarBannerCta: "查看",
+      radarSettingsTitle: "官方动态与重置雷达",
+      radarSettingsSub: "仅读取 JQBuilds/FrostGauge 公开静态 JSON（无密钥、无 OAuth、不直连厂商 API）",
+      radarAttributionPrefix: "数据来源：",
+      radarKindReset: "额度重置",
+      radarKindBanked: "领取型重置",
+      radarKindPolicy: "限时活动/规则",
+      radarKindModel: "新模型",
+      radarKindCli: "CLI 发版",
+      radarKindIncident: "服务故障",
       navSettings: "设置",
       sidebarProviders: "数据来源",
       sidebarHiddenBadge: (n) => `+${n} 更多`,
@@ -1755,8 +1837,12 @@
 
   const state = {
     view: null,
-    activeView: "overview", // "overview" | "models" | "share" | "settings"
-    lastContentView: "overview", // "overview" | "models" | "share"
+    activeView: "overview", // "overview" | "models" | "share" | "radar" | "settings"
+    lastContentView: "overview", // "overview" | "models" | "share" | "radar" | "requests"
+    radarState: null,
+    radarCategory: "all", // "all" | "reset" | "release" | "incident"
+    radarOnlyVisible: false,
+    radarBannerDismissedId: null,
     settingsTab: "general", // "general" | "menubar" | "clis"
     settingsTabThumbInitialized: false,
     recheckNotFoundPid: null,
@@ -3546,8 +3632,14 @@
     $("nav-models-label").textContent = dict.navModels;
     const navShareLbl = $("nav-share-label");
     if (navShareLbl) navShareLbl.textContent = dict.navShare;
+    const navRadarLbl = $("nav-radar-label");
+    if (navRadarLbl) navRadarLbl.textContent = dict.navRadar;
     const navReqLbl = $("nav-requests-label");
     if (navReqLbl) navReqLbl.textContent = dict.navRequests;
+    const lblRadarEnabled = $("lbl-radar-enabled");
+    if (lblRadarEnabled) lblRadarEnabled.textContent = dict.radarSettingsTitle;
+    const subRadarEnabled = $("sub-radar-enabled");
+    if (subRadarEnabled) subRadarEnabled.textContent = dict.radarSettingsSub;
     $("nav-settings-label").textContent = dict.navSettings;
 
     const reqScopeAllLbl = $("req-scope-all-label");
@@ -8413,6 +8505,15 @@
     if (state.activeView === "share") {
       renderShareView(prevLang !== state.lang);
     }
+    const radarSwitch = $("opt-radar-enabled");
+    if (radarSwitch) {
+      radarSwitch.checked = view?.settings?.radar_enabled !== false;
+    }
+    renderRadarNavBadge();
+    renderRadarOverviewBanner();
+    if (state.activeView === "radar") {
+      renderRadarView();
+    }
     if (state.activeView === "requests") {
       let reqNeedsReload = false;
       if (state.reqScope !== "all" && nextHiddenProvs.includes(state.reqScope)) {
@@ -8450,6 +8551,303 @@
         immediateSkeleton: !state.tokenReport,
       });
     }
+  }
+
+  function formatRadarShortDate(iso) {
+    const ms = Date.parse(iso || "");
+    if (!Number.isFinite(ms)) return "";
+    const d = new Date(ms);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  function radarKindLabel(kind, dict) {
+    switch (kind) {
+      case "banked_reset":
+        return dict.radarKindBanked;
+      case "policy":
+        return dict.radarKindPolicy;
+      case "model":
+        return dict.radarKindModel;
+      case "cli":
+        return dict.radarKindCli;
+      case "incident":
+        return dict.radarKindIncident;
+      default:
+        return dict.radarKindReset;
+    }
+  }
+
+  function loadRadarState() {
+    invoke("get_radar_state")
+      .then((snap) => {
+        if (!snap) return;
+        state.radarState = snap;
+        renderRadarNavBadge();
+        renderRadarOverviewBanner();
+        if (state.activeView === "radar") renderRadarView();
+      })
+      .catch(() => {});
+  }
+
+  function refreshRadarState() {
+    if (state.radarState) {
+      state.radarState = { ...state.radarState, status: "refreshing" };
+      if (state.activeView === "radar") renderRadarView();
+    }
+    invoke("refresh_radar")
+      .then((snap) => {
+        if (!snap) return;
+        state.radarState = snap;
+        renderRadarNavBadge();
+        renderRadarOverviewBanner();
+        if (state.activeView === "radar") renderRadarView();
+      })
+      .catch(() => {});
+  }
+
+  function renderRadarNavBadge() {
+    const dot = $("nav-radar-dot");
+    if (!dot) return;
+    const enabled = state.view?.settings?.radar_enabled !== false;
+    const unread = Number(state.radarState?.unread_count || 0);
+    dot.classList.toggle("hidden", !enabled || unread <= 0);
+  }
+
+  function getRadarHighlightItem() {
+    const rs = state.radarState;
+    if (!rs || !rs.enabled || !rs.feed || !Array.isArray(rs.feed.items)) return null;
+    const hidden = new Set(getHiddenProviders(state.view));
+    const now = Date.now();
+    const recentCutoff = now - 72 * 3600 * 1000;
+    return (
+      rs.feed.items.find((it) => {
+        if (!it || hidden.has(it.provider)) return false;
+        const deadlineMs = it.usable_until ? Date.parse(it.usable_until) : NaN;
+        if (Number.isFinite(deadlineMs) && deadlineMs > now) return true;
+        if (it.category === "reset" || it.category === "incident") {
+          const pubMs = Date.parse(it.published_at || "");
+          return Number.isFinite(pubMs) && pubMs >= recentCutoff;
+        }
+        return false;
+      }) || null
+    );
+  }
+
+  function renderRadarOverviewBanner() {
+    const banner = $("radar-overview-banner");
+    if (!banner) return;
+    const item = getRadarHighlightItem();
+    if (!item || item.id === state.radarBannerDismissedId) {
+      banner.classList.add("hidden");
+      return;
+    }
+    const dict = t();
+    const dot = $("radar-banner-dot");
+    if (dot) dot.classList.toggle("is-incident", item.category === "incident");
+    const textEl = $("radar-banner-text");
+    if (textEl) {
+      const provName = getProviderMeta(item.provider).name || item.provider;
+      textEl.textContent = `${provName} · ${item.title}`;
+    }
+    const openBtn = $("btn-radar-banner-open");
+    if (openBtn) openBtn.textContent = dict.radarBannerCta;
+    banner.classList.remove("hidden");
+  }
+
+  function renderRadarView() {
+    const dict = t();
+    const rs = state.radarState;
+    const enabled = state.view?.settings?.radar_enabled !== false && rs?.enabled !== false;
+
+    const titleEl = $("radar-title");
+    if (titleEl) titleEl.textContent = dict.radarTitle;
+    const subEl = $("radar-sub");
+    if (subEl) subEl.textContent = dict.radarSub;
+
+    const refreshBtn = $("btn-radar-refresh");
+    if (refreshBtn) {
+      const busy = rs?.status === "refreshing";
+      refreshBtn.disabled = busy || !enabled;
+      refreshBtn.textContent = busy ? dict.radarRefreshing : dict.radarRefresh;
+    }
+    const markBtn = $("btn-radar-mark-read");
+    if (markBtn) {
+      const unread = Number(rs?.unread_count || 0);
+      markBtn.disabled = !enabled || unread <= 0;
+      markBtn.textContent = unread > 0 ? `${dict.radarMarkRead} (${unread})` : dict.radarMarkRead;
+    }
+    const pillEl = $("radar-updated-pill");
+    if (pillEl) {
+      pillEl.classList.remove("hidden", "is-error");
+      if (!enabled) {
+        pillEl.classList.add("hidden");
+      } else if (rs?.last_error) {
+        pillEl.classList.add("is-error");
+        pillEl.textContent = dict.radarErrorPrefix(rs.last_error);
+      } else if (rs?.last_fetched_at) {
+        pillEl.textContent = dict.radarUpdated(formatRelativeTime(rs.last_fetched_at));
+      } else {
+        pillEl.classList.add("hidden");
+      }
+    }
+
+    const catLabels = {
+      all: dict.radarFilterAll,
+      reset: dict.radarFilterReset,
+      release: dict.radarFilterRelease,
+      incident: dict.radarFilterIncident,
+    };
+    document.querySelectorAll("#radar-filter-pills .radar-filter-btn").forEach((btn) => {
+      const cat = btn.dataset.radarCat || "all";
+      btn.textContent = catLabels[cat] || cat;
+      const active = state.radarCategory === cat;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    const onlyBtn = $("btn-radar-only-visible");
+    if (onlyBtn) {
+      onlyBtn.textContent = dict.radarOnlyVisible;
+      onlyBtn.classList.toggle("active", state.radarOnlyVisible);
+      onlyBtn.setAttribute("aria-pressed", String(state.radarOnlyVisible));
+    }
+
+    const summaryEl = $("radar-summary-grid");
+    const listEl = $("radar-feed-list");
+    const attrEl = $("radar-attribution");
+    const toolbarEl = $("radar-toolbar");
+    if (!summaryEl || !listEl || !attrEl) return;
+
+    if (!enabled) {
+      summaryEl.innerHTML = "";
+      if (toolbarEl) toolbarEl.classList.add("hidden");
+      attrEl.innerHTML = "";
+      listEl.innerHTML = `<div class="bento-card radar-empty-card">
+        <div class="radar-empty-title">${escapeHtml(dict.radarDisabledTitle)}</div>
+        <div class="radar-empty-body">${escapeHtml(dict.radarDisabledBody)}</div>
+        <button type="button" class="pill-btn-dark pill-btn-sm" id="btn-radar-enable-inline">${escapeHtml(dict.radarEnableBtn)}</button>
+      </div>`;
+      return;
+    }
+    if (toolbarEl) toolbarEl.classList.remove("hidden");
+
+    const feed = rs?.feed;
+    const forecasts = Array.isArray(feed?.forecasts) ? feed.forecasts : [];
+    const statuses = Array.isArray(feed?.provider_status) ? feed.provider_status : [];
+
+    const forecastHtml = forecasts
+      .map((fc) => {
+        const p24 = fc.prob_24h != null ? Math.max(0, Math.min(100, Number(fc.prob_24h))) : 0;
+        const p48 = fc.prob_48h != null ? Math.max(0, Math.min(100, Number(fc.prob_48h))) : 0;
+        const metaParts = [];
+        if (fc.last_reset_at) metaParts.push(dict.radarLastReset(formatRelativeTime(fc.last_reset_at)));
+        if (fc.median_days != null) metaParts.push(dict.radarCadence(fc.median_days));
+        if (fc.accelerating) metaParts.push(dict.radarAccelerating);
+        if (fc.time_window) metaParts.push(fc.time_window);
+        return `<div class="bento-card radar-summary-card">
+          <div class="radar-card-label">
+            <span>${escapeHtml(dict.radarForecastTitle)}</span>
+            <button type="button" class="radar-source-link" data-radar-url="${escapeHtml(fc.source_url)}">${escapeHtml(fc.source_name)} ↗</button>
+          </div>
+          <div class="radar-forecast-row">
+            <div class="radar-prob-box">
+              <div class="radar-prob-top"><span class="radar-prob-k">${escapeHtml(dict.radarProb24)}</span><span class="radar-prob-v">${fc.prob_24h != null ? `${p24}%` : "--"}</span></div>
+              <div class="radar-prob-track"><div class="radar-prob-fill" style="width:${p24}%"></div></div>
+            </div>
+            <div class="radar-prob-box">
+              <div class="radar-prob-top"><span class="radar-prob-k">${escapeHtml(dict.radarProb48)}</span><span class="radar-prob-v">${fc.prob_48h != null ? `${p48}%` : "--"}</span></div>
+              <div class="radar-prob-track"><div class="radar-prob-fill" style="width:${p48}%"></div></div>
+            </div>
+          </div>
+          <div class="radar-forecast-meta">${metaParts.map((p) => `<span>${escapeHtml(p)}</span>`).join("")}</div>
+        </div>`;
+      })
+      .join("");
+
+    const statusHtml = statuses.length
+      ? `<div class="bento-card radar-summary-card">
+          <div class="radar-card-label"><span>${escapeHtml(dict.radarStatusTitle)}</span></div>
+          <div class="radar-status-pills">
+            ${statuses
+              .map((st) => {
+                const ok = st.indicator === "none";
+                const meta = getProviderMeta(st.provider);
+                const desc = ok ? dict.radarOperational : st.description || dict.radarDegraded;
+                return `<button type="button" class="radar-status-pill" data-radar-url="${escapeHtml(st.source_url)}" title="${escapeHtml(st.description || desc)}">
+                  <span class="radar-status-dot is-${escapeHtml(st.indicator || "none")}" aria-hidden="true"></span>
+                  <span class="radar-status-name">${escapeHtml(meta.name || st.provider)}</span>
+                  <span class="radar-status-desc">${escapeHtml(desc)}</span>
+                </button>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+    summaryEl.innerHTML = `${forecastHtml}${statusHtml}`;
+
+    const hidden = new Set(getHiddenProviders(state.view));
+    const allItems = Array.isArray(feed?.items) ? feed.items : [];
+    const filtered = allItems.filter((it) => {
+      if (state.radarCategory !== "all" && it.category !== state.radarCategory) return false;
+      if (state.radarOnlyVisible && hidden.has(it.provider)) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="bento-card radar-empty-card">
+        <div class="radar-empty-body">${escapeHtml(dict.radarEmpty)}</div>
+      </div>`;
+    } else {
+      const nowMs = Date.now();
+      listEl.innerHTML = filtered
+        .map((it) => {
+          const meta = getProviderMeta(it.provider);
+          const iconSrc = meta.iconSrc || "./icons/codex-color.svg";
+          const catClass =
+            it.category === "reset"
+              ? "is-reset"
+              : it.category === "incident"
+                ? "is-incident"
+                : "is-release";
+          const trustLabel = it.trust === "official" ? dict.radarTrustOfficial : dict.radarTrustCommunity;
+          let deadlineHtml = "";
+          if (it.usable_until) {
+            const dlMs = Date.parse(it.usable_until);
+            if (Number.isFinite(dlMs)) {
+              const expired = dlMs < nowMs;
+              deadlineHtml = `<span class="radar-chip is-deadline${expired ? " is-expired" : ""}">${escapeHtml(expired ? dict.radarExpired : dict.radarDeadline(formatRadarShortDate(it.usable_until)))}</span>`;
+            }
+          }
+          const openUrl = it.url || it.source_url;
+          return `<article class="bento-card radar-item-card">
+            <div class="radar-item-head">
+              <div class="radar-item-meta">
+                <span class="radar-item-icon-well" aria-hidden="true"><img src="${escapeHtml(iconSrc)}" width="14" height="14" alt="" /></span>
+                <span class="radar-item-provider">${escapeHtml(meta.name || it.provider)}</span>
+                <span class="radar-chip ${catClass}">${escapeHtml(radarKindLabel(it.kind, dict))}</span>
+                <span class="radar-chip">${escapeHtml(trustLabel)}</span>
+                ${deadlineHtml}
+              </div>
+              <span class="radar-item-time">${escapeHtml(formatRelativeTime(it.published_at))}</span>
+            </div>
+            <div class="radar-item-title">${escapeHtml(it.title)}</div>
+            ${it.summary ? `<div class="radar-item-summary">${escapeHtml(it.summary)}</div>` : ""}
+            <div class="radar-item-foot">
+              <span class="radar-item-scope">${escapeHtml(it.scope || it.source_name)}</span>
+              <button type="button" class="radar-source-link" data-radar-url="${escapeHtml(openUrl)}">${escapeHtml(it.source_name)} · ${escapeHtml(dict.radarOpenSource)}</button>
+            </div>
+          </article>`;
+        })
+        .join("");
+    }
+
+    attrEl.innerHTML = `<span>${escapeHtml(dict.radarAttributionPrefix)}</span>
+      <button type="button" class="radar-attr-link" data-radar-url="https://codex-reset.com/">codex-reset.com</button>
+      <span>·</span>
+      <button type="button" class="radar-attr-link" data-radar-url="https://claude-resets.com/">claude-resets.com</button>
+      <span>·</span>
+      <button type="button" class="radar-attr-link" data-radar-url="https://models.dev/">models.dev</button>
+      <span>·</span>
+      <span>Official Status & GitHub Releases</span>`;
   }
 
   function renderUpdateSection(view = state.view) {
@@ -10506,6 +10904,7 @@
       nextView === "overview" ||
       nextView === "models" ||
       nextView === "share" ||
+      nextView === "radar" ||
       nextView === "requests"
     ) {
       state.lastContentView = nextView;
@@ -10526,6 +10925,8 @@
     $("view-models").classList.toggle("hidden", nextView !== "models");
     const shareView = $("view-share");
     if (shareView) shareView.classList.toggle("hidden", nextView !== "share");
+    const radarView = $("view-radar");
+    if (radarView) radarView.classList.toggle("hidden", nextView !== "radar");
     const reqView = $("view-requests");
     if (reqView) reqView.classList.toggle("hidden", nextView !== "requests");
     $("view-settings").classList.toggle("hidden", nextView !== "settings");
@@ -10558,6 +10959,11 @@
         Date.now() - state.heatmapLastLiveAt >= HEATMAP_STALE_MS;
       if (needsRefresh) {
         loadHeatmapUsage(false);
+      }
+    } else if (nextView === "radar") {
+      renderRadarView();
+      if (!state.radarState) {
+        loadRadarState();
       }
     } else if (nextView === "requests") {
       const hiddenProvs = getHiddenProviders(state.view);
@@ -11902,6 +12308,87 @@
       });
     }
 
+    const radarSwitchEl = $("opt-radar-enabled");
+    if (radarSwitchEl) {
+      radarSwitchEl.addEventListener("change", async (e) => {
+        const nextEnabled = Boolean(e.target.checked);
+        await saveSettingsPatch({ radar_enabled: nextEnabled });
+        if (nextEnabled) {
+          refreshRadarState();
+        } else {
+          loadRadarState();
+        }
+      });
+    }
+
+    const radarRefreshBtn = $("btn-radar-refresh");
+    if (radarRefreshBtn) {
+      radarRefreshBtn.addEventListener("click", () => refreshRadarState());
+    }
+
+    const radarMarkBtn = $("btn-radar-mark-read");
+    if (radarMarkBtn) {
+      radarMarkBtn.addEventListener("click", async () => {
+        try {
+          const snap = await invoke("mark_radar_seen");
+          if (snap) {
+            state.radarState = snap;
+            renderRadarNavBadge();
+            renderRadarOverviewBanner();
+            renderRadarView();
+          }
+        } catch (_) {}
+      });
+    }
+
+    const radarOnlyBtn = $("btn-radar-only-visible");
+    if (radarOnlyBtn) {
+      radarOnlyBtn.addEventListener("click", () => {
+        state.radarOnlyVisible = !state.radarOnlyVisible;
+        renderRadarView();
+      });
+    }
+
+    document.querySelectorAll("#radar-filter-pills .radar-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.radarCategory = btn.dataset.radarCat || "all";
+        renderRadarView();
+      });
+    });
+
+    const radarBannerOpen = $("btn-radar-banner-open");
+    if (radarBannerOpen) {
+      radarBannerOpen.addEventListener("click", () => switchView("radar"));
+    }
+
+    const radarBannerDismiss = $("btn-radar-banner-dismiss");
+    if (radarBannerDismiss) {
+      radarBannerDismiss.addEventListener("click", () => {
+        const topItem = getRadarHighlightItem();
+        if (topItem) state.radarBannerDismissedId = topItem.id;
+        renderRadarOverviewBanner();
+      });
+    }
+
+    const radarViewEl = $("view-radar");
+    if (radarViewEl) {
+      radarViewEl.addEventListener("click", async (ev) => {
+        const enableBtn = ev.target?.closest?.("#btn-radar-enable-inline");
+        if (enableBtn) {
+          await saveSettingsPatch({ radar_enabled: true });
+          refreshRadarState();
+          return;
+        }
+        const linkBtn = ev.target?.closest?.("[data-radar-url]");
+        if (linkBtn) {
+          const url = linkBtn.dataset.radarUrl;
+          if (url && /^https:\/\//i.test(url)) {
+            invoke("open_radar_url", { url }).catch(() => {});
+          }
+        }
+      });
+    }
+
     document
       .querySelectorAll("#update-proxy-segmented .seg-item")
       .forEach((btn) => {
@@ -12250,6 +12737,15 @@
       }
     });
 
+    await listen("radar-updated", (event) => {
+      if (event && event.payload) {
+        state.radarState = event.payload;
+        renderRadarNavBadge();
+        renderRadarOverviewBanner();
+        if (state.activeView === "radar") renderRadarView();
+      }
+    });
+
     await listen("heatmap-scan-progress", (event) => {
       if (!event?.payload || !state.heatmapScanning) return;
       state.heatmapScanProgress = event.payload;
@@ -12284,6 +12780,8 @@
         }
       })
       .catch(() => {});
+
+    loadRadarState();
 
     invoke("get_accounts_root")
       .then((root) => {
@@ -12325,7 +12823,7 @@
     const startViewRaw = String((state.view || initial)?.demo_start_view || "").trim();
     if (startViewRaw) {
       const [viewName, subTab, qaMode] = startViewRaw.split(":");
-      if (["overview", "models", "requests", "share", "settings"].includes(viewName)) {
+      if (["overview", "models", "requests", "share", "radar", "settings"].includes(viewName)) {
         switchView(viewName);
         if (viewName === "settings" && ["general", "menubar", "clis"].includes(subTab)) {
           setSettingsTab(subTab, { immediate: true });

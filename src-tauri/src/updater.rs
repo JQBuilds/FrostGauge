@@ -158,7 +158,7 @@ fn curl_binaries() -> &'static [&'static str] {
     }
 }
 
-fn curl_error_message(out: &std::process::Output) -> String {
+pub(crate) fn curl_error_message(out: &std::process::Output) -> String {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let last = stderr
         .lines()
@@ -173,7 +173,7 @@ fn curl_error_message(out: &std::process::Output) -> String {
     }
 }
 
-fn run_curl(args: &[String]) -> Result<std::process::Output, String> {
+pub(crate) fn run_curl(args: &[String]) -> Result<std::process::Output, String> {
     let mut last_err = String::new();
     for bin in curl_binaries() {
         let mut cmd = Command::new(bin);
@@ -208,13 +208,13 @@ fn curl_fetch_text(url: &str, proxy_args: &[String], max_time_secs: u64) -> Resu
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-struct ProxyContext {
-    args: Vec<String>,
-    detected_system: Option<String>,
-    effective: Option<String>,
+pub(crate) struct ProxyContext {
+    pub args: Vec<String>,
+    pub detected_system: Option<String>,
+    pub effective: Option<String>,
 }
 
-fn resolve_proxy(proxy_mode: &str, custom_proxy: Option<&str>) -> ProxyContext {
+pub(crate) fn resolve_proxy(proxy_mode: &str, custom_proxy: Option<&str>) -> ProxyContext {
     match proxy_mode {
         "direct" => ProxyContext {
             args: vec!["--noproxy".to_string(), "*".to_string()],

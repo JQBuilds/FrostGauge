@@ -1436,6 +1436,136 @@ function installMockTauriInitScript(mockOptions = {}) {
           case "dismiss_alert_toast":
           case "open_main_from_toast":
             return null;
+          case "get_radar_state":
+          case "refresh_radar": {
+            const enabled = settings.radar_enabled !== false;
+            const feed = opts.radarFeed || {
+              schema_version: 1,
+              generated_at: nowIso,
+              sources: [
+                { id: "codex-reset", name: "codex-reset.com", url: "https://codex-reset.com/", ok: true },
+                { id: "claude-resets", name: "claude-resets.com", url: "https://claude-resets.com/", ok: true },
+              ],
+              forecasts: [
+                {
+                  provider: "codex",
+                  prob_24h: 14,
+                  prob_48h: 28,
+                  confidence: "medium",
+                  last_reset_at: new Date(nowMs - 2 * 3600000).toISOString(),
+                  median_days: 1.1,
+                  accelerating: true,
+                  time_window: "10 PM - 1 AM UTC",
+                  source_name: "codex-reset.com",
+                  source_url: "https://codex-reset.com/",
+                },
+              ],
+              provider_status: [
+                { provider: "codex", indicator: "none", description: "All Systems Operational", updated_at: nowIso, source_url: "https://status.openai.com/" },
+                { provider: "claude", indicator: "none", description: "All Systems Operational", updated_at: nowIso, source_url: "https://status.claude.com/" },
+                { provider: "grok", indicator: "minor", description: "Degraded latency", updated_at: nowIso, source_url: "https://status.x.ai/" },
+              ],
+              items: [
+                {
+                  id: "r1",
+                  source_id: "codex-reset",
+                  category: "reset",
+                  provider: "codex",
+                  kind: "reset",
+                  title: "Official Codex reset announcement",
+                  summary: "Shipping a global reset by 4pm PST.",
+                  published_at: new Date(nowMs - 2 * 3600000).toISOString(),
+                  usable_until: null,
+                  scope: "Plus / Pro",
+                  url: "https://codex-reset.com/",
+                  source_name: "codex-reset.com",
+                  source_url: "https://codex-reset.com/",
+                  trust: "community",
+                },
+                {
+                  id: "r2",
+                  source_id: "claude-resets",
+                  category: "reset",
+                  provider: "claude",
+                  kind: "policy",
+                  title: "Claude holiday 2x usage promotion",
+                  summary: "Usage counts at half rate until Jan 3.",
+                  published_at: new Date(nowMs - 20 * 3600000).toISOString(),
+                  usable_until: new Date(nowMs + 5 * 86400000).toISOString(),
+                  scope: "Pro, Max, Ultra",
+                  url: "https://claude-resets.com/",
+                  source_name: "claude-resets.com",
+                  source_url: "https://claude-resets.com/",
+                  trust: "community",
+                },
+                {
+                  id: "m1",
+                  source_id: "models-dev",
+                  category: "release",
+                  provider: "antigravity",
+                  kind: "model",
+                  title: "Gemini Demo Ultra",
+                  summary: "1M ctx · $2/$10 per 1M",
+                  published_at: new Date(nowMs - 30 * 3600000).toISOString(),
+                  usable_until: null,
+                  scope: "gemini",
+                  url: "https://models.dev/",
+                  source_name: "models.dev",
+                  source_url: "https://models.dev/",
+                  trust: "community",
+                },
+                {
+                  id: "i1",
+                  source_id: "status-xai",
+                  category: "incident",
+                  provider: "grok",
+                  kind: "incident",
+                  title: "Grok latency spike",
+                  summary: "Investigating degraded responses.",
+                  published_at: new Date(nowMs - 3600000).toISOString(),
+                  usable_until: null,
+                  scope: null,
+                  url: "https://status.x.ai/",
+                  source_name: "status.x.ai",
+                  source_url: "https://status.x.ai/",
+                  trust: "official",
+                },
+              ],
+            };
+            const unread = enabled && !opts.radarSeen ? feed.items.length : 0;
+            return {
+              enabled,
+              status: enabled ? "ok" : "disabled",
+              last_fetched_at: enabled ? nowIso : null,
+              last_error: null,
+              last_seen_at: opts.radarSeen ? nowIso : null,
+              unread_count: unread,
+              feed_url: "https://raw.githubusercontent.com/JQBuilds/FrostGauge/radar-data/radar.json",
+              feed,
+            };
+          }
+          case "mark_radar_seen": {
+            opts.radarSeen = true;
+            return {
+              enabled: settings.radar_enabled !== false,
+              status: "ok",
+              last_fetched_at: nowIso,
+              last_error: null,
+              last_seen_at: nowIso,
+              unread_count: 0,
+              feed_url: "https://raw.githubusercontent.com/JQBuilds/FrostGauge/radar-data/radar.json",
+              feed: opts.radarFeed || {
+                schema_version: 1,
+                generated_at: nowIso,
+                sources: [],
+                forecasts: [],
+                provider_status: [],
+                items: [],
+              },
+            };
+          }
+          case "open_radar_url":
+            return null;
           default:
             throw new Error(`Unexpected invoke command in E2E mock: ${cmd}`);
         }
@@ -1521,7 +1651,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const navOrder = await page.$$eval("#pill-nav .nav-pill", (els) =>
         els.map((el) => el.dataset.view),
       );
-      assert.deepEqual(navOrder, ["overview", "models", "requests", "share"]);
+      assert.deepEqual(navOrder, ["overview", "models", "requests", "share", "radar"]);
       await assertNoHorizontalOverflow(page, "overview (light)");
 
       // Switch sidebar provider to Claude Code and verify overview stays healthy
@@ -2439,6 +2569,84 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         () => (document.getElementById("dt-pct")?.textContent || "").includes("8.0%"),
       );
       assert.deepEqual(errors, [], `Alert toast errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("renders Radar view with forecast, service health, filtering, unread badge, attribution and settings toggle", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 }, {
+      language: "zh",
+      initialSettings: { hidden_providers: ["grok"], radar_enabled: true },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      // Unread dot + overview highlight strip appear automatically.
+      await page.waitForSelector("#nav-radar-dot:not(.hidden)");
+      await page.waitForSelector("#radar-overview-banner:not(.hidden)");
+      assert.match(await page.textContent("#radar-banner-text"), /Codex/);
+
+      // Jump from overview banner into Radar view.
+      await page.click("#btn-radar-banner-open");
+      await page.waitForSelector("#view-radar:not(.hidden)");
+      assert.equal(await page.textContent("#radar-title"), "动态雷达");
+      assert.match(await page.textContent("#radar-summary-grid"), /Codex 重置预测/);
+      assert.match(await page.textContent("#radar-summary-grid"), /14%/);
+      assert.match(await page.textContent("#radar-summary-grid"), /28%/);
+      assert.match(await page.textContent("#radar-summary-grid"), /服务健康状态/);
+      assert.match(await page.textContent("#radar-attribution"), /codex-reset\.com/);
+      assert.match(await page.textContent("#radar-attribution"), /claude-resets\.com/);
+      assert.match(await page.textContent("#radar-attribution"), /models\.dev/);
+      assert.equal(await page.locator("#radar-feed-list .radar-item-card").count(), 4);
+
+      // Category filtering.
+      await page.click("#radar-cat-reset");
+      assert.equal(await page.locator("#radar-feed-list .radar-item-card").count(), 2);
+      await page.click("#radar-cat-release");
+      assert.equal(await page.locator("#radar-feed-list .radar-item-card").count(), 1);
+      await page.click("#radar-cat-incident");
+      assert.equal(await page.locator("#radar-feed-list .radar-item-card").count(), 1);
+
+      // "My CLIs only" hides the disabled Grok incident.
+      await page.click("#btn-radar-only-visible");
+      assert.equal(await page.locator("#radar-feed-list .radar-item-card").count(), 0);
+      await page.click("#radar-cat-all");
+      assert.equal(await page.locator("#radar-feed-list .radar-item-card").count(), 3);
+
+      // Open source URL invokes validated IPC.
+      await page.locator("#radar-attribution .radar-attr-link").first().click();
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) => e.cmd === "open_radar_url" && e.args?.url === "https://codex-reset.com/",
+        ),
+      );
+
+      // Mark read clears the unread dot.
+      await page.click("#btn-radar-mark-read");
+      await page.waitForFunction(() =>
+        document.getElementById("nav-radar-dot")?.classList.contains("hidden"),
+      );
+
+      // Narrow window check (720x560) — no horizontal overflow.
+      await page.setViewportSize({ width: 720, height: 560 });
+      await page.waitForTimeout(120);
+      await assertNoHorizontalOverflow(page, "radar view (720x560)");
+
+      // Disable Radar via Settings -> CLI & Updates.
+      await page.click("#nav-settings");
+      await page.click("#tab-settings-clis");
+      await page.waitForSelector("#opt-radar-enabled");
+      await page.click('label[for="opt-radar-enabled"]');
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) => e.cmd === "update_settings" && e.args?.settings?.radar_enabled === false,
+        ),
+      );
+      await page.click("#nav-radar");
+      await page.waitForSelector("#btn-radar-enable-inline");
+      assert.match(await page.textContent("#radar-feed-list"), /动态雷达已关闭/);
+
+      assert.deepEqual(errors, [], `Radar view E2E errors:\n${errors.join("\n")}`);
     } finally {
       await context.close();
     }

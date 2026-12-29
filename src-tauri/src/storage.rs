@@ -390,6 +390,10 @@ pub struct AppSettings {
     /// Auto-refresh interval for the multi-account pool in minutes, one of
     /// `ALLOWED_ACCOUNT_REFRESH_INTERVALS` (`0` = off).
     pub accounts_auto_refresh_minutes: u32,
+    /// Enable the public read-only FrostGauge Radar feed (resets, model launches, outages).
+    pub radar_enabled: bool,
+    /// ISO timestamp of the newest radar item already viewed by the user.
+    pub radar_last_seen_at: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -432,6 +436,8 @@ impl Default for AppSettings {
             skipped_update_version: None,
             accounts: Vec::new(),
             accounts_auto_refresh_minutes: DEFAULT_ACCOUNT_REFRESH_MINUTES,
+            radar_enabled: true,
+            radar_last_seen_at: None,
         }
     }
 }
@@ -484,6 +490,7 @@ impl AppSettings {
         if !ALLOWED_ACCOUNT_REFRESH_INTERVALS.contains(&self.accounts_auto_refresh_minutes) {
             self.accounts_auto_refresh_minutes = DEFAULT_ACCOUNT_REFRESH_MINUTES;
         }
+        self.radar_last_seen_at = sanitize_optional_path(self.radar_last_seen_at);
         self
     }
 }

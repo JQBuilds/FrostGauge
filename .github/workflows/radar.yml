@@ -1,0 +1,59 @@
+name: Radar Feed
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radar-feed
+  cancel-in-progress: false
+
+jobs:
+  build-radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Checkout or initialize radar-data branch
+        run: |
+          if git -C repo ls-remote --exit-code --heads origin radar-data >/dev/null 2>&1; then
+            git -C repo worktree add -B radar-data ../radar-data origin/radar-data
+          else
+            git -C repo worktree add --detach ../radar-data
+            git -C radar-data checkout --orphan radar-data
+            git -C radar-data rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - name: Aggregate public feeds
+        run: |
+          PREV_ARG=""
+          if [ -f radar-data/radar.json ]; then
+            PREV_ARG="--prev radar-data/radar.json"
+          fi
+          node repo/scripts/build-radar.mjs $PREV_ARG --out radar-data/radar.json
+
+      - name: Commit and push if changed
+        run: |
+          cd radar-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add radar.json
+          if git diff --cached --quiet; then
+            echo "No radar updates."
+            exit 0
+          fi
+          git commit -m "chore(radar): update aggregated public radar feed"
+          git push origin radar-data
