@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-30T02:23:49.988Z",
+  "generated_at": "2026-12-30T09:39:03.266Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-30T01:54:30.287Z",
+      "updated_at": "2026-12-30T07:04:44.008Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -138,6 +138,22 @@
     }
   ],
   "items": [
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0-canary.20261230022318-cae91a2",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code Desktop 1.9.0-canary.20261230022318-cae91a2",
+      "summary": "目标版本：1.9.0；来源：main @ cae91a2 。CDN 需手动发布。 Windows Bash 源码",
+      "published_at": "2026-12-30T02:45:37.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0-canary.20261230022318-cae91a2",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
     {
       "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261230020442-cae91a2",
       "source_id": "gh-kimi-code",
@@ -264,22 +280,6 @@
       "url": "https://status.deepseek.com/incidents/7449614145160",
       "source_name": "status.deepseek.com",
       "source_url": "https://status.deepseek.com/",
-      "trust": "official"
-    },
-    {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261229020126-ad911e3",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code CLI 2.12.0-canary.20261229020126-ad911e3",
-      "summary": "What's Changed fix(desktop): polish extensions, MCP authorization, same-name overrides, and connection tests by @liruifengv in #7194 fix(desktop): separate SSH host command link from hint text by @kimi-agent-bot in #741…",
-      "published_at": "2026-12-29T02:18:45.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0-canary.20261229020126-ad911e3",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
       "trust": "official"
     },
     {
@@ -779,12 +779,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-v4-flash",
+      "id": "models-dev:deepseek:deepseek-v4-flash-vision-exp",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4 Flash",
+      "title": "DeepSeek V4 Flash Vision Exp",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
