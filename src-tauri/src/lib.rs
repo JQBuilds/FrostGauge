@@ -1752,25 +1752,21 @@ fn build_tray_panel_payload(
         if !is_provider_refreshable(pid, &settings) {
             continue;
         }
-        let default_email = snapshot
-            .account
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        if let Some(email) = default_email {
-            let duplicated = accounts
-                .iter()
-                .any(|a| a.provider == pid && a.account_email.as_deref() == Some(email));
-            if duplicated {
-                continue;
-            }
-        }
-        accounts.push(tray_panel::build_default_provider_account(
+        let default_row = tray_panel::build_default_provider_account(
             pid,
             snapshot,
             runtime.1,
             runtime.2.as_deref(),
-        ));
+        );
+        // Hide the system-login row when an enabled pool row already monitors the same login
+        // (by email when available, otherwise by matching quota windows — e.g. Antigravity).
+        if accounts
+            .iter()
+            .any(|a| tray_panel::accounts_represent_same_login(&default_row, a))
+        {
+            continue;
+        }
+        accounts.push(default_row);
     }
 
     let is_zh = lang == "zh";
@@ -7037,6 +7033,143 @@ mod tests {
         assert!(stale_payload.today_turns.is_none());
         assert!(stale_payload.today_cache_hit_percent.is_none());
         assert!(stale_payload.today_cache_hit_formatted.is_none());
+    }
+
+    #[test]
+    fn tray_panel_payload_hides_redundant_default_row_for_matching_pool_account() {
+        let fake_name = if cfg!(windows) {
+            format!("frostgauge-test-agy-{}.exe", std::process::id())
+        } else {
+            format!("frostgauge-test-agy-{}", std::process::id())
+        };
+        let fake_agy = std::env::temp_dir().join(fake_name);
+        std::fs::write(&fake_agy, b"#!/bin/sh\n").expect("write fake agy");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&fake_agy).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&fake_agy, perms).unwrap();
+        }
+        let mut settings = AppSettings::default();
+        settings.language = "zh".to_string();
+        settings.custom_agy_path = Some(fake_agy.to_string_lossy().into_owned());
+        settings.accounts = vec![AccountProfile {
+            id: "antigravity:jqundefined".to_string(),
+            provider: "antigravity".to_string(),
+            label: "jqundefined".to_string(),
+            config_dir: "/tmp/frostgauge-account".to_string(),
+            enabled: true,
+            main: false,
+        }];
+        let make_antigravity = |weekly: f64, weekly_reset: &str| QuotaSnapshot {
+            provider: "antigravity".to_string(),
+            source: "official_agy_cli_usage".to_string(),
+            agy_binary: "/usr/local/bin/agy".to_string(),
+            balance: None,
+            cli_version: Some("1.5.23".to_string()),
+            account: None,
+            plan: None,
+            fetched_at: Utc::now().to_rfc3339(),
+            cached: false,
+            groups: vec![QuotaGroup {
+                name: "Gemini Models".to_string(),
+                models: vec![],
+                weekly: Some(QuotaWindow {
+                    remaining_percent: weekly,
+                    used_percent: 100.0 - weekly,
+                    status_text: format!("Refreshes in {weekly_reset}"),
+                    resets_in: Some(weekly_reset.to_string()),
+                }),
+                five_hour: Some(QuotaWindow {
+                    remaining_percent: 100.0,
+                    used_percent: 0.0,
+                    status_text: "Refreshes in 5h".to_string(),
+                    resets_in: Some("5h".to_string()),
+                }),
+            }],
+        };
+        let mut providers = BTreeMap::new();
+        providers.insert(
+            PROVIDER_ANTIGRAVITY.to_string(),
+            ProviderRuntimeState {
+                snapshot: Some(make_antigravity(17.0, "2d 23h")),
+                refreshing: false,
+                last_error: None,
+                cooldown_until: None,
+                last_live_fetch: None,
+                last_live_fetch_utc: None,
+                last_attempt_utc: None,
+            },
+        );
+        let mut accounts = BTreeMap::new();
+        accounts.insert(
+            "antigravity:jqundefined".to_string(),
+            AccountRuntimeState {
+                snapshot: Some(make_antigravity(17.0, "2d 23h")),
+                refreshing: false,
+                last_error: None,
+                last_attempt_utc: None,
+            },
+        );
+        let (handle, _rx) = AppStateHandle::new(SharedState {
+            providers,
+            accounts,
+            settings,
+            last_auto_sweep_utc: None,
+            has_positioned_main_window: false,
+            start_hidden_pending: false,
+            tray_available: true,
+            #[cfg(target_os = "linux")]
+            last_tray_summary: None,
+            last_focus_lost_at: None,
+            schedule_epoch: 0,
+            idle_streak: 0,
+            failure_streak: 0,
+            auto_sweep: AutoSweepTracker::default(),
+            sweep_seq: 0,
+            fast_recovery_pending: false,
+            next_refresh_utc: None,
+            accounts_next_refresh_utc: None,
+            refresh_gradient_level: 0,
+            alert_tracker: AlertTracker::default(),
+            toast_seq: 0,
+            pending_toast_alert: None,
+            today_totals: None,
+            last_today_totals_scan_at: None,
+            tray_token_epoch: 0,
+            observed_system_theme: "light".to_string(),
+            theme_epoch: 0,
+            last_tray_render_plan: None,
+            launch_at_login: false,
+            tray_panel_visible: false,
+            tray_panel_seq: 1,
+            tray_panel_tray_rect: None,
+            tray_panel_hidden_at: None,
+            tray_panel_chrome: None,
+        });
+
+        // Same login (matching 17% / 2d 23h and 100% / 5h windows, no email in agy JSON):
+        // the redundant default row is hidden.
+        let payload = build_tray_panel_payload(&handle, None, None);
+        let ids: Vec<&str> = payload.accounts.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, vec!["antigravity:jqundefined"]);
+        assert!(!ids.contains(&"provider:antigravity"));
+
+        // A genuinely different pool login keeps both rows.
+        {
+            let mut guard = handle.inner.0.lock().unwrap();
+            guard
+                .accounts
+                .get_mut("antigravity:jqundefined")
+                .unwrap()
+                .snapshot = Some(make_antigravity(73.0, "5d 12h"));
+        }
+        let payload = build_tray_panel_payload(&handle, None, None);
+        let ids: Vec<&str> = payload.accounts.iter().map(|a| a.id.as_str()).collect();
+        assert!(ids.contains(&"antigravity:jqundefined"));
+        assert!(ids.contains(&"provider:antigravity"));
+        let _ = std::fs::remove_file(&fake_agy);
     }
 
     #[test]

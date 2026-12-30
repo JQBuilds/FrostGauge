@@ -404,6 +404,106 @@ pub fn build_default_provider_account(
     }
 }
 
+/// Parse a reset countdown such as "2d 23h", "1h 20m", "45m" or "< 1m" into minutes.
+fn parse_resets_minutes(raw: Option<&str>) -> Option<i64> {
+    let text = raw?.trim().to_ascii_lowercase();
+    if text.is_empty() {
+        return None;
+    }
+    if text.starts_with('<') {
+        return Some(0);
+    }
+    let mut total = 0i64;
+    let mut num = 0i64;
+    let mut has_num = false;
+    let mut matched = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_digit() {
+            num = num.saturating_mul(10).saturating_add(i64::from(c as u8 - b'0'));
+            has_num = true;
+            continue;
+        }
+        if !has_num {
+            continue;
+        }
+        let mut unit = String::new();
+        if c.is_ascii_alphabetic() {
+            unit.push(c);
+        }
+        while let Some(&next) = chars.peek() {
+            if next.is_ascii_alphabetic() {
+                unit.push(next);
+                chars.next();
+            } else {
+                break;
+            }
+        }
+        let mult = match unit.as_str() {
+            "d" | "day" | "days" => Some(24 * 60),
+            "h" | "hr" | "hrs" | "hour" | "hours" => Some(60),
+            "m" | "min" | "mins" | "minute" | "minutes" => Some(1),
+            _ => None,
+        };
+        if let Some(mult) = mult {
+            total = total.saturating_add(num.saturating_mul(mult));
+            matched = true;
+        }
+        num = 0;
+        has_num = false;
+    }
+    matched.then_some(total)
+}
+
+fn window_fingerprint_matches(a: Option<&TrayPanelWindow>, b: Option<&TrayPanelWindow>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => {
+            if (x.remaining_percent - y.remaining_percent).abs() > 2.0 {
+                return false;
+            }
+            match (
+                parse_resets_minutes(x.resets_in.as_deref()),
+                parse_resets_minutes(y.resets_in.as_deref()),
+            ) {
+                (Some(mx), Some(my)) => (mx - my).abs() <= 120,
+                (None, None) => true,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// True when a provider's default (system login) row and one of its enabled pool rows
+/// describe the same underlying login, so the flyout can hide the redundant default row.
+/// Emails are authoritative when both rows report one (case-insensitive); otherwise — e.g.
+/// Antigravity's `agy usage --json` omits the email — fall back to matching the paired quota
+/// windows (same weekly / 5h percentages within 2pp and reset countdowns within 2h).
+pub fn accounts_represent_same_login(
+    default_row: &TrayPanelAccount,
+    pool_row: &TrayPanelAccount,
+) -> bool {
+    if default_row.provider != pool_row.provider || !pool_row.enabled {
+        return false;
+    }
+    let norm = |raw: Option<&str>| {
+        raw.map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+    };
+    let a = norm(default_row.account_email.as_deref());
+    let b = norm(pool_row.account_email.as_deref());
+    if let (Some(x), Some(y)) = (&a, &b) {
+        return x == y;
+    }
+    let has_windows = default_row.weekly.is_some() || default_row.five_hour.is_some();
+    if !has_windows {
+        return false;
+    }
+    window_fingerprint_matches(default_row.weekly.as_ref(), pool_row.weekly.as_ref())
+        && window_fingerprint_matches(default_row.five_hour.as_ref(), pool_row.five_hour.as_ref())
+}
+
 /// Rough initial window height from account/group counts; the panel page reports its exact
 /// measured height through `resize_tray_panel` once rendered.
 pub fn compute_tray_panel_height(account_count: usize, group_count: usize) -> f64 {
@@ -616,6 +716,134 @@ mod tests {
         // Empty snapshot (no windows, no balance) is skipped by the panel.
         let empty = mk_snapshot(None, None);
         assert!(!snapshot_has_panel_quota("claude", &empty));
+    }
+
+    #[test]
+    fn default_row_is_deduped_against_matching_pool_rows() {
+        #[allow(clippy::too_many_arguments)]
+        fn mk(
+            provider: &str,
+            id: &str,
+            enabled: bool,
+            weekly: Option<(f64, &str)>,
+            five: Option<(f64, &str)>,
+            email: Option<&str>,
+        ) -> TrayPanelAccount {
+            let win = |(pct, reset): (f64, &str)| TrayPanelWindow {
+                remaining_percent: pct,
+                resets_in: Some(reset.to_string()),
+            };
+            TrayPanelAccount {
+                id: id.to_string(),
+                provider: provider.to_string(),
+                label: id.to_string(),
+                config_dir: String::new(),
+                enabled,
+                main: false,
+                is_default: id.starts_with("provider:"),
+                refreshing: false,
+                last_error: None,
+                last_attempt_at: None,
+                fetched_at: Some("2026-12-28T07:00:00Z".to_string()),
+                weekly: weekly.map(win),
+                five_hour: five.map(win),
+                balance: None,
+                account_email: email.map(str::to_string),
+            }
+        }
+        // Antigravity headless JSON omits the email: identical windows identify the same login.
+        let default_row = mk(
+            "antigravity",
+            "provider:antigravity",
+            true,
+            Some((17.0, "2d 23h")),
+            Some((100.0, "5h")),
+            None,
+        );
+        let same_login = mk(
+            "antigravity",
+            "antigravity:jqundefined",
+            true,
+            Some((17.0, "2d 23h")),
+            Some((100.0, "5h")),
+            None,
+        );
+        let slightly_stale = mk(
+            "antigravity",
+            "antigravity:stale",
+            true,
+            Some((18.2, "2d 22h")),
+            Some((100.0, "4h 55m")),
+            None,
+        );
+        let other_login = mk(
+            "antigravity",
+            "antigravity:jqbuilds",
+            true,
+            Some((73.0, "5d 12h")),
+            Some((100.0, "5h")),
+            None,
+        );
+        let different_reset = mk(
+            "antigravity",
+            "antigravity:other",
+            true,
+            Some((17.0, "1d 2h")),
+            Some((100.0, "5h")),
+            None,
+        );
+        let no_five = mk(
+            "antigravity",
+            "antigravity:nofive",
+            true,
+            Some((17.0, "2d 23h")),
+            None,
+            None,
+        );
+        assert!(accounts_represent_same_login(&default_row, &same_login));
+        assert!(accounts_represent_same_login(&default_row, &slightly_stale));
+        assert!(!accounts_represent_same_login(&default_row, &other_login));
+        assert!(!accounts_represent_same_login(&default_row, &different_reset));
+        assert!(!accounts_represent_same_login(&default_row, &no_five));
+
+        // Emails are authoritative when both rows report one (case/space insensitive).
+        let with_email = mk(
+            "claude",
+            "provider:claude",
+            true,
+            Some((82.0, "3d 4h")),
+            Some((12.0, "1h 20m")),
+            Some("Demo@Example.com"),
+        );
+        let same_email = mk(
+            "claude",
+            "claude:work",
+            true,
+            Some((82.0, "3d 4h")),
+            Some((12.0, "1h 20m")),
+            Some(" demo@example.com "),
+        );
+        let diff_email = mk(
+            "claude",
+            "claude:other",
+            true,
+            Some((82.0, "3d 4h")),
+            Some((12.0, "1h 20m")),
+            Some("other@example.com"),
+        );
+        assert!(accounts_represent_same_login(&with_email, &same_email));
+        assert!(!accounts_represent_same_login(&with_email, &diff_email));
+
+        // Disabled pool rows never hide the live default row.
+        let disabled_same = mk(
+            "antigravity",
+            "antigravity:jqundefined",
+            false,
+            Some((17.0, "2d 23h")),
+            Some((100.0, "5h")),
+            None,
+        );
+        assert!(!accounts_represent_same_login(&default_row, &disabled_same));
     }
 
     #[test]
