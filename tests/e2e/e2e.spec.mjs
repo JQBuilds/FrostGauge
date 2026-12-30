@@ -2996,6 +2996,57 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     }
   });
 
+  it("applies semantic glass tones to dashboard cards, KPI tiles and sidebar providers", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 }, {
+      language: "zh",
+      initialSettings: { frosted_glass: false, radar_enabled: true },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.waitForSelector("#gauge-card .gauge-num");
+      await page.waitForFunction(() => document.getElementById("gauge-card")?.dataset.tone === "ok");
+      const tones = await page.evaluate(() => {
+        const card = (id) => document.getElementById(id);
+        const tick = document.querySelector("#gauge-card .gauge-tick-live.is-active");
+        return {
+          cards: Object.fromEntries(
+            Array.from(document.querySelectorAll("#view-overview .bento-card")).map((el) => [el.id, el.dataset.tone]),
+          ),
+          kpis: Array.from(document.querySelectorAll("#inline-kpis .kpi-item")).map((el) => el.dataset.tone),
+          sidebar: Object.fromEntries(
+            Array.from(document.querySelectorAll("#provider-pills .provider-nav-item:not(.hidden)")).map((el) => [
+              el.dataset.provider,
+              el.dataset.tone,
+            ]),
+          ),
+          banner: card("radar-overview-banner")?.dataset.tone || null,
+          gaugeBorder: getComputedStyle(card("gauge-card")).borderTopColor,
+          analyticsBorder: getComputedStyle(card("analytics-card")).borderTopColor,
+          gaugeTick: tick ? getComputedStyle(tick).stroke : null,
+          kpiBorder: getComputedStyle(document.querySelector("#inline-kpis .kpi-item")).borderTopColor,
+        };
+      });
+      assert.deepEqual(tones.cards, {
+        "gauge-card": "ok",
+        "obsidian-card": "ok",
+        "analytics-card": "info",
+      });
+      assert.deepEqual(tones.kpis, ["ok", "ok", "info"]);
+      assert.equal(tones.sidebar.antigravity, "ok");
+      assert.equal(tones.sidebar.codex, "ok");
+      assert.equal(tones.sidebar.codebuddy, "info");
+      assert.equal(tones.banner, "info");
+      // Tone outlines are actually painted (green quota card vs blue analytics card) and drive the gauge arc.
+      assert.equal(tones.gaugeBorder, "rgba(22, 163, 74, 0.46)");
+      assert.equal(tones.kpiBorder, "rgba(22, 163, 74, 0.46)");
+      assert.equal(tones.analyticsBorder, "rgba(37, 99, 235, 0.42)");
+      assert.equal(tones.gaugeTick, "rgb(22, 163, 74)");
+      assert.deepEqual(errors, [], `Glass tone errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("does not attach cursor-following spotlight or sheen to dashboard cards", async () => {
     const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 });
     try {

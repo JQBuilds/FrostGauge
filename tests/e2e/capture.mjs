@@ -281,10 +281,20 @@ const WALLPAPER_DARK =
   "radial-gradient(120% 90% at 18% 8%, #24346a 0%, transparent 60%), radial-gradient(110% 90% at 88% 92%, #4a2347 0%, transparent 60%), linear-gradient(150deg, #0d1320 0%, #141a2a 100%)";
 
 const base = { platform: "MacIntel", language: "zh" };
+const lowQuotaGroups = [
+  {
+    name: "Gemini",
+    models: [],
+    weekly: { remaining_percent: 8, used_percent: 92, status_text: "", resets_in: "1d 4h" },
+    five_hour: { remaining_percent: 3, used_percent: 97, status_text: "", resets_in: "45m" },
+  },
+];
 
 const scenarios = [
   { name: "overview-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false } } },
   { name: "overview-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } } },
+  { name: "overview-low-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: false }, staleProviders: { antigravity: { groups: lowQuotaGroups } } } },
+  { name: "overview-low-dark-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false }, staleProviders: { antigravity: { groups: lowQuotaGroups } } } },
   { name: "overview-light-zh-1280x800", viewport: { width: 1280, height: 800 }, mock: { ...base, initialSettings: { frosted_glass: false } } },
   { name: "overview-dark-zh-1280x800", viewport: { width: 1280, height: 800 }, mock: { ...base, initialSettings: { theme: "dark", frosted_glass: false } } },
   { name: "overview-frosted-light-zh-1040x640", viewport: { width: 1040, height: 640 }, mock: { ...base, initialSettings: { frosted_glass: true } } },

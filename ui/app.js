@@ -3498,6 +3498,26 @@
     return Number.isFinite(numeric) && numeric <= 0;
   }
 
+  function computePoolTone(pState, groups) {
+    if (isProviderNeedsLogin(pState)) return "danger";
+    if (pState?.last_error) return "warn";
+    const pcts = [];
+    (groups || []).forEach((g) => {
+      const w = getWindowRemainingPct(g.weekly);
+      const f = getWindowRemainingPct(g.five_hour);
+      if (w != null) pcts.push(w);
+      if (f != null) pcts.push(f);
+    });
+    if (pcts.length) {
+      const worst = Math.min(...pcts);
+      if (worst <= 0) return "danger";
+      if (worst <= 15) return "warn";
+      return "ok";
+    }
+    if (pState?.refreshing) return "info";
+    return "neutral";
+  }
+
   function getProviderBadgeSummary(pState) {
     if (isProviderNeedsLogin(pState)) return null;
     const snap = pState?.snapshot;
@@ -4102,6 +4122,23 @@
       const meta = getProviderMeta(pid);
       const staleQuota = isProviderQuotaStale(pState);
 
+      const summary = getProviderBadgeSummary(pState);
+      let sidebarTone = "neutral";
+      if (refreshing) {
+        sidebarTone = "info";
+      } else if (pState?.last_error) {
+        sidebarTone = "danger";
+      } else if (staleQuota) {
+        sidebarTone = "warn";
+      } else if (summary) {
+        if (summary.pct != null) {
+          sidebarTone = summary.pct <= 5 ? "danger" : summary.low ? "warn" : "ok";
+        } else {
+          sidebarTone = summary.low ? "warn" : "info";
+        }
+      }
+      btn.dataset.tone = sidebarTone;
+
       dot.className = "prov-dot";
       if (refreshing) {
         dot.classList.add("refreshing");
@@ -4113,7 +4150,6 @@
         dot.classList.add("missing");
       }
 
-      const summary = getProviderBadgeSummary(pState);
       if (summary) {
         pctEl.textContent = summary.text;
         pctEl.classList.remove("hidden", "loading");
@@ -4413,6 +4449,15 @@
     let slot1Label;
     let slot2ValRowHtml;
     let slot2Label;
+    let slot1Tone = "neutral";
+    let slot2Tone = "neutral";
+    const kpiTone = (pct, stale) => {
+      if (stale) return "warn";
+      if (pct == null || !Number.isFinite(Number(pct))) return "neutral";
+      if (pct <= 5) return "danger";
+      if (pct <= Math.max(35, maxAlertThreshold)) return "warn";
+      return "ok";
+    };
 
     if (isLocalOnly) {
       const localRangeTotals =
@@ -4429,12 +4474,14 @@
             localSessions != null ? String(localSessions) : activeScanning ? "…" : "--"
           )}</span>`;
       slot1Label = dict.kpiLocalSessions;
+      slot1Tone = localSessions != null ? "info" : "neutral";
       slot2ValRowHtml = tokenLoading
         ? `<span class="skel kpi-val-skel"></span>`
         : `<span class="kpi-val">${escapeHtml(
             localTurns != null ? String(localTurns) : activeScanning ? "…" : "--"
           )}</span>`;
       slot2Label = dict.kpiTurns(getRangeLabel(state.tokenRange));
+      slot2Tone = localTurns != null ? "info" : "neutral";
     } else if (activePid === "dsh" && !balInfo) {
       slot1Label = dict.cashBalance;
       slot2Label = dict.bonusBalance;
@@ -4450,9 +4497,11 @@
           : `<span class="kpi-badge ok">${escapeHtml(dict.apiBalanceBadge)}</span>`;
       slot1ValRowHtml = `<span class="kpi-val">${escapeHtml(balInfo.amount || "--")}</span>${balBadge}`;
       slot1Label = effectiveSnap.balance ? dict.cashBalance : dict.apiBalanceTitle;
+      slot1Tone = isStaleCached ? "warn" : balDepleted ? "danger" : "ok";
       const secondary = effectiveSnap.balance ? balInfo.bonus || "—" : dict.noLimitVal;
       slot2ValRowHtml = `<span class="kpi-val">${escapeHtml(secondary)}</span>`;
       slot2Label = effectiveSnap.balance ? dict.bonusBalance : dict.noFiveHourLimit;
+      slot2Tone = "neutral";
     } else {
       const fiveVal = isMinimaxNo5h
         ? dict.noLimitVal
@@ -4493,6 +4542,7 @@
         ? `<span class="skel kpi-val-skel"></span><span class="skel skel-pill kpi-badge-skel"></span>`
         : `<span class="kpi-val">${escapeHtml(wkVal)}</span>${wkBadge}`;
       slot1Label = activePid === "qoder" ? dict.kpiPlanCredits : dict.kpiWeekly;
+      slot1Tone = quotaLoading ? "info" : kpiTone(wkPct, isStaleCached);
 
       if (activePid === "qoder" && fivePct == null) {
         const addonGroup = (effectiveSnap?.groups || []).find((g) =>
@@ -4520,6 +4570,7 @@
             ? `<span class="skel kpi-val-skel"></span>`
             : `<span class="kpi-val">${escapeHtml(formatCompactPct(addonPct))}</span>${addonBadge}`;
           slot2Label = dict.kpiAddonCredits;
+          slot2Tone = quotaLoading ? "info" : kpiTone(addonPct, isStaleCached);
         } else {
           const localSessions = state.tokenReport
             ? getProviderSessionCount(state.tokenReport, activePid)
@@ -4530,6 +4581,7 @@
                 localSessions != null ? String(localSessions) : activeScanning ? "…" : "--"
               )}</span>`;
           slot2Label = dict.kpiLocalSessions;
+          slot2Tone = localSessions != null ? "info" : "neutral";
         }
       } else {
         slot2ValRowHtml = quotaLoading
@@ -4538,15 +4590,17 @@
         slot2Label = isMinimaxNo5h
           ? dict.noFiveHourLimit
           : (dict.kpiFiveHour && dict.kpiFiveHour[activePid]) || "5-Hour";
+        slot2Tone = quotaLoading ? "info" : kpiTone(fivePct, isStaleCached);
       }
     }
 
     const tokValRowHtml = tokenLoading
       ? `<span class="skel kpi-val-skel"></span><span class="kpi-unit">${escapeHtml(dict.kpiOffline)}</span>`
       : `<span class="kpi-val">${escapeHtml(tokVal)}</span><span class="kpi-unit">${escapeHtml(dict.kpiOffline)}</span>`;
+    const tokTone = totals ? "info" : "neutral";
 
     $("inline-kpis").innerHTML = `
-      <div class="kpi-item">
+      <div class="kpi-item" data-tone="${slot1Tone}">
         <span class="kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
             <rect x="2.5" y="3.2" width="11" height="10.2" rx="2.2" stroke="currentColor" stroke-width="1.5"/>
@@ -4561,7 +4615,7 @@
         </div>
       </div>
 
-      <div class="kpi-item">
+      <div class="kpi-item" data-tone="${slot2Tone}">
         <span class="kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
             <path d="M8 2.2A5.8 5.8 0 1 1 2.2 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
@@ -4576,7 +4630,7 @@
         </div>
       </div>
 
-      <div class="kpi-item">
+      <div class="kpi-item" data-tone="${tokTone}">
         <span class="kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
             <path d="M8.8 2L3.5 9h4.2l-.7 5 5.5-7H8.3l.5-5Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
@@ -4663,11 +4717,13 @@
       if (state.view) renderAll(state.view);
     };
     card.classList.remove("is-stale");
+    card.dataset.tone = "neutral";
 
     // Case 0: CLI detected and latest query clearly reported signed-out / unauthenticated
     // (shown even if an old cached snapshot exists so logged-out users aren't trapped on stale gauges)
     if (isProviderNeedsLogin(pState)) {
       state.lastGaugePct = null;
+      card.dataset.tone = "danger";
       const loginDesc =
         state.lang === "zh"
           ? meta.loginHintZh || dict.cliNotLoggedInDesc(meta.name, meta.loginCmd)
@@ -4767,6 +4823,13 @@
       const isStaleCached = isProviderQuotaStale(pState);
       const staleReason = isStaleCached ? getProviderStaleReason(pState, meta, dict) : "";
       card.classList.toggle("is-stale", isStaleCached);
+      card.dataset.tone = isStaleCached
+        ? "warn"
+        : isBalance
+          ? isBalanceDepleted(balInfo)
+            ? "danger"
+            : "ok"
+          : "info";
       const staleChipHtml = isStaleCached
         ? `<span class="kpi-badge stale gauge-stale-chip" id="gauge-stale-badge" title="${escapeHtml(staleReason)}">${escapeHtml(dict.kpiStale)}</span>`
         : "";
@@ -4863,6 +4926,7 @@
     // Case 3: CLI detected, currently querying for the first time -> Radar sweep gauge
     if (!primary && pState?.refreshing) {
       state.lastGaugePct = null;
+      card.dataset.tone = "info";
       card.innerHTML = `
         <div class="card-head">
           <h2 class="card-title">${escapeHtml(dict.gaugeTitle)}</h2>
@@ -4949,6 +5013,8 @@
         : primary.five_hour || primary.weekly;
     const pct = getWindowRemainingPct(win) ?? 0;
     const resetText = formatWindowResetText(win);
+    const gaugeStale = isProviderQuotaStale(pState);
+    card.dataset.tone = gaugeStale ? "warn" : pct <= 0 ? "danger" : pct <= 15 ? "warn" : "ok";
 
     const prevPct = state.lastGaugePct;
     const shouldAnimateGauge =
@@ -5168,6 +5234,7 @@
     const obsCard = $("obsidian-card");
     obsCard.title = dict.obsidianDetailTitle;
     obsCard.setAttribute("aria-label", dict.obsidianDetailTitle);
+    obsCard.dataset.tone = computePoolTone(pState, groups);
     obsCard.innerHTML = `
       <div class="obsidian-top">
         <div class="obsidian-title">${escapeHtml(dict.obsidianTitle).replace("\n", "<br/>")}</div>
@@ -5894,6 +5961,7 @@
   function renderAnalyticsCard() {
     const dict = t();
     const card = $("analytics-card");
+    if (card) card.dataset.tone = "info";
     const rangeData = getActiveRangeData();
     const totals = getSourceTotals(rangeData);
     const isModelMode = state.tokenChartMode === "models";
@@ -6626,6 +6694,8 @@
     const snap = pState?.snapshot;
     const poolsCard = $("pools-card");
     const leaderCard = $("leaderboard-card");
+    if (poolsCard) poolsCard.dataset.tone = computePoolTone(pState, snap?.groups || []);
+    if (leaderCard) leaderCard.dataset.tone = "info";
     const forceAnim = !!options.forceAnimate;
     const shouldStagger =
       (forceAnim || state.animateNextModels) && !prefersReducedMotion();
@@ -8664,6 +8734,16 @@
     const dict = t();
     const dot = $("radar-banner-dot");
     if (dot) dot.classList.toggle("is-incident", item.category === "incident");
+    const dlMs = item.usable_until ? Date.parse(item.usable_until) : NaN;
+    const hasDeadline = Number.isFinite(dlMs) && dlMs > Date.now();
+    banner.dataset.tone =
+      item.category === "incident"
+        ? "danger"
+        : hasDeadline
+          ? "warn"
+          : item.category === "reset"
+            ? "info"
+            : "ok";
     const textEl = $("radar-banner-text");
     if (textEl) {
       const provName = getProviderMeta(item.provider).name || item.provider;
@@ -8763,7 +8843,7 @@
         if (fc.median_days != null) metaParts.push(dict.radarCadence(fc.median_days));
         if (fc.accelerating) metaParts.push(dict.radarAccelerating);
         if (fc.time_window) metaParts.push(fc.time_window);
-        return `<div class="bento-card radar-summary-card">
+        return `<div class="bento-card radar-summary-card" data-tone="info">
           <div class="radar-card-label">
             <span>${escapeHtml(dict.radarForecastTitle)}</span>
             <button type="button" class="radar-source-link" data-radar-url="${escapeHtml(fc.source_url)}">${escapeHtml(fc.source_name)} ↗</button>
@@ -8783,8 +8863,9 @@
       })
       .join("");
 
+    const radarHasIssue = statuses.some((st) => st.indicator !== "none");
     const statusHtml = statuses.length
-      ? `<div class="bento-card radar-summary-card">
+      ? `<div class="bento-card radar-summary-card" data-tone="${radarHasIssue ? "warn" : "ok"}">
           <div class="radar-card-label"><span>${escapeHtml(dict.radarStatusTitle)}</span></div>
           <div class="radar-status-pills">
             ${statuses
@@ -8838,7 +8919,9 @@
             }
           }
           const openUrl = it.url || it.source_url;
-          return `<article class="bento-card radar-item-card">
+          const itemTone =
+            it.category === "incident" ? "danger" : it.category === "reset" ? "info" : "ok";
+          return `<article class="bento-card radar-item-card" data-tone="${itemTone}">
             <div class="radar-item-head">
               <div class="radar-item-meta">
                 <span class="radar-item-icon-well" aria-hidden="true"><img src="${escapeHtml(iconSrc)}" width="14" height="14" alt="" /></span>
