@@ -853,37 +853,7 @@
     } catch (_) {}
   }
 
-  function bindPointerSheen() {
-    const shell = $("tp-shell");
-    if (!shell) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-    shell.addEventListener(
-      "pointermove",
-      (ev) => {
-        const rect = shell.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const x = ((ev.clientX - rect.left) / rect.width) * 100;
-        const y = ((ev.clientY - rect.top) / rect.height) * 100;
-        shell.style.setProperty("--tp-lx", `${x.toFixed(1)}%`);
-        shell.style.setProperty("--tp-ly", `${y.toFixed(1)}%`);
-        shell.style.setProperty("--tp-sheen-o", "1");
-      },
-      { passive: true },
-    );
-    shell.addEventListener(
-      "pointerleave",
-      () => {
-        shell.style.setProperty("--tp-sheen-o", "0");
-      },
-      { passive: true },
-    );
-  }
-
   async function init() {
-    bindPointerSheen();
-
     const refreshBtn = $("tp-refresh-btn");
     refreshBtn.addEventListener("click", () => {
       if (refreshBtn.disabled) return;

@@ -9,9 +9,6 @@
 :root {
   --tp-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI",
     "PingFang SC", "Microsoft YaHei UI", "Helvetica Neue", sans-serif;
-  --tp-lx: 50%;
-  --tp-ly: 12%;
-  --tp-sheen-o: 0;
 }
 
 :root,
@@ -34,7 +31,7 @@ html[data-theme="light"] {
     inset 0 0 0 1px rgba(255, 255, 255, 0.56),
     0 20px 46px rgba(15, 32, 68, 0.22);
 
-  /* Specular caustics & pointer-reactive sheen */
+  /* Specular caustics */
   --tp-caustic-a: rgba(96, 165, 250, 0.26);
   --tp-caustic-b: rgba(167, 139, 250, 0.20);
   --tp-caustic-c: rgba(56, 189, 248, 0.18);
@@ -44,7 +41,6 @@ html[data-theme="light"] {
     rgba(255, 255, 255, 0.16) 18%,
     rgba(255, 255, 255, 0) 42%
   );
-  --tp-sheen-col: rgba(255, 255, 255, 0.46);
 
   /* Inner glass capsule cards */
   --tp-card-bg: linear-gradient(
@@ -152,7 +148,6 @@ html[data-theme="dark"] {
     rgba(255, 255, 255, 0.04) 22%,
     rgba(255, 255, 255, 0) 44%
   );
-  --tp-sheen-col: rgba(196, 220, 255, 0.13);
 
   --tp-card-bg: linear-gradient(
     180deg,
@@ -284,7 +279,6 @@ html[data-frosted="off"] {
   --tp-caustic-a: transparent;
   --tp-caustic-b: transparent;
   --tp-caustic-c: transparent;
-  --tp-sheen-col: transparent;
 }
 
 html[data-theme="dark"][data-frosted="off"] {
@@ -295,7 +289,6 @@ html[data-theme="dark"][data-frosted="off"] {
   --tp-caustic-a: transparent;
   --tp-caustic-b: transparent;
   --tp-caustic-c: transparent;
-  --tp-sheen-col: transparent;
 }
 
 * {
@@ -373,21 +366,6 @@ button:focus-visible {
     radial-gradient(65% 42% at 14% 4%, var(--tp-caustic-a) 0%, transparent 68%),
     radial-gradient(58% 38% at 92% 10%, var(--tp-caustic-b) 0%, transparent 70%),
     radial-gradient(70% 42% at 72% 96%, var(--tp-caustic-c) 0%, transparent 72%);
-}
-
-.tp-sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 2;
-  opacity: var(--tp-sheen-o);
-  background: radial-gradient(
-    220px circle at var(--tp-lx) var(--tp-ly),
-    var(--tp-sheen-col) 0%,
-    transparent 65%
-  );
-  transition: opacity 220ms ease;
 }
 
 .tp-shell.ready {
@@ -1517,10 +1495,6 @@ html[data-theme="dark"] .tp-theme-btn .tp-icon-moon {
   .tp-shell {
     transition: none;
     transform: none;
-  }
-
-  .tp-sheen {
-    display: none;
   }
 
   .tp-status-dot,

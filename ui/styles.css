@@ -171,9 +171,7 @@
   --toast-close-hover-bg: rgba(20, 21, 24, 0.12);
   --toast-close-hover-ink: #141518;
 
-  /* Spotlight & Selection */
-  --spotlight-light-a: rgba(37, 99, 235, 0.055);
-  --spotlight-light-b: rgba(20, 21, 24, 0.02);
+  /* Selection */
   --selection-bg: rgba(37, 99, 235, 0.18);
   --selection-ink: #141518;
 
@@ -360,9 +358,7 @@ html[data-theme="dark"] {
   --toast-close-hover-bg: rgba(255, 255, 255, 0.18);
   --toast-close-hover-ink: #ffffff;
 
-  /* Spotlight & Selection */
-  --spotlight-light-a: rgba(56, 189, 248, 0.08);
-  --spotlight-light-b: rgba(255, 255, 255, 0.035);
+  /* Selection */
   --selection-bg: rgba(56, 189, 248, 0.3);
   --selection-ink: #ffffff;
 
@@ -4217,52 +4213,7 @@ html[data-theme="dark"] .prov-vis-chip.active {
 }
 
 /* ==================== REACT-BITS INSPIRED MICRO-INTERACTIONS ==================== */
-/* 1. Cursor Spotlight Sheen (SpotlightCard / MagicBento) */
-[data-spotlight] {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-
-[data-spotlight]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 240ms ease;
-  z-index: 0;
-}
-
-[data-spotlight] > :not(.card-scan-bar) {
-  position: relative;
-  z-index: 1;
-}
-
-[data-spotlight="dark"]::before {
-  background: radial-gradient(
-    210px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(56, 189, 248, 0.18),
-    rgba(255, 255, 255, 0.05) 42%,
-    transparent 72%
-  );
-}
-
-[data-spotlight="light"]::before {
-  background: radial-gradient(
-    260px circle at var(--mx, 50%) var(--my, 50%),
-    var(--spotlight-light-a),
-    var(--spotlight-light-b) 45%,
-    transparent 74%
-  );
-}
-
-[data-spotlight].spot-active::before {
-  opacity: 1;
-}
-
-/* 2. Staggered List / Card Entrance (AnimatedList) */
+/* 1. Staggered List / Card Entrance (AnimatedList) */
 .stagger-in {
   animation: staggerSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(var(--stagger, 0) * 34ms);
@@ -7142,8 +7093,6 @@ html[data-theme="dark"] .req-model-select {
   --tier-ultra-light-bg: #eff6ff;
   --tier-ultra-light-ink: #1d4ed8;
   --tier-ultra-light-border: rgba(37, 99, 235, 0.30);
-  --spotlight-light-a: rgba(37, 99, 235, 0.055);
-  --spotlight-light-b: rgba(15, 23, 42, 0.02);
   --selection-bg: rgba(37, 99, 235, 0.18);
   --selection-ink: #0f172a;
 }
@@ -7194,8 +7143,6 @@ html[data-theme="dark"] {
   --tier-ultra-light-bg: rgba(56, 189, 248, 0.14);
   --tier-ultra-light-ink: #93c5fd;
   --tier-ultra-light-border: rgba(96, 165, 250, 0.32);
-  --spotlight-light-a: rgba(96, 165, 250, 0.08);
-  --spotlight-light-b: rgba(255, 255, 255, 0.02);
   --selection-bg: rgba(96, 165, 250, 0.26);
   --selection-ink: #f8fafc;
 }

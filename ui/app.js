@@ -6994,7 +6994,7 @@
                 : "";
             const speedBadgeHtml = buildModelSpeedBadgeHtml(m.source, m.model);
             return `
-              <div class="model-leader-row ${staggerCls} ${isTop ? "top-one" : ""}" style="--stagger:${idx}" ${isTop ? 'data-spotlight="dark"' : ""}>
+              <div class="model-leader-row ${staggerCls} ${isTop ? "top-one" : ""}" style="--stagger:${idx}">
                 <div class="hatched-bar-top">
                   <div class="model-name-wrap">
                     <span class="model-name-mono">${escapeHtml(m.model)}</span>
@@ -10909,9 +10909,6 @@
     ) {
       state.lastContentView = nextView;
     }
-    document
-      .querySelectorAll("[data-spotlight].spot-active")
-      .forEach((el) => el.classList.remove("spot-active"));
     document.querySelectorAll("#pill-nav .nav-pill").forEach((btn) => {
       const isActive = btn.dataset.view === nextView;
       btn.classList.toggle("active", isActive);
@@ -11764,30 +11761,6 @@
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           switchView("models");
-        }
-      });
-    }
-
-    // Delegated React-Bits-style SpotlightCard cursor sheen
-    let activeSpotEl = null;
-    const appShell = $("app");
-    if (appShell) {
-      appShell.addEventListener("pointermove", (e) => {
-        const target = e.target.closest("[data-spotlight]");
-        if (activeSpotEl && activeSpotEl !== target) {
-          activeSpotEl.classList.remove("spot-active");
-        }
-        activeSpotEl = target;
-        if (!target) return;
-        const rect = target.getBoundingClientRect();
-        target.style.setProperty("--mx", `${(e.clientX - rect.left).toFixed(1)}px`);
-        target.style.setProperty("--my", `${(e.clientY - rect.top).toFixed(1)}px`);
-        target.classList.add("spot-active");
-      });
-      appShell.addEventListener("pointerleave", () => {
-        if (activeSpotEl) {
-          activeSpotEl.classList.remove("spot-active");
-          activeSpotEl = null;
         }
       });
     }

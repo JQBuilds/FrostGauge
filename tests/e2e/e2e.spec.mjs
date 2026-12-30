@@ -2086,6 +2086,12 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       await page.waitForSelector("#tp-shell.ready");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.frosted), "on");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.nativeGlass), "on");
+      // Cursor-tracking background sheen was removed from the flyout.
+      assert.equal(await page.locator(".tp-sheen").count(), 0);
+      await page.mouse.move(180, 120);
+      await page.mouse.move(220, 180);
+      assert.equal(await page.$eval("#tp-shell", (el) => el.style.getPropertyValue("--tp-sheen-o")), "");
+      assert.equal(await page.$eval("#tp-shell", (el) => el.style.getPropertyValue("--tp-lx")), "");
       // No logo/brand header or stat tiles — just the pool list plus the footer toolbar.
       assert.equal(await page.locator(".tp-header").count(), 0);
       assert.equal(await page.locator(".tp-brand-name").count(), 0);
@@ -2744,6 +2750,30 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         true,
       );
       assert.deepEqual(errors, [], `Tray panel full-list errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("does not attach cursor-following spotlight or sheen to dashboard cards", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      assert.equal(await page.locator("[data-spotlight]").count(), 0);
+      const box = await page.locator("#gauge-card").boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2 + 12);
+      const cardState = await page.$eval("#gauge-card", (el) => ({
+        spotActive: el.classList.contains("spot-active"),
+        mx: el.style.getPropertyValue("--mx"),
+        my: el.style.getPropertyValue("--my"),
+      }));
+      assert.deepEqual(cardState, { spotActive: false, mx: "", my: "" });
+      await page.click("#nav-models");
+      await page.waitForSelector("#view-models:not(.hidden)");
+      await page.waitForSelector(".model-leader-row");
+      assert.equal(await page.locator(".model-leader-row[data-spotlight]").count(), 0);
+      assert.deepEqual(errors, [], `Dashboard pointer-sheen removal errors:\n${errors.join("\n")}`);
     } finally {
       await context.close();
     }
