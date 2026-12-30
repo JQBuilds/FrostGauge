@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-30T20:56:14.407Z",
+  "generated_at": "2026-12-30T22:50:51.749Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-30T19:19:30.629Z",
+      "updated_at": "2026-12-30T21:10:03.220Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -138,6 +138,22 @@
     }
   ],
   "items": [
+    {
+      "id": "gh-opencode:tag:github.com,2008:Repository/975734319/cli-rs-v0.1.0-preview.11",
+      "source_id": "gh-opencode",
+      "category": "release",
+      "provider": "opencode",
+      "kind": "cli",
+      "title": "OpenCode opencode-native 0.1.0-preview.11",
+      "summary": "opencode-native is a new terminal client for OpenCode, written in Rust. It looks and works like the opencode TUI and uses the same server, which is included in the download. This is a preview. We have run it on Linux x6…",
+      "published_at": "2026-12-30T21:05:08.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/anomalyco/opencode/releases/tag/cli-rs-v0.1.0-preview.11",
+      "source_name": "OpenCode Releases",
+      "source_url": "https://github.com/anomalyco/opencode/releases",
+      "trust": "official"
+    },
     {
       "id": "status-xai:ps_200b237c69c32d0c",
       "source_id": "status-xai",
@@ -584,22 +600,6 @@
       "url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.358",
       "source_name": "Claude Code Releases",
       "source_url": "https://github.com/anthropics/claude-code/releases",
-      "trust": "official"
-    },
-    {
-      "id": "gh-opencode:tag:github.com,2008:Repository/975734319/cli-rs-v0.1.0-preview.9",
-      "source_id": "gh-opencode",
-      "category": "release",
-      "provider": "opencode",
-      "kind": "cli",
-      "title": "OpenCode opencode-native 0.1.0-preview.9",
-      "summary": "opencode-native is a new terminal client for OpenCode, written in Rust. It looks and works like the opencode TUI and uses the same server, which is included in the download. This is a preview. We have run it on Linux x6…",
-      "published_at": "2026-12-23T17:54:15.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/anomalyco/opencode/releases/tag/cli-rs-v0.1.0-preview.9",
-      "source_name": "OpenCode Releases",
-      "source_url": "https://github.com/anomalyco/opencode/releases",
       "trust": "official"
     },
     {
