@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-29T21:58:00.299Z",
+  "generated_at": "2026-12-30T02:23:49.988Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -97,9 +97,9 @@
     {
       "provider": "codex",
       "prob_24h": 11,
-      "prob_48h": 20,
+      "prob_48h": 21,
       "confidence": "medium",
-      "last_reset_at": "2026-12-28T23:32:02.000Z",
+      "last_reset_at": "2026-12-30T01:37:03.000Z",
       "median_days": 1.1,
       "accelerating": true,
       "time_window": "10 PM - 1 AM UTC",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-29T18:49:20.487Z",
+      "updated_at": "2026-12-30T01:54:30.287Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -138,6 +138,54 @@
     }
   ],
   "items": [
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261230020442-cae91a2",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code CLI 2.12.0-canary.20261230020442-cae91a2",
+      "summary": "What's Changed fix: keep servers started with & running through a session reload by @RealKai42 in #7520 test(desktop): check which clip is sent after replacing a file by @RealKai42 in #7525 fix(tui): ask to sign in agai…",
+      "published_at": "2026-12-30T02:21:32.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0-canary.20261230020442-cae91a2",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
+    {
+      "id": "codex-reset:2137714741552595054",
+      "source_id": "codex-reset",
+      "category": "reset",
+      "provider": "codex",
+      "kind": "reset",
+      "title": "Official Codex reset announcement — Dec 30, 2026",
+      "summary": "We will reset again tomorrow",
+      "published_at": "2026-12-30T01:48:51.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://x.com/thsottiaux/status/2137714741552595054",
+      "source_name": "codex-reset.com",
+      "source_url": "https://codex-reset.com/",
+      "trust": "community"
+    },
+    {
+      "id": "codex-reset:2138086935554113935",
+      "source_id": "codex-reset",
+      "category": "reset",
+      "provider": "codex",
+      "kind": "reset",
+      "title": "Official Codex reset announcement — Dec 30, 2026",
+      "summary": "OK. We're going, will be propagated by 6pm PST. Last one for a bit, make it count and happy holidays to you all. https://t.co/y5lmYA8Vbw",
+      "published_at": "2026-12-30T01:37:03.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://x.com/thsottiaux/status/2138086935554113935",
+      "source_name": "codex-reset.com",
+      "source_url": "https://codex-reset.com/",
+      "trust": "community"
+    },
     {
       "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0-canary.20261229114131-0f78be8",
       "source_id": "gh-kimi-code",
@@ -312,22 +360,6 @@
       "url": "https://github.com/QoderAI/changelog-CLI/releases/tag/1.2.7",
       "source_name": "Qoder CLI Releases",
       "source_url": "https://github.com/QoderAI/changelog-CLI/releases",
-      "trust": "official"
-    },
-    {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261228085056-2019fa3",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code CLI 2.12.0-canary.20261228085056-2019fa3",
-      "summary": "What's Changed feat(desktop): support PR preview on Preview builds by @kimi-agent-bot in #7256 fix(desktop): keep model menu open across window resize and close-reopen races by @kimi-agent-bot in #7207 fix(desktop): ope…",
-      "published_at": "2026-12-28T10:00:11.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0-canary.20261228085056-2019fa3",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
       "trust": "official"
     },
     {
@@ -664,22 +696,6 @@
       "url": "https://docs.anthropic.com/en/docs/about-claude/models",
       "source_name": "models.dev",
       "source_url": "https://models.dev/",
-      "trust": "community"
-    },
-    {
-      "id": "claude-resets:codex:2134413765903069224",
-      "source_id": "claude-resets",
-      "category": "reset",
-      "provider": "codex",
-      "kind": "reset",
-      "title": "Codex usage limit reset",
-      "summary": "Back to 100%. What will you do this weekend?",
-      "published_at": "2026-12-19T22:21:11.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://x.com/thsottiaux/status/2134413765903069224",
-      "source_name": "claude-resets.com",
-      "source_url": "https://claude-resets.com/",
       "trust": "community"
     },
     {
@@ -1307,35 +1323,19 @@
       "trust": "community"
     },
     {
-      "id": "codex-reset:2109812360596865224",
-      "source_id": "codex-reset",
+      "id": "claude-resets:grok:2106083136002310193",
+      "source_id": "claude-resets",
       "category": "reset",
-      "provider": "codex",
+      "provider": "grok",
       "kind": "reset",
-      "title": "Official Codex reset announcement — Oct 13, 2026",
-      "summary": "Day 8 of the 28-day ship-or-reset series: the global reset promised “by EOD PST” landed at 05:03 UTC on our checks, and Tibo confirmed: “It’s done.”",
-      "published_at": "2026-10-13T05:03:51.000Z",
+      "title": "Grok usage limit reset",
+      "summary": "We've reset usage limits for all Grok Bot users. Enjoy!",
+      "published_at": "2026-10-02T18:05:23.000Z",
       "usable_until": null,
       "scope": null,
-      "url": "https://x.com/thsottiaux/status/2109812360596865224",
-      "source_name": "codex-reset.com",
-      "source_url": "https://codex-reset.com/",
-      "trust": "community"
-    },
-    {
-      "id": "codex-reset:2109132167112782291",
-      "source_id": "codex-reset",
-      "category": "reset",
-      "provider": "codex",
-      "kind": "reset",
-      "title": "Official Codex reset announcement — Oct 11, 2026",
-      "summary": "Day 6 of the 28-day ship-or-reset series: the global reset promised that afternoon landed by evening: “Put the reset in the bag. All propagated.”",
-      "published_at": "2026-10-11T04:01:09.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://x.com/thsottiaux/status/2109132167112782291",
-      "source_name": "codex-reset.com",
-      "source_url": "https://codex-reset.com/",
+      "url": "https://x.com/bot/status/2106083136002310193",
+      "source_name": "claude-resets.com",
+      "source_url": "https://claude-resets.com/",
       "trust": "community"
     }
   ]
