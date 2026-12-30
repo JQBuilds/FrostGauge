@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-30T09:39:03.266Z",
+  "generated_at": "2026-12-30T20:56:14.407Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-30T07:04:44.008Z",
+      "updated_at": "2026-12-30T19:19:30.629Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -133,23 +133,71 @@
       "provider": "grok",
       "indicator": "none",
       "description": "Operational",
-      "updated_at": "2026-12-28T13:53:01.000Z",
+      "updated_at": "2026-12-30T17:53:21.000Z",
       "source_url": "https://status.x.ai/"
     }
   ],
   "items": [
     {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0-canary.20261230022318-cae91a2",
+      "id": "status-xai:ps_200b237c69c32d0c",
+      "source_id": "status-xai",
+      "category": "incident",
+      "provider": "grok",
+      "kind": "incident",
+      "title": "[Grok API: Voice] Elevated errors for Voice and Grok Build",
+      "summary": "Status: RESOLVED Severity: disruption Resolved: Wed, 30 Dec 2026 19:19:02 GMT Updates: Wed, 30 Dec 2026 19:19:02 GMT Resolved This incident has been resolved. Wed, 30 Dec 2026 17:53:21 GMT Investigating We're investigating an issue affecti…",
+      "published_at": "2026-12-30T17:53:21.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://status.x.ai/api-voice/ps_200b237c69c32d0c",
+      "source_name": "status.x.ai",
+      "source_url": "https://status.x.ai/",
+      "trust": "official"
+    },
+    {
+      "id": "gh-qoder-cli:tag:github.com,2008:Repository/1080972740/1.2.8",
+      "source_id": "gh-qoder-cli",
+      "category": "release",
+      "provider": "qoder",
+      "kind": "cli",
+      "title": "Qoder CLI MCP and CodeMode Fixes and a Smaller Windows Package",
+      "summary": "Reduce the size of the Windows x64 CLI executable and standalone ZIP package Fixed MCP tool failures being reported as successful in CodeMode; uncaught failures now stop subsequent steps and preserve the error reason Ch…",
+      "published_at": "2026-12-30T13:29:58.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/QoderAI/changelog-CLI/releases/tag/1.2.8",
+      "source_name": "Qoder CLI Releases",
+      "source_url": "https://github.com/QoderAI/changelog-CLI/releases",
+      "trust": "official"
+    },
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0",
       "source_id": "gh-kimi-code",
       "category": "release",
       "provider": "kimi",
       "kind": "cli",
-      "title": "Kimi Code Kimi Code Desktop 1.9.0-canary.20261230022318-cae91a2",
-      "summary": "目标版本：1.9.0；来源：main @ cae91a2 。CDN 需手动发布。 Windows Bash 源码",
-      "published_at": "2026-12-30T02:45:37.000Z",
+      "title": "Kimi Code Kimi Code Desktop 1.9.0",
+      "summary": "1.9.0 Minor Changes #6377 383a390 Thanks @chengluyu ! - Replace the Changes tab with a read-only review panel that shows diffs inline across files. Switch between the last turn, uncommitted, staged, unstaged, a single c…",
+      "published_at": "2026-12-30T11:07:23.000Z",
       "usable_until": null,
       "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0-canary.20261230022318-cae91a2",
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code CLI 2.12.0",
+      "summary": "2.12.0 Minor Changes #7291 eded104 Thanks @RealKai42 ! - Add /undo to kimi acp , so a session in an editor can go on after the provider rejects a message. A skill named undo or compact now runs only as /skill:undo or /s…",
+      "published_at": "2026-12-30T11:00:18.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0",
       "source_name": "Kimi Code Releases",
       "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
       "trust": "official"
@@ -201,22 +249,6 @@
       "source_name": "codex-reset.com",
       "source_url": "https://codex-reset.com/",
       "trust": "community"
-    },
-    {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0-canary.20261229114131-0f78be8",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code Desktop 1.9.0-canary.20261229114131-0f78be8",
-      "summary": "目标版本：1.9.0；来源：main @ 0f78be8 。CDN 需手动发布。 Windows Bash 源码",
-      "published_at": "2026-12-29T12:00:52.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0-canary.20261229114131-0f78be8",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
-      "trust": "official"
     },
     {
       "id": "status-deepseek:urn:flashduty:change:7450284270117",
@@ -433,7 +465,7 @@
       "provider": "codex",
       "kind": "reset",
       "title": "Codex usage limit reset",
-      "summary": "",
+      "summary": "The second holiday reset, announced the day before. It was stuck for some users at first, then got through.",
       "published_at": "2026-12-27T01:20:27.000Z",
       "usable_until": null,
       "scope": null,
@@ -537,22 +569,6 @@
       "source_name": "claude-resets.com",
       "source_url": "https://claude-resets.com/",
       "trust": "community"
-    },
-    {
-      "id": "gh-qoder-cli:tag:github.com,2008:Repository/1080972740/1.2.5",
-      "source_id": "gh-qoder-cli",
-      "category": "release",
-      "provider": "qoder",
-      "kind": "cli",
-      "title": "Qoder CLI Improved Windows Stability, Startup Performance, and Hook Controls",
-      "summary": "Fixed SDK model switches bypassing Hook confirmation: when confirmation cannot be obtained, the current model is retained. Requires an updated CLI Improved performance when multiple CLI instances start simultaneously, r…",
-      "published_at": "2026-12-24T12:24:48.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/QoderAI/changelog-CLI/releases/tag/1.2.5",
-      "source_name": "Qoder CLI Releases",
-      "source_url": "https://github.com/QoderAI/changelog-CLI/releases",
-      "trust": "official"
     },
     {
       "id": "gh-claude-code:tag:github.com,2008:Repository/937253475/v2.1.358",
@@ -779,12 +795,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-v4-flash-vision-exp",
+      "id": "models-dev:deepseek:deepseek-flash",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4 Flash Vision Exp",
+      "title": "DeepSeek V4.1 Flash 1214",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
