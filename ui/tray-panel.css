@@ -93,6 +93,18 @@ html[data-theme="light"] {
   --tp-red-soft: rgba(220, 38, 38, 0.12);
   --tp-red-border: rgba(220, 38, 38, 0.28);
 
+  /* Section outline tones — each capsule's hairline tracks its live functional state */
+  --tp-tone-ok: rgba(22, 163, 74, 0.46);
+  --tp-tone-warn: rgba(217, 119, 6, 0.50);
+  --tp-tone-danger: rgba(220, 38, 38, 0.48);
+  --tp-tone-info: rgba(37, 99, 235, 0.42);
+  --tp-tone-muted: rgba(15, 23, 42, 0.14);
+  --tp-tone-glow-ok: rgba(22, 163, 74, 0.15);
+  --tp-tone-glow-warn: rgba(245, 158, 11, 0.18);
+  --tp-tone-glow-danger: rgba(220, 38, 38, 0.16);
+  --tp-tone-glow-info: rgba(37, 99, 235, 0.14);
+  --tp-tone-glow-muted: rgba(15, 23, 42, 0.04);
+
   /* Controls */
   --tp-pill-bg: rgba(15, 23, 42, 0.06);
   --tp-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(242, 246, 255, 0.58));
@@ -186,6 +198,17 @@ html[data-theme="dark"] {
   --tp-red-bar: linear-gradient(90deg, #fca5a5, #ef4444);
   --tp-red-soft: rgba(248, 113, 113, 0.18);
   --tp-red-border: rgba(248, 113, 113, 0.32);
+
+  --tp-tone-ok: rgba(74, 222, 128, 0.46);
+  --tp-tone-warn: rgba(251, 191, 36, 0.50);
+  --tp-tone-danger: rgba(248, 113, 113, 0.52);
+  --tp-tone-info: rgba(96, 165, 250, 0.46);
+  --tp-tone-muted: rgba(255, 255, 255, 0.18);
+  --tp-tone-glow-ok: rgba(34, 197, 94, 0.20);
+  --tp-tone-glow-warn: rgba(245, 158, 11, 0.22);
+  --tp-tone-glow-danger: rgba(239, 68, 68, 0.22);
+  --tp-tone-glow-info: rgba(59, 130, 246, 0.20);
+  --tp-tone-glow-muted: rgba(255, 255, 255, 0.05);
 
   --tp-pill-bg: rgba(255, 255, 255, 0.10);
   --tp-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.06));
@@ -385,6 +408,42 @@ button:focus-visible {
   background: var(--tp-card-bg);
   border: 1px solid var(--tp-card-border);
   box-shadow: var(--tp-card-inner), var(--tp-card-shadow), 0 0 0 0.5px var(--tp-card-ring);
+  transition: border-color 220ms ease, box-shadow 220ms ease, background 140ms ease;
+}
+
+/* Functional outline tones: the 1px hairline + soft halo recolor with each section's live status
+   (ok = green, warn = amber, danger = red, info = blue, muted = neutral). */
+.tp-glass-card[data-tone] {
+  --tp-tone-line: var(--tp-tone-muted);
+  --tp-tone-glow: var(--tp-tone-glow-muted);
+  border-color: var(--tp-tone-line);
+  box-shadow: var(--tp-card-inner), var(--tp-card-shadow), 0 0 0 0.5px var(--tp-card-ring),
+    0 0 16px -3px var(--tp-tone-glow);
+}
+
+.tp-glass-card[data-tone="ok"] {
+  --tp-tone-line: var(--tp-tone-ok);
+  --tp-tone-glow: var(--tp-tone-glow-ok);
+}
+
+.tp-glass-card[data-tone="warn"] {
+  --tp-tone-line: var(--tp-tone-warn);
+  --tp-tone-glow: var(--tp-tone-glow-warn);
+}
+
+.tp-glass-card[data-tone="danger"] {
+  --tp-tone-line: var(--tp-tone-danger);
+  --tp-tone-glow: var(--tp-tone-glow-danger);
+}
+
+.tp-glass-card[data-tone="info"] {
+  --tp-tone-line: var(--tp-tone-info);
+  --tp-tone-glow: var(--tp-tone-glow-info);
+}
+
+.tp-glass-card[data-tone="muted"] {
+  --tp-tone-line: var(--tp-tone-muted);
+  --tp-tone-glow: var(--tp-tone-glow-muted);
 }
 
 /* ---------- Header Deck (Compact Hero KPIs + Radar Card) ---------- */
@@ -393,7 +452,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 9px 11px 4px;
+  padding: 9px 10px 4px;
 }
 
 .tp-today-strip {
@@ -405,7 +464,7 @@ button:focus-visible {
 .tp-kpi-tile {
   min-width: 0;
   border-radius: 13px;
-  padding: 6px 10px 6.5px;
+  padding: 6px 9px 6.5px;
 }
 
 .tp-kpi-tokens {
@@ -560,7 +619,7 @@ button:focus-visible {
 /* ---------- Compact Reset Radar Glass Card ---------- */
 .tp-radar-strip {
   width: 100%;
-  padding: 8px 11px 9px;
+  padding: 8px 9px 9px;
   color: var(--tp-ink);
   display: flex;
   flex-direction: column;
@@ -568,7 +627,8 @@ button:focus-visible {
   gap: 5px;
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease, transform 120ms ease, border-color 140ms ease;
+  transition: background 140ms ease, transform 120ms ease, border-color 220ms ease,
+    box-shadow 220ms ease;
 }
 
 .tp-radar-strip:hover {
@@ -579,22 +639,18 @@ button:focus-visible {
   transform: scale(0.992);
 }
 
-.tp-radar-strip.is-incident {
-  border-color: var(--tp-red-border);
-}
-
 .tp-radar-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
 }
 
 .tp-radar-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -625,7 +681,7 @@ button:focus-visible {
 }
 
 .tp-radar-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--tp-ink);
   white-space: nowrap;
@@ -633,12 +689,12 @@ button:focus-visible {
 }
 
 .tp-radar-accel {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 680;
   color: var(--tp-accent);
   background: var(--tp-accent-soft);
   border: 1px solid var(--tp-accent-border);
-  padding: 0.5px 5.5px;
+  padding: 0.5px 4.5px;
   border-radius: 999px;
   line-height: 1.35;
   white-space: nowrap;
@@ -648,7 +704,7 @@ button:focus-visible {
 .tp-radar-right {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: none;
 }
 
@@ -657,7 +713,7 @@ button:focus-visible {
   font-weight: 650;
   color: var(--tp-green);
   background: var(--tp-green-soft);
-  padding: 1.5px 6px;
+  padding: 1.5px 5px;
   border-radius: 999px;
   line-height: 1.25;
   white-space: nowrap;
@@ -794,7 +850,7 @@ button:focus-visible {
   max-height: 458px;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 11px 8px;
+  padding: 4px 10px 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -958,8 +1014,8 @@ button:focus-visible {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 7px 7px;
+  gap: 10px;
+  padding: 7px 6px;
   border-radius: 11px;
   transition: background-color 120ms ease;
 }
@@ -1133,7 +1189,7 @@ button:focus-visible {
 /* Fixed-width paired micro-meter column so percentages never shift across rows. */
 .tp-row-meters {
   flex: none;
-  width: 176px;
+  width: 148px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1233,7 +1289,7 @@ button:focus-visible {
   align-items: flex-end;
   gap: 1px;
   min-width: 0;
-  max-width: 176px;
+  max-width: 148px;
 }
 
 .tp-balance-val {
@@ -1330,7 +1386,7 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px 11px;
+  padding: 9px 11px 11px;
   border-top: 1px solid var(--tp-divider);
 }
 

@@ -330,6 +330,29 @@
     return Math.min(...wins.map((w) => w.pct));
   }
 
+  function setTone(el, tone) {
+    if (!el) return;
+    if (tone) el.dataset.tone = tone;
+    else delete el.dataset.tone;
+  }
+
+  // Section outline tone for a provider capsule: danger > warn > ok > syncing > muted.
+  function groupTone(entries) {
+    const active = entries.filter((e) => e.acc.enabled !== false);
+    if (!active.length) return "muted";
+    if (active.some((e) => e.status === "exhausted" || e.status === "error")) return "danger";
+    if (
+      active.some(
+        (e) => e.status === "tight" || e.status === "needs_login" || e.status === "idle",
+      )
+    ) {
+      return "warn";
+    }
+    if (active.some((e) => e.status === "ok")) return "ok";
+    if (active.some((e) => e.status === "refreshing")) return "info";
+    return "muted";
+  }
+
   function rowMetaLine(acc, quota, status, dict) {
     if (status === "needs_login" || status === "error") {
       return { text: acc.last_error || dict.statusError, isError: true };
@@ -434,7 +457,7 @@
     </div>`;
   }
 
-  function groupSummaryChip(entries, dict) {
+  function groupSummaryChip(entries, dict, tone) {
     const active = entries.filter((e) => e.acc.enabled !== false);
     if (active.length < 2) return "";
     const okCount = active.filter((e) => e.status === "ok" || e.status === "tight").length;
@@ -442,17 +465,19 @@
       .map((e) => accountBestPct(e.quota))
       .filter((v) => typeof v === "number");
     const best = pcts.length ? Math.max(...pcts) : null;
+    // Chip color follows the capsule's outline tone so summary and border never disagree.
+    const toneCls =
+      tone === "danger" ? "is-exhausted" : tone === "warn" ? "is-tight" : tone === "ok" ? "is-ok" : "";
     if (best == null) {
       if (okCount === active.length) return "";
       const cls = okCount === 0 ? "is-exhausted" : "is-tight";
       return `<span class="tp-group-summary ${cls}">${escapeHtml(dict.poolAvail(okCount, active.length))}</span>`;
     }
-    const lvl = pctLevel(best);
     const text =
       okCount < active.length
         ? `${dict.poolAvail(okCount, active.length)} · ${formatPct(best)}`
         : dict.bestLabel(formatPct(best));
-    return `<span class="tp-group-summary is-${lvl}">${escapeHtml(text)}</span>`;
+    return `<span class="tp-group-summary${toneCls ? ` ${toneCls}` : ""}">${escapeHtml(text)}</span>`;
   }
 
   function renderList(payload, dict) {
@@ -496,7 +521,8 @@
           return { acc, quota, status };
         });
         const icon = PROVIDER_ICONS[pid] || PROVIDER_ICONS.claude;
-        return `<section class="tp-glass-card tp-group" data-provider="${escapeHtml(pid)}">
+        const tone = groupTone(entries);
+        return `<section class="tp-glass-card tp-group" data-provider="${escapeHtml(pid)}" data-tone="${tone}">
           <header class="tp-group-head">
             <div class="tp-group-head-left">
               <span class="tp-group-icon-well" aria-hidden="true">
@@ -505,7 +531,7 @@
               <span class="tp-group-name">${escapeHtml(PROVIDER_LABELS[pid] || pid)}</span>
               <span class="tp-group-count">${items.length}</span>
             </div>
-            ${groupSummaryChip(entries, dict)}
+            ${groupSummaryChip(entries, dict, tone)}
           </header>
           <div class="tp-group-body">${entries.map((e) => renderRow(e.acc, e.quota, e.status, dict)).join("")}</div>
         </section>`;
@@ -581,6 +607,7 @@
     const tokValEl = $("tp-today-tok-val");
     const turnsEl = $("tp-today-turns");
     const avgEl = $("tp-today-avg");
+    setTone(document.querySelector(".tp-kpi-tokens"), payload.today_tokens_formatted ? "info" : "muted");
     if (payload.today_tokens_formatted) {
       tokValEl.textContent = payload.today_tokens_formatted;
       tokValEl.classList.remove("is-muted");
@@ -609,6 +636,7 @@
     const hitValEl = $("tp-cache-hit-val");
     const hitTierEl = $("tp-cache-hit-tier");
     const ringArc = $("tp-cache-ring-arc");
+    const cacheTile = document.querySelector(".tp-kpi-cache");
     hitValEl.classList.remove("is-muted", "hit-high", "hit-mid", "hit-low");
     hitTierEl.classList.remove("hidden", "hit-high", "hit-mid", "hit-low");
     ringArc.classList.remove("is-muted", "hit-mid", "hit-low");
@@ -626,16 +654,19 @@
         hitValEl.classList.add("hit-high");
         hitTierEl.classList.add("hit-high");
         hitTierEl.textContent = dict.tierHigh;
+        setTone(cacheTile, "ok");
       } else if (rate < 20) {
         hitValEl.classList.add("hit-low");
         hitTierEl.classList.add("hit-low");
         hitTierEl.textContent = dict.tierLow;
         ringArc.classList.add("hit-low");
+        setTone(cacheTile, "danger");
       } else {
         hitValEl.classList.add("hit-mid");
         hitTierEl.classList.add("hit-mid");
         hitTierEl.textContent = dict.tierMid;
         ringArc.classList.add("hit-mid");
+        setTone(cacheTile, "warn");
       }
     } else {
       hitValEl.textContent = "--";
@@ -645,6 +676,7 @@
       ringArc.classList.add("is-muted");
       ringArc.setAttribute("stroke-dashoffset", RING_CIRCUMFERENCE.toFixed(2));
       ringArc.dataset.pct = "0";
+      setTone(cacheTile, "muted");
     }
 
     // Footer freshness pill (with next auto-refresh tooltip when scheduled)
@@ -687,6 +719,13 @@
       const hasIssue = Number(radar.issue_count || 0) > 0;
       const dlMs = hl && hl.usable_until ? Date.parse(hl.usable_until) : NaN;
       const hasActiveDeadline = Number.isFinite(dlMs) && dlMs > Date.now();
+      // Radar outline tracks the live signal: incident = red, service issue / promo deadline = amber,
+      // reset or release announcement = blue, otherwise all-clear green.
+      let radarTone = "ok";
+      if (hl && hl.category === "incident") radarTone = "danger";
+      else if (hasIssue || hasActiveDeadline) radarTone = "warn";
+      else if (hl && (hl.category === "reset" || hl.category === "release")) radarTone = "info";
+      setTone(radarStrip, radarTone);
       if ((hl && hl.category === "incident") || hasIssue) {
         dotEl.classList.add("is-incident");
         if (hl && hl.category === "incident") radarStrip.classList.add("is-incident");
@@ -800,6 +839,7 @@
       shellEl.classList.remove("has-radar");
       radarStrip.classList.add("hidden");
       radarStrip.classList.remove("is-incident");
+      setTone(radarStrip, null);
     }
 
     shellEl.classList.add("ready");

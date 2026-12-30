@@ -2077,7 +2077,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         { id: "provider:dsh", provider: "dsh", label: "", is_default: true, enabled: true, main: false, refreshing: false, last_error: null, last_attempt_at: now, fetched_at: now, weekly: null, five_hour: null, balance: { recharge: [{ currency: "CNY", balance: "7.87" }], bonus: [] } },
       ],
     };
-    const { context, page, errors } = await openPage("tray-panel.html", { width: 372, height: 560 }, {
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 560 }, {
       platform: "MacIntel",
       language: "zh",
       trayPanelState: basePayload,
@@ -2110,6 +2110,11 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), false);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("is-warn")), true);
       assert.match(await page.getAttribute("#tp-updated", "title"), /下次自动同步/);
+
+      // Section outline tones follow each section's live state: usage = info, cache = ok, radar promo deadline = warn.
+      assert.equal(await page.$eval(".tp-kpi-tokens", (el) => el.dataset.tone), "info");
+      assert.equal(await page.$eval(".tp-kpi-cache", (el) => el.dataset.tone), "ok");
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.dataset.tone), "warn");
 
       // Compact Radar summary strip shows reset probability bars, accelerating pill, health, deadline, and unread count.
       assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("hidden")), false);
@@ -2145,6 +2150,22 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         { provider: "antigravity", count: "1", summary: null },
         { provider: "dsh", count: "1", summary: null },
       ]);
+
+      // Provider capsules carry a functional outline tone: exhausted -> danger, healthy -> ok, auth issue -> warn.
+      const groupTones = await page.$$eval("#tp-list .tp-group", (els) =>
+        Object.fromEntries(els.map((el) => [el.dataset.provider, el.dataset.tone])),
+      );
+      assert.deepEqual(groupTones, { claude: "danger", codex: "ok", antigravity: "warn", dsh: "ok" });
+      const toneBorders = await page.$$eval("#tp-list .tp-group", (els) =>
+        Object.fromEntries(els.map((el) => [el.dataset.provider, getComputedStyle(el).borderTopColor])),
+      );
+      assert.equal(
+        new Set(Object.values(toneBorders)).size,
+        3,
+        `expected three distinct tone border colors: ${JSON.stringify(toneBorders)}`,
+      );
+      assert.notEqual(toneBorders.claude, toneBorders.codex);
+      assert.notEqual(toneBorders.codex, toneBorders.antigravity);
 
       // Default (system login) providers with balance/quota data appear too — e.g. DeepSeek.
       // Healthy ok rows omit the redundant "可用" chip and rely on the status dot + value.
@@ -2335,6 +2356,63 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.deepEqual(darkMeters, ["weekly", "5h"]);
       assert.equal(await page.locator("#tp-stats").count(), 0);
       assert.equal(await page.$$eval("#tp-list .tp-group", (els) => els.length), 1);
+      assert.equal(await page.$eval(".tp-kpi-cache", (el) => el.dataset.tone), "warn");
+      assert.equal(await page.$eval("#tp-list .tp-group", (el) => el.dataset.tone), "ok");
+
+      // A later live update recolors every section outline in place (cache low, radar incident, tight pool).
+      await page.evaluate(() => {
+        window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__({
+          seq: 3,
+          language: "en",
+          theme: "dark",
+          resolved_theme: "dark",
+          frosted: false,
+          updated_at: new Date().toISOString(),
+          next_refresh_at: null,
+          auto_refresh_minutes: 0,
+          today_tokens: 2_000_000,
+          today_tokens_formatted: "2.0M",
+          today_turns: 10,
+          today_cache_hit_percent: 8.0,
+          today_cache_hit_formatted: "8.0%",
+          radar: {
+            unread_count: 1,
+            healthy_count: 2,
+            issue_count: 1,
+            highlight: {
+              category: "incident",
+              provider: "grok",
+              kind: "incident",
+              title: "Latency spike",
+              published_at: new Date().toISOString(),
+              usable_until: null,
+              source_name: "status.x.ai",
+            },
+          },
+          accounts: [
+            {
+              id: "codex:personal",
+              provider: "codex",
+              label: "Personal",
+              config_dir: "/z",
+              enabled: true,
+              main: true,
+              refreshing: false,
+              last_error: null,
+              last_attempt_at: new Date().toISOString(),
+              fetched_at: new Date().toISOString(),
+              weekly: { remaining_percent: 5, resets_in: "2h" },
+              five_hour: { remaining_percent: 80, resets_in: "2h" },
+              balance: null,
+            },
+          ],
+        });
+      });
+      await page.waitForFunction(() => document.querySelector(".tp-kpi-cache")?.dataset.tone === "danger");
+      assert.equal(await page.$eval(".tp-kpi-cache", (el) => el.dataset.tone), "danger");
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.dataset.tone), "danger");
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("is-incident")), true);
+      assert.equal(await page.$eval("#tp-list .tp-group", (el) => el.dataset.tone), "warn");
       assert.deepEqual(errors, [], `Tray panel errors:\n${errors.join("\n")}`);
     } finally {
       await context.close();
@@ -2342,7 +2420,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
   });
 
   it("renders the tray panel empty state and opens settings from its CTA", async () => {
-    const { context, page, errors } = await openPage("tray-panel.html", { width: 372, height: 300 }, {
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 300 }, {
       platform: "MacIntel",
       language: "en",
       trayPanelState: {
@@ -2372,6 +2450,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.classList.contains("is-muted")), true);
       assert.equal(await page.$eval("#tp-updated", (el) => el.classList.contains("hidden")), true);
       assert.equal(await page.locator("#tp-stats").count(), 0);
+      assert.equal(await page.$eval(".tp-kpi-tokens", (el) => el.dataset.tone), "muted");
+      assert.equal(await page.$eval(".tp-kpi-cache", (el) => el.dataset.tone), "muted");
       assert.equal(await page.textContent("#tp-details-text"), "Details");
       assert.equal(await page.$eval("#tp-refresh-btn", (el) => el.disabled), true);
       await page.click("#tp-empty-cta");
@@ -2442,7 +2522,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         }),
       ],
     };
-    const { context, page, errors } = await openPage("tray-panel.html", { width: 420, height: 620 }, {
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 620 }, {
       platform: "MacIntel",
       language: "zh",
       trayPanelState: payload,
@@ -2517,6 +2597,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         { provider: "claude", iconSrc: "./icons/claude-color.svg" },
         { provider: "dsh", iconSrc: "./icons/dsh-color.svg" },
       ]);
+      const longNameTones = await page.$$eval("#tp-list .tp-group", (els) =>
+        Object.fromEntries(els.map((el) => [el.dataset.provider, el.dataset.tone])),
+      );
+      assert.deepEqual(longNameTones, { claude: "warn", dsh: "ok" });
       assert.deepEqual(errors, [], `Tray panel refinement errors:\n${errors.join("\n")}`);
     } finally {
       await context.close();
@@ -2578,7 +2662,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       },
       accounts,
     };
-    const { context, page, errors } = await openPage("tray-panel.html", { width: 420, height: 620 }, {
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 620 }, {
       platform: "MacIntel",
       language: "zh",
       trayPanelState: payload,
@@ -2586,14 +2670,25 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     try {
       await page.waitForSelector("#tp-shell.ready");
       assert.equal(await page.$eval("#tp-radar-strip", (el) => el.classList.contains("is-incident")), true);
+      assert.equal(await page.$eval("#tp-radar-strip", (el) => el.dataset.tone), "danger");
       assert.equal(await page.textContent("#tp-radar-health"), "1 项异常");
       assert.equal(await page.$eval("#tp-cache-hit-val", (el) => el.classList.contains("hit-low")), true);
       assert.equal(await page.$eval("#tp-cache-ring-arc", (el) => el.classList.contains("hit-low")), true);
+      assert.equal(await page.$eval(".tp-kpi-cache", (el) => el.dataset.tone), "danger");
+      assert.equal(await page.$eval(".tp-kpi-tokens", (el) => el.dataset.tone), "info");
       assert.equal(await page.textContent("#tp-cache-hit-tier"), "低效");
       const groupProviders = await page.$$eval("#tp-list .tp-group", (els) =>
         els.map((el) => el.dataset.provider),
       );
       assert.deepEqual(groupProviders, providers);
+      const toneByProvider = await page.$$eval("#tp-list .tp-group", (els) =>
+        Object.fromEntries(els.map((el) => [el.dataset.provider, el.dataset.tone])),
+      );
+      assert.equal(toneByProvider.doubaowork, "danger");
+      assert.equal(toneByProvider.antigravity, "ok");
+      assert.equal(toneByProvider.codex, "ok");
+      assert.equal(toneByProvider.dsh, "ok");
+      assert.equal(toneByProvider.claude, "ok");
       const groupNames = await page.$$eval("#tp-list .tp-group-name", (els) => els.map((el) => el.textContent));
       assert.equal(groupNames.length, 14);
       assert.ok(groupNames.includes("DeepSeek Harness"));

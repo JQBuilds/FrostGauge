@@ -10,8 +10,9 @@ use crate::storage::AccountProfile;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::Serialize;
 
-/// Fixed logical width of the tray panel window.
-pub const TRAY_PANEL_WIDTH: f64 = 420.0;
+/// Fixed logical width of the tray panel window. Kept compact so the account name and
+/// paired quota meters sit close together without a wide blank band in the middle.
+pub const TRAY_PANEL_WIDTH: f64 = 376.0;
 pub const TRAY_PANEL_MIN_HEIGHT: f64 = 160.0;
 pub const TRAY_PANEL_MAX_HEIGHT: f64 = 620.0;
 
@@ -592,6 +593,15 @@ mod tests {
         // Empty snapshot (no windows, no balance) is skipped by the panel.
         let empty = mk_snapshot(None, None);
         assert!(!snapshot_has_panel_quota("claude", &empty));
+    }
+
+    #[test]
+    fn tray_panel_width_stays_compact() {
+        assert!(
+            (340.0..=384.0).contains(&TRAY_PANEL_WIDTH),
+            "tray panel should stay narrow enough to avoid a wide empty middle: {}",
+            TRAY_PANEL_WIDTH
+        );
     }
 
     #[test]
