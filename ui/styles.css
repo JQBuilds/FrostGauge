@@ -3441,6 +3441,11 @@ html[data-theme="dark"] .brand-mark {
   flex-shrink: 0;
 }
 
+/* Compact native-style popup for the tray flyout height mode (随内容调整 / 固定高度) */
+.settings-row-control .select-wrap.tray-height-wrap {
+  width: 168px;
+}
+
 .settings-select {
   appearance: none;
   -webkit-appearance: none;

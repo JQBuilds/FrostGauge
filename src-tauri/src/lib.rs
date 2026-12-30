@@ -1633,6 +1633,7 @@ fn looks_like_signed_out_error(err: &str) -> bool {
 fn build_tray_panel_payload(
     state: &AppStateHandle,
     radar_snapshot: Option<&RadarSnapshot>,
+    available_work_height: Option<f64>,
 ) -> TrayPanelPayload {
     type PoolRuntimeClone = (
         Option<QuotaSnapshot>,
@@ -1788,6 +1789,8 @@ fn build_tray_panel_payload(
         )
     });
     let updated_at = accounts.iter().filter_map(|a| a.fetched_at.clone()).max();
+    let height_mode = settings.tray_panel_height_mode.clone();
+    let max_height = tray_panel::resolve_panel_max_height(&height_mode, available_work_height);
     TrayPanelPayload {
         seq,
         language: lang.to_string(),
@@ -1798,6 +1801,8 @@ fn build_tray_panel_payload(
         updated_at,
         next_refresh_at,
         auto_refresh_minutes: settings.accounts_auto_refresh_minutes,
+        height_mode,
+        max_height,
         today_tokens,
         today_tokens_formatted,
         today_turns,
@@ -1808,13 +1813,52 @@ fn build_tray_panel_payload(
     }
 }
 
+/// Logical height of the monitor work area under the tray icon (the space the auto-fit panel
+/// may occupy). Returns `None` when no monitor information is available (e.g. headless tests).
+fn tray_panel_available_work_height(app: &AppHandle, state: &AppStateHandle) -> Option<f64> {
+    let tray_rect = state.inner.0.lock().unwrap().tray_panel_tray_rect;
+    let monitor = app
+        .get_webview_window(TRAY_PANEL_WINDOW_LABEL)
+        .and_then(|win| {
+            tray_rect
+                .and_then(|r| find_monitor_for_tray(&win, &r))
+                .or_else(|| win.current_monitor().ok().flatten())
+                .or_else(|| win.primary_monitor().ok().flatten())
+        })
+        .or_else(|| app.primary_monitor().ok().flatten());
+    monitor.map(|m| {
+        let scale = m.scale_factor();
+        m.work_area().size.to_logical::<f64>(scale).height
+    })
+}
+
+/// Maximum logical panel height allowed by the user's height mode on the current monitor.
+fn tray_panel_max_height(app: &AppHandle, state: &AppStateHandle) -> f64 {
+    let mode = state
+        .inner
+        .0
+        .lock()
+        .unwrap()
+        .settings
+        .tray_panel_height_mode
+        .clone();
+    if mode == storage::TRAY_PANEL_HEIGHT_FIXED {
+        return TRAY_PANEL_MAX_HEIGHT;
+    }
+    match tray_panel_available_work_height(app, state) {
+        Some(available) => tray_panel::resolve_panel_max_height(&mode, Some(available)),
+        None => TRAY_PANEL_MAX_HEIGHT,
+    }
+}
+
 fn position_tray_panel_window(
     app: &AppHandle,
     window: &WebviewWindow,
     tray_rect: Option<tauri::Rect>,
     height: f64,
+    max_height: f64,
 ) {
-    let clamped = height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT);
+    let clamped = height.clamp(TRAY_PANEL_MIN_HEIGHT, max_height.max(TRAY_PANEL_MIN_HEIGHT));
     let _ = window.set_size(tauri::LogicalSize::new(TRAY_PANEL_WIDTH, clamped));
     // dot-style popover: the panel's top edge sits flush against the menu bar / taskbar border
     // line (gap 0).
@@ -1872,7 +1916,8 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
         guard.tray_panel_tray_rect = tray_rect;
     }
     let radar_snap = current_radar_snapshot_for_panel(app, state);
-    let payload = build_tray_panel_payload(state, Some(&radar_snap));
+    let available_height = tray_panel_available_work_height(app, state);
+    let payload = build_tray_panel_payload(state, Some(&radar_snap), available_height);
     maybe_refresh_today_totals_for_panel(app, state);
     let radar_extra = if payload.radar.is_some() { 64.0 } else { 0.0 };
     let height = tray_panel::compute_tray_panel_height(
@@ -1911,7 +1956,7 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
         .title("FrostGauge")
         .inner_size(
             TRAY_PANEL_WIDTH,
-            height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT),
+            height.clamp(TRAY_PANEL_MIN_HEIGHT, payload.max_height.max(TRAY_PANEL_MIN_HEIGHT)),
         )
         .resizable(false)
         .decorations(false)
@@ -1926,7 +1971,7 @@ fn show_tray_panel(app: &AppHandle, state: &AppStateHandle, tray_rect: Option<ta
 
         if let Ok(win) = builder.build() {
             apply_tray_panel_chrome(&win, &resolved_theme, frosted);
-            position_tray_panel_window(&app_clone, &win, tray_rect, height);
+            position_tray_panel_window(&app_clone, &win, tray_rect, height, payload.max_height);
             let app_for_events = app_clone.clone();
             let state_for_events = state_clone.clone();
             win.on_window_event(move |event| match event {
@@ -2002,7 +2047,8 @@ fn refresh_visible_tray_panel_if_needed(app: &AppHandle, state: &AppStateHandle)
         return;
     }
     let radar_snap = current_radar_snapshot_for_panel(app, state);
-    let payload = build_tray_panel_payload(state, Some(&radar_snap));
+    let available_height = tray_panel_available_work_height(app, state);
+    let payload = build_tray_panel_payload(state, Some(&radar_snap), available_height);
     let chrome_key = (payload.resolved_theme.clone(), payload.frosted);
     let chrome_changed = {
         let mut guard = state.inner.0.lock().unwrap();
@@ -3979,6 +4025,7 @@ async fn update_settings(
     skipped_update_version: Option<String>,
     accounts: Option<Vec<AccountProfile>>,
     accounts_auto_refresh_minutes: Option<u32>,
+    tray_panel_height_mode: Option<String>,
     radar_enabled: Option<bool>,
     radar_last_seen_at: Option<String>,
 ) -> Result<AppStateSnapshot, String> {
@@ -4103,6 +4150,8 @@ async fn update_settings(
                 accounts: accounts.unwrap_or(current.accounts),
                 accounts_auto_refresh_minutes: accounts_auto_refresh_minutes
                     .unwrap_or(current.accounts_auto_refresh_minutes),
+                tray_panel_height_mode: tray_panel_height_mode
+                    .unwrap_or(current.tray_panel_height_mode),
                 radar_enabled: radar_enabled.unwrap_or(current.radar_enabled),
                 radar_last_seen_at: if is_full_flat_payload {
                     radar_last_seen_at
@@ -5360,7 +5409,8 @@ fn get_pending_alert(state: State<'_, AppStateHandle>) -> Option<QuotaAlertPaylo
 #[tauri::command]
 fn get_tray_panel_state(app: AppHandle, state: State<'_, AppStateHandle>) -> TrayPanelPayload {
     let radar_snap = current_radar_snapshot_for_panel(&app, state.inner());
-    build_tray_panel_payload(state.inner(), Some(&radar_snap))
+    let available_height = tray_panel_available_work_height(&app, state.inner());
+    build_tray_panel_payload(state.inner(), Some(&radar_snap), available_height)
 }
 
 #[tauri::command]
@@ -5425,7 +5475,6 @@ fn resize_tray_panel(app: AppHandle, state: State<'_, AppStateHandle>, height: f
     if !height.is_finite() {
         return;
     }
-    let height = height.clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_MAX_HEIGHT);
     let (visible, tray_rect) = {
         let guard = state.inner.0.lock().unwrap();
         (guard.tray_panel_visible, guard.tray_panel_tray_rect)
@@ -5433,10 +5482,12 @@ fn resize_tray_panel(app: AppHandle, state: State<'_, AppStateHandle>, height: f
     if !visible {
         return;
     }
+    let max_height = tray_panel_max_height(&app, state.inner());
+    let height = height.clamp(TRAY_PANEL_MIN_HEIGHT, max_height);
     let app_clone = app.clone();
     run_toast_op_on_main_thread(&app, move || {
         if let Some(win) = app_clone.get_webview_window(TRAY_PANEL_WINDOW_LABEL) {
-            position_tray_panel_window(&app_clone, &win, tray_rect, height);
+            position_tray_panel_window(&app_clone, &win, tray_rect, height, max_height);
             macos_window::sync_tray_panel_glass_bounds(&win);
         }
     });
@@ -6967,7 +7018,7 @@ mod tests {
             tray_panel_chrome: None,
         });
 
-        let payload = build_tray_panel_payload(&handle, None);
+        let payload = build_tray_panel_payload(&handle, None, None);
         assert_eq!(payload.today_tokens, Some(153_000_000));
         assert_eq!(payload.today_tokens_formatted.as_deref(), Some("1.53亿"));
         assert_eq!(payload.today_turns, Some(788));
@@ -6980,7 +7031,7 @@ mod tests {
             let mut guard = handle.inner.0.lock().unwrap();
             guard.today_totals = Some(("1999-01-01".to_string(), TokenTotals::default()));
         }
-        let stale_payload = build_tray_panel_payload(&handle, None);
+        let stale_payload = build_tray_panel_payload(&handle, None, None);
         assert!(stale_payload.today_tokens.is_none());
         assert!(stale_payload.today_tokens_formatted.is_none());
         assert!(stale_payload.today_turns.is_none());

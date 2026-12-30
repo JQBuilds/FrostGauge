@@ -14,7 +14,26 @@ use serde::Serialize;
 /// paired quota meters sit close together without a wide blank band in the middle.
 pub const TRAY_PANEL_WIDTH: f64 = 376.0;
 pub const TRAY_PANEL_MIN_HEIGHT: f64 = 160.0;
+/// Fixed-mode height cap (the panel scrolls its account list beyond this).
 pub const TRAY_PANEL_MAX_HEIGHT: f64 = 620.0;
+/// Auto-fit mode safety cap, even on very tall displays.
+pub const TRAY_PANEL_AUTO_HEIGHT_CAP: f64 = 2000.0;
+/// Breathing room kept between the panel bottom and the monitor work-area edge.
+pub const TRAY_PANEL_BOTTOM_MARGIN: f64 = 10.0;
+
+/// Resolve the maximum logical height of the tray panel for the selected height mode.
+/// `available_work_height` is the logical height of the monitor work area under the tray icon
+/// (used only by auto-fit mode; `None` falls back to the fixed cap).
+pub fn resolve_panel_max_height(mode: &str, available_work_height: Option<f64>) -> f64 {
+    if mode == crate::storage::TRAY_PANEL_HEIGHT_FIXED {
+        return TRAY_PANEL_MAX_HEIGHT;
+    }
+    match available_work_height.filter(|h| h.is_finite() && *h > 0.0) {
+        Some(height) => (height - TRAY_PANEL_BOTTOM_MARGIN)
+            .clamp(TRAY_PANEL_MIN_HEIGHT, TRAY_PANEL_AUTO_HEIGHT_CAP),
+        None => TRAY_PANEL_MAX_HEIGHT,
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TrayPanelWindow {
@@ -88,6 +107,10 @@ pub struct TrayPanelPayload {
     pub updated_at: Option<String>,
     pub next_refresh_at: Option<String>,
     pub auto_refresh_minutes: u32,
+    /// "auto" (fit content up to `max_height`) or "fixed" (620px cap with internal scrolling).
+    pub height_mode: String,
+    /// Maximum logical height the native panel window may take in the current mode.
+    pub max_height: f64,
     pub today_tokens: Option<u64>,
     pub today_tokens_formatted: Option<String>,
     pub today_turns: Option<u64>,
@@ -593,6 +616,33 @@ mod tests {
         // Empty snapshot (no windows, no balance) is skipped by the panel.
         let empty = mk_snapshot(None, None);
         assert!(!snapshot_has_panel_quota("claude", &empty));
+    }
+
+    #[test]
+    fn panel_height_mode_resolves_auto_and_fixed_caps() {
+        assert_eq!(
+            resolve_panel_max_height(crate::storage::TRAY_PANEL_HEIGHT_FIXED, Some(1200.0)),
+            TRAY_PANEL_MAX_HEIGHT
+        );
+        assert_eq!(
+            resolve_panel_max_height(crate::storage::TRAY_PANEL_HEIGHT_AUTO, Some(900.0)),
+            890.0
+        );
+        // Auto mode without a monitor report falls back to the fixed cap.
+        assert_eq!(
+            resolve_panel_max_height(crate::storage::TRAY_PANEL_HEIGHT_AUTO, None),
+            TRAY_PANEL_MAX_HEIGHT
+        );
+        // Tiny work areas still respect the minimum panel height.
+        assert_eq!(
+            resolve_panel_max_height(crate::storage::TRAY_PANEL_HEIGHT_AUTO, Some(120.0)),
+            TRAY_PANEL_MIN_HEIGHT
+        );
+        // Very tall displays are bounded by the safety cap.
+        assert_eq!(
+            resolve_panel_max_height(crate::storage::TRAY_PANEL_HEIGHT_AUTO, Some(5000.0)),
+            TRAY_PANEL_AUTO_HEIGHT_CAP
+        );
     }
 
     #[test]

@@ -212,6 +212,19 @@
     document.documentElement.dataset.frosted = frosted ? "on" : "off";
     document.documentElement.dataset.nativeGlass = nativeGlass ? "on" : "off";
     document.documentElement.dataset.reduceTransparency = reduced ? "true" : "false";
+    // Height behavior: "auto" grows the flyout with its content (no wheel scrolling unless the
+    // content exceeds the monitor work area); "fixed" caps the shell and scrolls the list.
+    const heightMode = payload?.height_mode === "fixed" ? "fixed" : "auto";
+    document.documentElement.dataset.panelHeight = heightMode;
+    const maxHeight = Number(payload?.max_height);
+    if (Number.isFinite(maxHeight) && maxHeight > 0) {
+      document.documentElement.style.setProperty(
+        "--tp-max-height",
+        `${Math.round(Math.max(160, maxHeight))}px`,
+      );
+    } else {
+      document.documentElement.style.removeProperty("--tp-max-height");
+    }
     document.documentElement.lang = payload?.language === "zh" ? "zh-CN" : "en";
   }
 
@@ -551,11 +564,17 @@
     );
   }
 
+  function panelMaxHeight() {
+    const raw = Number(currentPayload && currentPayload.max_height);
+    if (Number.isFinite(raw) && raw >= 160) return raw;
+    return 620;
+  }
+
   function syncWindowHeight() {
     const shell = $("tp-shell");
     if (!shell) return;
     const desired = Math.ceil(shell.scrollHeight);
-    const clamped = Math.max(160, Math.min(620, desired));
+    const clamped = Math.max(160, Math.min(panelMaxHeight(), desired));
     const current = Math.round(window.innerHeight || 0);
     if (Math.abs(clamped - current) < 1) return;
     invoke("resize_tray_panel", { height: clamped }).catch(() => {});

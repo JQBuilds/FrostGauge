@@ -741,6 +741,10 @@
       trayMetricWeekly: "Weekly",
       trayMetricSession: "5h",
       trayMetricLowest: "Lowest",
+      trayHeightLabel: "Height",
+      trayHeightSub: "Fit Content grows the flyout to fit its items so you rarely need to scroll",
+      trayHeightAuto: "Fit Content",
+      trayHeightFixed: "Fixed (Scroll)",
       trayTokensLabel: "Show Today's Tokens",
       trayTokensSub: "All CLIs sum · 60s offline scan",
       trayHelpOffOnly: "Menu bar icon only",
@@ -1409,6 +1413,10 @@
       trayMetricWeekly: "周额度",
       trayMetricSession: "5小时",
       trayMetricLowest: "最低优先",
+      trayHeightLabel: "高度",
+      trayHeightSub: "随内容调整会自动拉长展开页，内容超出屏幕时才出现滚动",
+      trayHeightAuto: "随内容调整",
+      trayHeightFixed: "固定高度",
       trayTokensLabel: "显示今日 Token",
       trayTokensSub: "全部 CLI 本地汇总 · 每分钟离线更新",
       trayHelpOffOnly: "仅保留顶栏图标",
@@ -3792,6 +3800,8 @@
     setText("btn-tray-metric-weekly", dict.trayMetricWeekly);
     setText("btn-tray-metric-session", dict.trayMetricSession);
     setText("btn-tray-metric-lowest", dict.trayMetricLowest);
+    setText("lbl-tray-height", dict.trayHeightLabel);
+    setText("sub-tray-height", dict.trayHeightSub);
     setText("lbl-tray-tokens", dict.trayTokensLabel);
     setText("lbl-tray-tokens-sub", dict.trayTokensSub);
 
@@ -7421,6 +7431,16 @@
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-checked", String(active));
     });
+
+    const trayHeightSel = $("opt-tray-panel-height");
+    if (trayHeightSel) {
+      Array.from(trayHeightSel.options).forEach((opt) => {
+        opt.textContent = opt.value === "fixed" ? dict.trayHeightFixed : dict.trayHeightAuto;
+      });
+      trayHeightSel.value = s.tray_panel_height_mode === "fixed" ? "fixed" : "auto";
+      trayHeightSel.setAttribute("aria-label", dict.trayHeightLabel);
+      trayHeightSel.title = dict.trayHeightLabel;
+    }
 
     const trayTokensSwitch = $("opt-tray-tokens");
     if (trayTokensSwitch) trayTokensSwitch.checked = showTokens;
@@ -11910,6 +11930,11 @@
           await saveSettingsPatch({ tray_quota_metric: metric });
         });
       });
+
+    $("opt-tray-panel-height").addEventListener("change", async (e) => {
+      const mode = e.target.value === "fixed" ? "fixed" : "auto";
+      await saveSettingsPatch({ tray_panel_height_mode: mode });
+    });
 
     $("opt-tray-tokens").addEventListener("change", async (e) => {
       await saveSettingsPatch({ show_tray_tokens: !!e.target.checked });

@@ -488,6 +488,7 @@ function installMockTauriInitScript(mockOptions = {}) {
     update_custom_proxy: null,
     skipped_update_version: null,
     accounts_auto_refresh_minutes: 30,
+    tray_panel_height_mode: "auto",
     ...(opts.initialSettings || {}),
   };
 
@@ -1115,12 +1116,26 @@ function installMockTauriInitScript(mockOptions = {}) {
 
   const buildTrayPanelState = () => {
     if (opts.trayPanelState && typeof opts.trayPanelState === "object") {
+      const rawMode = opts.trayPanelState.height_mode;
+      const heightMode =
+        rawMode === "auto" || rawMode === "fixed"
+          ? rawMode
+          : settings.tray_panel_height_mode === "fixed"
+            ? "fixed"
+            : "auto";
       return {
         ...opts.trayPanelState,
         language: settings.language === "en" ? "en" : "zh",
         theme: settings.theme,
         resolved_theme: getResolvedTheme(),
         frosted: settings.frosted_glass !== false,
+        height_mode: heightMode,
+        max_height:
+          typeof opts.trayPanelState.max_height === "number"
+            ? opts.trayPanelState.max_height
+            : heightMode === "fixed"
+              ? 620
+              : Number(opts.trayPanelMaxHeight) || 900,
       };
     }
     const accountsMap = buildAccountsMap();
@@ -1177,6 +1192,11 @@ function installMockTauriInitScript(mockOptions = {}) {
           ? new Date(nowMs + Math.max(1, autoMins) * 60000).toISOString()
           : null,
       auto_refresh_minutes: autoMins,
+      height_mode: settings.tray_panel_height_mode === "fixed" ? "fixed" : "auto",
+      max_height:
+        settings.tray_panel_height_mode === "fixed"
+          ? 620
+          : Number(opts.trayPanelMaxHeight) || 900,
       today_tokens: 1_157_000,
       today_tokens_formatted: "1.16M",
       today_turns: 48,
@@ -2260,7 +2280,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const resized = await page.evaluate(() =>
         window.__VIBEBAR_E2E_LOG__.filter((e) => e.cmd === "resize_tray_panel").map((e) => e.args.height),
       );
-      assert.ok(resized.length >= 1 && resized[0] >= 180 && resized[0] <= 620, `unexpected resize heights: ${JSON.stringify(resized)}`);
+      assert.ok(resized.length >= 1 && resized[0] >= 180 && resized[0] <= 900, `unexpected resize heights: ${JSON.stringify(resized)}`);
 
       // Refresh button triggers the background refresh-all IPC and spins.
       await page.click("#tp-refresh-btn");
@@ -2668,7 +2688,7 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       },
       accounts,
     };
-    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 620 }, {
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 900 }, {
       platform: "MacIntel",
       language: "zh",
       trayPanelState: payload,
@@ -2722,9 +2742,9 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(scrollInfo.atTop, true);
       assert.equal(scrollInfo.atBottom, false);
 
-      // Footer stays pinned and panel height is capped at 620px.
+      // Footer stays pinned and the auto-fit panel is capped at the monitor work area (900px in tests).
       const shellHeight = await page.$eval("#tp-shell", (el) => Math.round(el.getBoundingClientRect().height));
-      assert.ok(shellHeight <= 620, `panel height should be capped at 620, got ${shellHeight}`);
+      assert.ok(shellHeight <= 900, `panel height should be capped at the available work area, got ${shellHeight}`);
       const footerVisible = await page.$eval(".tp-footer", (el) => {
         const r = el.getBoundingClientRect();
         return r.bottom <= window.innerHeight + 1 && r.height > 30;
@@ -2750,6 +2770,227 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         true,
       );
       assert.deepEqual(errors, [], `Tray panel full-list errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("auto-fits the tray panel height to its content without scrolling", async () => {
+    const now = new Date().toISOString();
+    const providers = ["claude", "codex", "antigravity", "grok", "kimi", "minimax"];
+    const accounts = providers.map((pid) => ({
+      id: `provider:${pid}`,
+      provider: pid,
+      label: "",
+      is_default: true,
+      enabled: true,
+      main: false,
+      refreshing: false,
+      last_error: null,
+      last_attempt_at: now,
+      fetched_at: now,
+      weekly: { remaining_percent: 72, resets_in: "3d 4h" },
+      five_hour: { remaining_percent: 45, resets_in: "1h 20m" },
+      balance: null,
+    }));
+    const payload = {
+      seq: 1,
+      language: "zh",
+      theme: "light",
+      resolved_theme: "light",
+      frosted: true,
+      updated_at: now,
+      next_refresh_at: null,
+      auto_refresh_minutes: 30,
+      height_mode: "auto",
+      max_height: 900,
+      today_tokens: 8_420_000,
+      today_tokens_formatted: "842万",
+      today_turns: 91,
+      today_cache_hit_percent: 60.2,
+      today_cache_hit_formatted: "60.2%",
+      accounts,
+    };
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 900 }, {
+      platform: "MacIntel",
+      language: "zh",
+      trayPanelState: payload,
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+      await page.waitForTimeout(300);
+      const info = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        const list = document.getElementById("tp-list");
+        return {
+          mode: document.documentElement.dataset.panelHeight,
+          maxVar: document.documentElement.style.getPropertyValue("--tp-max-height").trim(),
+          shellHeight: Math.round(shell.getBoundingClientRect().height),
+          listScrollHeight: list.scrollHeight,
+          listClientHeight: list.clientHeight,
+          scrollable: list.classList.contains("is-scrollable"),
+          footerBottom: Math.round(document.querySelector(".tp-footer").getBoundingClientRect().bottom),
+          innerHeight: window.innerHeight,
+          resizes: window.__VIBEBAR_E2E_LOG__
+            .filter((e) => e.cmd === "resize_tray_panel")
+            .map((e) => e.args.height),
+        };
+      });
+      assert.equal(info.mode, "auto");
+      assert.equal(info.maxVar, "900px");
+      assert.ok(info.shellHeight > 620, `auto-fit panel should grow past the old 620px cap, got ${info.shellHeight}`);
+      assert.ok(info.shellHeight <= 900, `auto-fit panel should stay within the work area, got ${info.shellHeight}`);
+      assert.equal(info.scrollable, false, `auto-fit panel should not need scrolling: ${JSON.stringify(info)}`);
+      assert.ok(info.listScrollHeight <= info.listClientHeight + 1);
+      assert.ok(info.footerBottom <= info.innerHeight + 1);
+      assert.ok(
+        info.resizes.length >= 1 && info.resizes.at(-1) > 620,
+        `resize should report the grown height: ${JSON.stringify(info.resizes)}`,
+      );
+      assert.deepEqual(errors, [], `Tray panel auto-height errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("caps auto-fit at the work area and switches to fixed-height scrolling live", async () => {
+    const now = new Date().toISOString();
+    const providers = [
+      "claude", "codex", "antigravity", "grok", "kimi", "minimax",
+      "codebuddy", "qoder", "trae", "commandcode", "workbuddy", "dsh",
+    ];
+    const accounts = providers.map((pid) => ({
+      id: `provider:${pid}`,
+      provider: pid,
+      label: "",
+      is_default: true,
+      enabled: true,
+      main: false,
+      refreshing: false,
+      last_error: null,
+      last_attempt_at: now,
+      fetched_at: now,
+      weekly: pid === "dsh" ? null : { remaining_percent: 70, resets_in: "3d 4h" },
+      five_hour: null,
+      balance:
+        pid === "dsh"
+          ? { recharge: [{ currency: "CNY", balance: "7.87" }], bonus: [] }
+          : null,
+    }));
+    const basePayload = {
+      seq: 1,
+      language: "zh",
+      theme: "light",
+      resolved_theme: "light",
+      frosted: true,
+      updated_at: now,
+      next_refresh_at: null,
+      auto_refresh_minutes: 30,
+      today_tokens: 8_420_000,
+      today_tokens_formatted: "842万",
+      today_turns: 91,
+      today_cache_hit_percent: 60.2,
+      today_cache_hit_formatted: "60.2%",
+      accounts,
+    };
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 620 }, {
+      platform: "MacIntel",
+      language: "zh",
+      trayPanelState: { ...basePayload, height_mode: "auto", max_height: 420 },
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+      await page.waitForTimeout(250);
+      const capped = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        const list = document.getElementById("tp-list");
+        const footer = document.querySelector(".tp-footer").getBoundingClientRect();
+        return {
+          shellHeight: Math.round(shell.getBoundingClientRect().height),
+          scrollable: list.classList.contains("is-scrollable"),
+          footerBottom: Math.round(footer.bottom),
+          resizes: window.__VIBEBAR_E2E_LOG__
+            .filter((e) => e.cmd === "resize_tray_panel")
+            .map((e) => e.args.height),
+        };
+      });
+      assert.ok(capped.shellHeight <= 420 && capped.shellHeight >= 400, `expected panel capped near 420px, got ${capped.shellHeight}`);
+      assert.equal(capped.scrollable, true);
+      assert.ok(capped.footerBottom <= capped.shellHeight + 1);
+      assert.ok(capped.resizes.includes(420), `expected resize to 420, got ${JSON.stringify(capped.resizes)}`);
+
+      // Live switch to fixed height: list returns to its 458px scroll window and the shell stays <= 620px.
+      await page.evaluate((payload) => {
+        window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__({ ...payload, seq: 2, height_mode: "fixed", max_height: 620 });
+      }, basePayload);
+      await page.waitForFunction(() => document.documentElement.dataset.panelHeight === "fixed");
+      await page.waitForTimeout(300);
+      const fixed = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        const list = document.getElementById("tp-list");
+        return {
+          maxVar: document.documentElement.style.getPropertyValue("--tp-max-height").trim(),
+          shellHeight: Math.round(shell.getBoundingClientRect().height),
+          listMaxHeight: getComputedStyle(list).maxHeight,
+          scrollable: list.classList.contains("is-scrollable"),
+          resizes: window.__VIBEBAR_E2E_LOG__
+            .filter((e) => e.cmd === "resize_tray_panel")
+            .map((e) => e.args.height),
+        };
+      });
+      assert.equal(fixed.maxVar, "620px");
+      assert.ok(fixed.shellHeight <= 620, `fixed mode should cap at 620px, got ${fixed.shellHeight}`);
+      assert.equal(fixed.listMaxHeight, "458px");
+      assert.equal(fixed.scrollable, true);
+      assert.ok(fixed.resizes.at(-1) <= 620, `fixed mode resize should be <= 620: ${JSON.stringify(fixed.resizes)}`);
+      assert.deepEqual(errors, [], `Tray panel height cap errors:\n${errors.join("\n")}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("persists the tray panel height mode from the menu bar settings", async () => {
+    const { context, page, errors } = await openPage("index.html", { width: 1040, height: 640 }, {
+      language: "zh",
+      initialSettings: { frosted_glass: false },
+    });
+    try {
+      await page.waitForSelector("#view-overview:not(.hidden)");
+      await page.click("#nav-settings");
+      await page.waitForSelector("#view-settings:not(.hidden)");
+      await page.click("#tab-settings-menubar");
+      await page.waitForSelector("#settings-panel-menubar:not(.hidden)");
+      assert.equal(await page.textContent("#lbl-tray-height"), "高度");
+      assert.match(await page.textContent("#sub-tray-height"), /随内容调整/);
+      const selectInfo = await page.$eval("#opt-tray-panel-height", (el) => ({
+        value: el.value,
+        options: Array.from(el.options).map((o) => ({ value: o.value, text: o.textContent })),
+      }));
+      assert.equal(selectInfo.value, "auto");
+      assert.deepEqual(selectInfo.options, [
+        { value: "auto", text: "随内容调整" },
+        { value: "fixed", text: "固定高度" },
+      ]);
+      await page.selectOption("#opt-tray-panel-height", "fixed");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) =>
+            e.cmd === "update_settings" &&
+            e.args?.settings?.tray_panel_height_mode === "fixed",
+        ),
+      );
+      await page.waitForFunction(
+        () => document.querySelector("#opt-tray-panel-height")?.value === "fixed",
+      );
+      await page.selectOption("#opt-tray-panel-height", "auto");
+      await page.waitForFunction(() =>
+        window.__VIBEBAR_E2E_LOG__.some(
+          (e) =>
+            e.cmd === "update_settings" &&
+            e.args?.settings?.tray_panel_height_mode === "auto",
+        ),
+      );
+      assert.deepEqual(errors, [], `Tray height setting errors:\n${errors.join("\n")}`);
     } finally {
       await context.close();
     }

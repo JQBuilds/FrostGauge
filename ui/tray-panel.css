@@ -332,12 +332,12 @@ button:focus-visible {
 .tp-shell {
   position: relative;
   width: 100%;
-  max-height: 620px;
   display: flex;
   flex-direction: column;
   border-radius: 24px;
   background: var(--tp-panel-bg);
   box-shadow: var(--tp-panel-shadow);
+  max-height: var(--tp-max-height, 620px);
   overflow: hidden;
   opacity: 0;
   transform: translateY(-4px) scale(0.986);
@@ -837,6 +837,14 @@ button:focus-visible {
 
 .tp-shell.has-radar .tp-list {
   max-height: 398px;
+}
+
+/* Auto height mode ("随内容调整"): the list takes its full content height and the shell's
+   --tp-max-height (monitor work area) is the only cap, so the flyout grows with the number
+   of providers and only scrolls when the content is taller than the available screen space. */
+html[data-panel-height="auto"] .tp-list,
+html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
+  max-height: none;
 }
 
 .tp-list::-webkit-scrollbar {

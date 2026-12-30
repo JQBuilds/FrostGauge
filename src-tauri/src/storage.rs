@@ -196,6 +196,20 @@ fn sanitize_optional_path(path: Option<String>) -> Option<String> {
 pub const ALLOWED_ACCOUNT_REFRESH_INTERVALS: &[u32] = &[0, 5, 10, 15, 30, 60, 120, 240];
 pub const DEFAULT_ACCOUNT_REFRESH_MINUTES: u32 = 30;
 
+/// Tray quick panel height behavior:
+/// - `auto`: grow the panel with its content up to the monitor work area (no scrolling unless needed)
+/// - `fixed`: cap the panel at `TRAY_PANEL_MAX_HEIGHT` (620px) and scroll the account list
+pub const TRAY_PANEL_HEIGHT_AUTO: &str = "auto";
+pub const TRAY_PANEL_HEIGHT_FIXED: &str = "fixed";
+pub const DEFAULT_TRAY_PANEL_HEIGHT_MODE: &str = TRAY_PANEL_HEIGHT_AUTO;
+
+pub fn normalize_tray_panel_height_mode(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "fixed" | "scroll" | "compact" => TRAY_PANEL_HEIGHT_FIXED,
+        _ => TRAY_PANEL_HEIGHT_AUTO,
+    }
+}
+
 /// Providers that support multi-account monitoring through isolated config folders:
 /// Claude Code (`CLAUDE_CONFIG_DIR`), Codex (`CODEX_HOME`) and Antigravity (`ANTIGRAVITY_GEMINI_DIR`
 /// with file-backed token storage so the unmodified official CLI reads a per-account token file).
@@ -390,6 +404,8 @@ pub struct AppSettings {
     /// Auto-refresh interval for the multi-account pool in minutes, one of
     /// `ALLOWED_ACCOUNT_REFRESH_INTERVALS` (`0` = off).
     pub accounts_auto_refresh_minutes: u32,
+    /// Tray quick panel height behavior: "auto" (fit content, default) or "fixed" (620px cap + scroll).
+    pub tray_panel_height_mode: String,
     /// Enable the public read-only FrostGauge Radar feed (resets, model launches, outages).
     pub radar_enabled: bool,
     /// ISO timestamp of the newest radar item already viewed by the user.
@@ -436,6 +452,7 @@ impl Default for AppSettings {
             skipped_update_version: None,
             accounts: Vec::new(),
             accounts_auto_refresh_minutes: DEFAULT_ACCOUNT_REFRESH_MINUTES,
+            tray_panel_height_mode: DEFAULT_TRAY_PANEL_HEIGHT_MODE.to_string(),
             radar_enabled: true,
             radar_last_seen_at: None,
         }
@@ -490,6 +507,8 @@ impl AppSettings {
         if !ALLOWED_ACCOUNT_REFRESH_INTERVALS.contains(&self.accounts_auto_refresh_minutes) {
             self.accounts_auto_refresh_minutes = DEFAULT_ACCOUNT_REFRESH_MINUTES;
         }
+        self.tray_panel_height_mode =
+            normalize_tray_panel_height_mode(&self.tray_panel_height_mode).to_string();
         self.radar_last_seen_at = sanitize_optional_path(self.radar_last_seen_at);
         self
     }
@@ -1054,6 +1073,36 @@ mod tests {
         // Older settings files without the field fall back to the 30-minute default.
         let legacy = parse_settings_json(r#"{"language":"en"}"#).unwrap();
         assert_eq!(legacy.accounts_auto_refresh_minutes, 30);
+    }
+
+    #[test]
+    fn tray_panel_height_mode_defaults_to_auto_and_accepts_fixed() {
+        assert_eq!(
+            AppSettings::default().tray_panel_height_mode,
+            TRAY_PANEL_HEIGHT_AUTO
+        );
+        let fixed = AppSettings {
+            tray_panel_height_mode: " FIXED ".to_string(),
+            ..AppSettings::default()
+        };
+        let parsed = parse_settings_json(&serde_json::to_string(&fixed).unwrap()).unwrap();
+        assert_eq!(parsed.tray_panel_height_mode, TRAY_PANEL_HEIGHT_FIXED);
+        let scroll_alias = AppSettings {
+            tray_panel_height_mode: "scroll".to_string(),
+            ..AppSettings::default()
+        };
+        assert_eq!(
+            scroll_alias.sanitize().tray_panel_height_mode,
+            TRAY_PANEL_HEIGHT_FIXED
+        );
+        let unknown = AppSettings {
+            tray_panel_height_mode: "huge".to_string(),
+            ..AppSettings::default()
+        };
+        assert_eq!(unknown.sanitize().tray_panel_height_mode, TRAY_PANEL_HEIGHT_AUTO);
+        // Older settings files without the field fall back to auto-fit.
+        let legacy = parse_settings_json(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(legacy.tray_panel_height_mode, TRAY_PANEL_HEIGHT_AUTO);
     }
 
     #[test]
