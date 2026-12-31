@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-31T03:14:05.622Z",
+  "generated_at": "2026-12-31T11:21:30.957Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2026-12-31T02:44:38.448Z",
+      "updated_at": "2026-12-31T10:09:33.344Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -138,6 +138,38 @@
     }
   ],
   "items": [
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.13.0-canary.20261231082046-fc88f7d",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code CLI 2.13.0-canary.20261231082046-fc88f7d",
+      "summary": "What's Changed feat(agent-core-v2): batch tool update reminders into a single message by @sailist in #7686 fix(agent-core-v2): store uploaded file metadata in first-line JSON headers by @kimi-agent-bot in #7406 Full Cha…",
+      "published_at": "2026-12-31T08:39:55.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.13.0-canary.20261231082046-fc88f7d",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.10.0-canary.20261231080215-ff24440",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code Desktop 1.10.0-canary.20261231080215-ff24440",
+      "summary": "目标版本：1.10.0；来源：main @ ff24440 。CDN 需手动发布。 Windows Bash 源码",
+      "published_at": "2026-12-31T08:22:43.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.10.0-canary.20261231080215-ff24440",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
     {
       "id": "gh-gemini-cli:tag:github.com,2008:Repository/968197216/v0.76.0-nightly.20261230.g4b0312ccb",
       "source_id": "gh-gemini-cli",
@@ -203,22 +235,6 @@
       "trust": "official"
     },
     {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.9.0",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code Desktop 1.9.0",
-      "summary": "1.9.0 Minor Changes #6377 383a390 Thanks @chengluyu ! - Replace the Changes tab with a read-only review panel that shows diffs inline across files. Switch between the last turn, uncommitted, staged, unstaged, a single c…",
-      "published_at": "2026-12-30T11:07:23.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.9.0",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
-      "trust": "official"
-    },
-    {
       "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0",
       "source_id": "gh-kimi-code",
       "category": "release",
@@ -230,22 +246,6 @@
       "usable_until": null,
       "scope": null,
       "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
-      "trust": "official"
-    },
-    {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.12.0-canary.20261230020442-cae91a2",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code CLI 2.12.0-canary.20261230020442-cae91a2",
-      "summary": "What's Changed fix: keep servers started with & running through a session reload by @RealKai42 in #7520 test(desktop): check which clip is sent after replacing a file by @RealKai42 in #7525 fix(tui): ask to sign in agai…",
-      "published_at": "2026-12-30T02:21:32.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.12.0-canary.20261230020442-cae91a2",
       "source_name": "Kimi Code Releases",
       "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
       "trust": "official"
@@ -795,12 +795,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-v4-flash",
+      "id": "models-dev:deepseek:deepseek-flash",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4 Flash",
+      "title": "DeepSeek V4.1 Flash 1214",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
