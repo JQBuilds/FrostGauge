@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-31T18:54:51.357Z",
+  "generated_at": "2026-12-31T23:56:32.862Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "minor",
       "description": "Partially Degraded Service",
-      "updated_at": "2026-12-31T18:21:26.357Z",
+      "updated_at": "2026-12-31T22:22:29.225Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -145,8 +145,8 @@
       "provider": "claude",
       "kind": "incident",
       "title": "Some purchases in the Claude iOS app failed or were delayed",
-      "summary": "Purchase failures in the Claude iOS app have stopped, but a small share of new purchases are still delayed, and some customers who were charged are still waiting for their plan. If you were charged and don't see your plan, please don't buy…",
-      "published_at": "2026-12-31T18:21:26.341Z",
+      "summary": "A small share of purchases in the Claude iOS app are still delayed, and we are continuing to work on this. If you were charged and don't see your plan, please don't buy again: go to Settings > Billing > Restore purchases, and try again in…",
+      "published_at": "2026-12-31T19:32:16.830Z",
       "usable_until": null,
       "scope": "minor",
       "url": "https://stspg.io/zl2sv0ql20c3",
@@ -811,12 +811,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-v4-flash-vision-exp",
+      "id": "models-dev:deepseek:deepseek-flash",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4 Flash Vision Exp",
+      "title": "DeepSeek V4.1 Flash 1214",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
