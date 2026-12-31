@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-31T11:21:30.957Z",
+  "generated_at": "2026-12-31T18:54:51.357Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -97,7 +97,7 @@
     {
       "provider": "codex",
       "prob_24h": 11,
-      "prob_48h": 21,
+      "prob_48h": 20,
       "confidence": "medium",
       "last_reset_at": "2026-12-30T01:37:03.000Z",
       "median_days": 1.1,
@@ -110,9 +110,9 @@
   "provider_status": [
     {
       "provider": "claude",
-      "indicator": "none",
-      "description": "All Systems Operational",
-      "updated_at": "2026-12-31T10:09:33.344Z",
+      "indicator": "minor",
+      "description": "Partially Degraded Service",
+      "updated_at": "2026-12-31T18:21:26.357Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -133,11 +133,59 @@
       "provider": "grok",
       "indicator": "none",
       "description": "Operational",
-      "updated_at": "2026-12-30T17:53:21.000Z",
+      "updated_at": "2026-12-31T15:54:14.000Z",
       "source_url": "https://status.x.ai/"
     }
   ],
   "items": [
+    {
+      "id": "status-claude:69zc2j27fhhf",
+      "source_id": "status-claude",
+      "category": "incident",
+      "provider": "claude",
+      "kind": "incident",
+      "title": "Some purchases in the Claude iOS app failed or were delayed",
+      "summary": "Purchase failures in the Claude iOS app have stopped, but a small share of new purchases are still delayed, and some customers who were charged are still waiting for their plan. If you were charged and don't see your plan, please don't buy…",
+      "published_at": "2026-12-31T18:21:26.341Z",
+      "usable_until": null,
+      "scope": "minor",
+      "url": "https://stspg.io/zl2sv0ql20c3",
+      "source_name": "status.claude.com",
+      "source_url": "https://status.claude.com/",
+      "trust": "official"
+    },
+    {
+      "id": "status-xai:ps_1766138a27a90285",
+      "source_id": "status-xai",
+      "category": "incident",
+      "provider": "grok",
+      "kind": "incident",
+      "title": "[Grok Build: Terminal UI] Sign-in failing for Paid Users across X, grok.com, and the Grok Build command-line tool",
+      "summary": "Status: RESOLVED Severity: disruption Resolved: Thu, 31 Dec 2026 16:35:19 GMT Updates: Thu, 31 Dec 2026 16:35:19 GMT Resolved This incident has been resolved. Thu, 31 Dec 2026 15:54:14 GMT Investigating We're investigating an issue affecti…",
+      "published_at": "2026-12-31T15:54:14.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://status.x.ai/cursor-cli/ps_1766138a27a90285",
+      "source_name": "status.x.ai",
+      "source_url": "https://status.x.ai/",
+      "trust": "official"
+    },
+    {
+      "id": "gh-qoder-cli:tag:github.com,2008:Repository/1080972740/1.2.9",
+      "source_id": "gh-qoder-cli",
+      "category": "release",
+      "provider": "qoder",
+      "kind": "cli",
+      "title": "Qoder CLI Improved model switching stability and added SDK resource query support",
+      "summary": "Added SDK support for querying Skills, Plugins, and Subagents by directory before creating a session, with automatic refresh enabled by default when resource files change Stopped reading GIT_CONFIG_* environment variabl…",
+      "published_at": "2026-12-31T11:52:53.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/QoderAI/changelog-CLI/releases/tag/1.2.9",
+      "source_name": "Qoder CLI Releases",
+      "source_url": "https://github.com/QoderAI/changelog-CLI/releases",
+      "trust": "official"
+    },
     {
       "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.13.0-canary.20261231082046-fc88f7d",
       "source_id": "gh-kimi-code",
@@ -395,22 +443,6 @@
       "trust": "official"
     },
     {
-      "id": "status-xai:ps_c494e673ba959963",
-      "source_id": "status-xai",
-      "category": "incident",
-      "provider": "grok",
-      "kind": "incident",
-      "title": "[Grok Build: Automations] Degraded agent performance requests on Default and Grok models",
-      "summary": "Status: RESOLVED Severity: outage Resolved: Mon, 28 Dec 2026 19:05:56 GMT Updates: Mon, 28 Dec 2026 19:05:56 GMT Resolved This incident has been resolved. Mon, 28 Dec 2026 15:27:01 GMT Identified We found the cause and are in the process o…",
-      "published_at": "2026-12-28T13:53:01.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://status.x.ai/automations/ps_c494e673ba959963",
-      "source_name": "status.x.ai",
-      "source_url": "https://status.x.ai/",
-      "trust": "official"
-    },
-    {
       "id": "gh-qoder-cli:tag:github.com,2008:Repository/1080972740/1.2.7",
       "source_id": "gh-qoder-cli",
       "category": "release",
@@ -569,22 +601,6 @@
       "source_name": "codex-reset.com",
       "source_url": "https://codex-reset.com/",
       "trust": "community"
-    },
-    {
-      "id": "gh-qoder-cli:tag:github.com,2008:Repository/1080972740/1.2.6",
-      "source_id": "gh-qoder-cli",
-      "category": "release",
-      "provider": "qoder",
-      "kind": "cli",
-      "title": "Qoder CLI Tool call and session stability fixes, headless streaming enhancements",
-      "summary": "Fixed an issue where restarting and resuming the same session in plan mode could prevent the plan preview from loading and block execution Fixed “command not found” errors on macOS and Linux for tools added to the searc…",
-      "published_at": "2026-12-25T13:48:17.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/QoderAI/changelog-CLI/releases/tag/1.2.6",
-      "source_name": "Qoder CLI Releases",
-      "source_url": "https://github.com/QoderAI/changelog-CLI/releases",
-      "trust": "official"
     },
     {
       "id": "claude-resets:gemini:2136233307503525904",
@@ -795,12 +811,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-flash",
+      "id": "models-dev:deepseek:deepseek-v4-flash-vision-exp",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4.1 Flash 1214",
+      "title": "DeepSeek V4 Flash Vision Exp",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
