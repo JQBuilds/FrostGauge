@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T13:17:28.781Z",
+  "generated_at": "2027-01-01T20:56:49.546Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2027-01-01T13:10:12.217Z",
+      "updated_at": "2027-01-01T19:59:31.567Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -138,6 +138,22 @@
     }
   ],
   "items": [
+    {
+      "id": "gh-opencode:tag:github.com,2008:Repository/975734319/cli-rs-v0.1.0-preview.12",
+      "source_id": "gh-opencode",
+      "category": "release",
+      "provider": "opencode",
+      "kind": "cli",
+      "title": "OpenCode opencode-native 0.1.0-preview.12",
+      "summary": "opencode-native is a new terminal client for OpenCode, written in Rust. It looks and works like the opencode TUI and uses the same server, which is included in the download. This is a preview. We have run it on Linux x6…",
+      "published_at": "2027-01-01T19:21:34.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/anomalyco/opencode/releases/tag/cli-rs-v0.1.0-preview.12",
+      "source_name": "OpenCode Releases",
+      "source_url": "https://github.com/anomalyco/opencode/releases",
+      "trust": "official"
+    },
     {
       "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.10.0-canary.20270101022417-cfff8cf",
       "source_id": "gh-kimi-code",
@@ -587,22 +603,6 @@
       "trust": "community"
     },
     {
-      "id": "gh-opencode:tag:github.com,2008:Repository/975734319/cli-rs-v0.1.0-preview.10",
-      "source_id": "gh-opencode",
-      "category": "release",
-      "provider": "opencode",
-      "kind": "cli",
-      "title": "OpenCode opencode-native 0.1.0-preview.10",
-      "summary": "opencode-native is a new terminal client for OpenCode, written in Rust. It looks and works like the opencode TUI and uses the same server, which is included in the download. This is a preview. We have run it on Linux x6…",
-      "published_at": "2026-12-26T12:11:03.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/anomalyco/opencode/releases/tag/cli-rs-v0.1.0-preview.10",
-      "source_name": "OpenCode Releases",
-      "source_url": "https://github.com/anomalyco/opencode/releases",
-      "trust": "official"
-    },
-    {
       "id": "status-deepseek:urn:flashduty:change:7436185688794",
       "source_id": "status-deepseek",
       "category": "incident",
@@ -827,12 +827,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-v4-flash",
+      "id": "models-dev:deepseek:deepseek-flash",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4 Flash",
+      "title": "DeepSeek V4.1 Flash 1214",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
