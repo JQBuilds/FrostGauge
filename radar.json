@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T04:49:02.026Z",
+  "generated_at": "2027-01-01T13:17:28.781Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2027-01-01T03:59:35.194Z",
+      "updated_at": "2027-01-01T13:10:12.217Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -827,12 +827,12 @@
       "trust": "official"
     },
     {
-      "id": "models-dev:deepseek:deepseek-flash",
+      "id": "models-dev:deepseek:deepseek-v4-flash",
       "source_id": "models-dev",
       "category": "release",
       "provider": "dsh",
       "kind": "model",
-      "title": "DeepSeek V4.1 Flash 1214",
+      "title": "DeepSeek V4 Flash",
       "summary": "1.0M ctx · $0.15/$0.6 per 1M · Open weights · December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "published_at": "2026-12-14T12:00:00.000Z",
       "usable_until": null,
