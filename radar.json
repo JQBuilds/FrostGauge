@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-02T01:47:30.659Z",
+  "generated_at": "2027-01-02T08:38:53.293Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -97,7 +97,7 @@
     {
       "provider": "codex",
       "prob_24h": 11,
-      "prob_48h": 21,
+      "prob_48h": 20,
       "confidence": "medium",
       "last_reset_at": "2027-01-01T01:09:01.000Z",
       "median_days": 1.1,
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2027-01-02T00:53:08.608Z",
+      "updated_at": "2027-01-02T03:29:27.300Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -138,6 +138,22 @@
     }
   ],
   "items": [
+    {
+      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/kimi-code-desktop@1.10.0-canary.20270102022320-fb9d7e3",
+      "source_id": "gh-kimi-code",
+      "category": "release",
+      "provider": "kimi",
+      "kind": "cli",
+      "title": "Kimi Code Kimi Code Desktop 1.10.0-canary.20270102022320-fb9d7e3",
+      "summary": "目标版本：1.10.0；来源：main @ fb9d7e3 。CDN 需手动发布。 Windows Bash 源码",
+      "published_at": "2027-01-02T02:40:55.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.10.0-canary.20270102022320-fb9d7e3",
+      "source_name": "Kimi Code Releases",
+      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
+      "trust": "official"
+    },
     {
       "id": "gh-gemini-cli:tag:github.com,2008:Repository/968197216/v0.76.0-nightly.20270102.g4b0312ccb",
       "source_id": "gh-gemini-cli",
@@ -312,22 +328,6 @@
       "url": "https://github.com/QoderAI/changelog-CLI/releases/tag/1.2.9",
       "source_name": "Qoder CLI Releases",
       "source_url": "https://github.com/QoderAI/changelog-CLI/releases",
-      "trust": "official"
-    },
-    {
-      "id": "gh-kimi-code:tag:github.com,2008:Repository/1246459259/@moonshot-ai/kimi-code@2.13.0-canary.20261231082046-fc88f7d",
-      "source_id": "gh-kimi-code",
-      "category": "release",
-      "provider": "kimi",
-      "kind": "cli",
-      "title": "Kimi Code Kimi Code CLI 2.13.0-canary.20261231082046-fc88f7d",
-      "summary": "What's Changed feat(agent-core-v2): batch tool update reminders into a single message by @sailist in #7686 fix(agent-core-v2): store uploaded file metadata in first-line JSON headers by @kimi-agent-bot in #7406 Full Cha…",
-      "published_at": "2026-12-31T08:39:55.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/%40moonshot-ai%2Fkimi-code%402.13.0-canary.20261231082046-fc88f7d",
-      "source_name": "Kimi Code Releases",
-      "source_url": "https://github.com/MoonshotAI/kimi-code/releases",
       "trust": "official"
     },
     {
@@ -824,22 +824,6 @@
       "url": "https://docs.anthropic.com/en/docs/about-claude/models",
       "source_name": "models.dev",
       "source_url": "https://models.dev/",
-      "trust": "community"
-    },
-    {
-      "id": "codex-reset:2134162240869916889",
-      "source_id": "codex-reset",
-      "category": "reset",
-      "provider": "codex",
-      "kind": "reset",
-      "title": "Official Codex reset announcement — Dec 19, 2026",
-      "summary": "OK fine. Reset landing tomorrow by 4pm PST. Merry GPT-6.3 Astra. https://t.co/iOBNi47gWr",
-      "published_at": "2026-12-19T21:56:02.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://x.com/thsottiaux/status/2134162240869916889",
-      "source_name": "codex-reset.com",
-      "source_url": "https://codex-reset.com/",
       "trust": "community"
     },
     {
@@ -1366,6 +1350,22 @@
       "usable_until": null,
       "scope": null,
       "url": "https://x.com/thsottiaux/status/2111492738025959922",
+      "source_name": "codex-reset.com",
+      "source_url": "https://codex-reset.com/",
+      "trust": "community"
+    },
+    {
+      "id": "codex-reset:2110595554036400151",
+      "source_id": "codex-reset",
+      "category": "reset",
+      "provider": "codex",
+      "kind": "reset",
+      "title": "Official Codex reset announcement — Oct 15, 2026",
+      "summary": "Day 10 of the 28-day ship-or-reset series: the global reset promised to land “within the next 2 hours” arrived at 06:13 UTC on our checks; Tibo: “Done and dusted.”",
+      "published_at": "2026-10-15T06:13:01.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://x.com/thsottiaux/status/2110595554036400151",
       "source_name": "codex-reset.com",
       "source_url": "https://codex-reset.com/",
       "trust": "community"
