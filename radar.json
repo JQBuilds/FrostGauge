@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T20:56:49.546Z",
+  "generated_at": "2027-01-02T01:47:30.659Z",
   "sources": [
     {
       "id": "claude-resets",
@@ -112,7 +112,7 @@
       "provider": "claude",
       "indicator": "none",
       "description": "All Systems Operational",
-      "updated_at": "2027-01-01T19:59:31.567Z",
+      "updated_at": "2027-01-02T00:53:08.608Z",
       "source_url": "https://status.claude.com/"
     },
     {
@@ -131,13 +131,61 @@
     },
     {
       "provider": "grok",
-      "indicator": "none",
-      "description": "Operational",
-      "updated_at": "2026-12-31T15:54:14.000Z",
+      "indicator": "minor",
+      "description": "[Grok: Grok in X] Some Grok replies on X are delayed or missing",
+      "updated_at": "2027-01-01T21:44:23.000Z",
       "source_url": "https://status.x.ai/"
     }
   ],
   "items": [
+    {
+      "id": "gh-gemini-cli:tag:github.com,2008:Repository/968197216/v0.76.0-nightly.20270102.g4b0312ccb",
+      "source_id": "gh-gemini-cli",
+      "category": "release",
+      "provider": "antigravity",
+      "kind": "cli",
+      "title": "Gemini CLI Release v0.76.0-nightly.20270102.g4b0312ccb",
+      "summary": "Full Changelog : v0.76.0-nightly.20270101.g4b0312ccb...v0.76.0-nightly.20270102.g4b0312ccb",
+      "published_at": "2027-01-02T01:34:34.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://github.com/google-gemini/gemini-cli/releases/tag/v0.76.0-nightly.20270102.g4b0312ccb",
+      "source_name": "Gemini CLI Releases",
+      "source_url": "https://github.com/google-gemini/gemini-cli/releases",
+      "trust": "official"
+    },
+    {
+      "id": "claude-resets:gemini:2139131737057951781",
+      "source_id": "claude-resets",
+      "category": "reset",
+      "provider": "antigravity",
+      "kind": "reset",
+      "title": "Gemini / Antigravity usage limit reset (all)",
+      "summary": "Hi, I am Varun and I'm starting the year with a reset for all Gemini quota on Antigravity. 2026 had so many updates to the product but 2027 will make it seem like a slow year 😀",
+      "published_at": "2027-01-01T22:48:43.000Z",
+      "usable_until": null,
+      "scope": "all",
+      "url": "https://x.com/_mohansolo/status/2139131737057951781",
+      "source_name": "claude-resets.com",
+      "source_url": "https://claude-resets.com/",
+      "trust": "community"
+    },
+    {
+      "id": "status-xai:ps_b5963b32325aa6ec",
+      "source_id": "status-xai",
+      "category": "incident",
+      "provider": "grok",
+      "kind": "incident",
+      "title": "[Grok: Grok in X] Some Grok replies on X are delayed or missing",
+      "summary": "Status: ACTIVE Severity: info Updates: Fri, 01 Jan 2027 21:44:23 GMT Investigating We are investigating an issue causing some Grok replies on X to be delayed or not posted.",
+      "published_at": "2027-01-01T21:44:23.000Z",
+      "usable_until": null,
+      "scope": null,
+      "url": "https://status.x.ai/grok-in-x/ps_b5963b32325aa6ec",
+      "source_name": "status.x.ai",
+      "source_url": "https://status.x.ai/",
+      "trust": "official"
+    },
     {
       "id": "gh-opencode:tag:github.com,2008:Repository/975734319/cli-rs-v0.1.0-preview.12",
       "source_id": "gh-opencode",
@@ -811,22 +859,6 @@
       "trust": "community"
     },
     {
-      "id": "gh-gemini-cli:tag:github.com,2008:Repository/968197216/v0.76.0-nightly.20261218.gd2cc59adf",
-      "source_id": "gh-gemini-cli",
-      "category": "release",
-      "provider": "antigravity",
-      "kind": "cli",
-      "title": "Gemini CLI Release v0.76.0-nightly.20261218.gd2cc59adf",
-      "summary": "What's Changed fix(core): fail fast on MCP discovery error and separate discovery timeout by @urielefrenvirtusa in #30835 fix(core): enforce tool output byte cap on JSON-escaped UTF-8 length by @ssabat94 in #30893 fix(c…",
-      "published_at": "2026-12-18T01:11:33.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://github.com/google-gemini/gemini-cli/releases/tag/v0.76.0-nightly.20261218.gd2cc59adf",
-      "source_name": "Gemini CLI Releases",
-      "source_url": "https://github.com/google-gemini/gemini-cli/releases",
-      "trust": "official"
-    },
-    {
       "id": "models-dev:deepseek:deepseek-flash",
       "source_id": "models-dev",
       "category": "release",
@@ -998,22 +1030,6 @@
       "usable_until": null,
       "scope": null,
       "url": "https://x.com/_mohansolo/status/2127648858826223888",
-      "source_name": "claude-resets.com",
-      "source_url": "https://claude-resets.com/",
-      "trust": "community"
-    },
-    {
-      "id": "claude-resets:gemini:2125851902009311306",
-      "source_id": "claude-resets",
-      "category": "reset",
-      "provider": "antigravity",
-      "kind": "reset",
-      "title": "Gemini / Antigravity usage limit reset",
-      "summary": "Resetting Gemini quota for all Antigravity users for Thanksgiving! We’re very thankful for all of our users ❤️ We’re growing very quickly and are working tirelessly to make sure you all have a great experience!",
-      "published_at": "2026-11-26T07:19:24.000Z",
-      "usable_until": null,
-      "scope": null,
-      "url": "https://x.com/_mohansolo/status/2125851902009311306",
       "source_name": "claude-resets.com",
       "source_url": "https://claude-resets.com/",
       "trust": "community"
