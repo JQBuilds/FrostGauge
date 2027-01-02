@@ -45,20 +45,42 @@ html[data-theme="light"] {
   /* Inner glass capsule cards */
   --tp-card-bg: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.68) 0%,
-    rgba(255, 255, 255, 0.44) 100%
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.50) 100%
   );
   --tp-card-hover: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.84) 0%,
-    rgba(255, 255, 255, 0.60) 100%
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.66) 100%
   );
-  --tp-card-border: rgba(255, 255, 255, 0.84);
-  --tp-card-ring: rgba(15, 35, 80, 0.055);
+  --tp-card-border: rgba(255, 255, 255, 0.86);
+  --tp-card-ring: rgba(15, 35, 80, 0.045);
   --tp-card-inner:
     inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.36);
-  --tp-card-shadow: 0 5px 16px rgba(24, 52, 108, 0.08);
+    inset 0 -1px 0 rgba(255, 255, 255, 0.42);
+  --tp-card-shadow: 0 5px 16px rgba(24, 52, 108, 0.065);
+
+  /* Soft pastel nested-card washes (echoing luminous translucent metric tiles) */
+  --tp-tone-card-ok: linear-gradient(155deg, rgba(236, 253, 245, 0.74) 0%, rgba(255, 255, 255, 0.56) 100%);
+  --tp-tone-card-warn: linear-gradient(155deg, rgba(255, 250, 235, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+  --tp-tone-card-danger: linear-gradient(155deg, rgba(255, 241, 242, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+  --tp-tone-card-info: linear-gradient(155deg, rgba(239, 246, 255, 0.76) 0%, rgba(255, 255, 255, 0.56) 100%);
+  --tp-tone-card-muted: var(--tp-card-bg);
+
+  --tp-subcard-ok-bg: linear-gradient(155deg, rgba(236, 253, 248, 0.78) 0%, rgba(255, 255, 255, 0.66) 100%);
+  --tp-subcard-ok-border: rgba(20, 184, 140, 0.24);
+  --tp-subcard-warn-bg: linear-gradient(155deg, rgba(255, 247, 232, 0.84) 0%, rgba(255, 255, 255, 0.68) 100%);
+  --tp-subcard-warn-border: rgba(234, 148, 30, 0.30);
+  --tp-subcard-danger-bg: linear-gradient(155deg, rgba(255, 239, 240, 0.84) 0%, rgba(255, 255, 255, 0.68) 100%);
+  --tp-subcard-danger-border: rgba(239, 68, 68, 0.30);
+  --tp-subcard-info-bg: linear-gradient(155deg, rgba(238, 245, 255, 0.84) 0%, rgba(255, 255, 255, 0.68) 100%);
+  --tp-subcard-info-border: rgba(59, 130, 246, 0.26);
+  --tp-subcard-muted-bg: linear-gradient(155deg, rgba(248, 250, 252, 0.70) 0%, rgba(255, 255, 255, 0.54) 100%);
+  --tp-subcard-muted-border: rgba(15, 23, 42, 0.085);
+  --tp-recessed-bg: linear-gradient(180deg, rgba(244, 248, 255, 0.64) 0%, rgba(255, 255, 255, 0.42) 100%);
+  --tp-recessed-border: rgba(148, 163, 184, 0.20);
+  --tp-float-pill-bg: rgba(255, 255, 255, 0.84);
+  --tp-float-pill-shadow: 0 2px 6px rgba(15, 35, 80, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 
   --tp-well-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(245, 248, 255, 0.62));
   --tp-well-border: rgba(255, 255, 255, 0.94);
@@ -151,12 +173,12 @@ html[data-theme="dark"] {
 
   --tp-card-bg: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.095) 0%,
+    rgba(255, 255, 255, 0.10) 0%,
     rgba(255, 255, 255, 0.045) 100%
   );
   --tp-card-hover: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.15) 0%,
     rgba(255, 255, 255, 0.075) 100%
   );
   --tp-card-border: rgba(255, 255, 255, 0.14);
@@ -165,6 +187,27 @@ html[data-theme="dark"] {
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     inset 0 -1px 0 rgba(255, 255, 255, 0.03);
   --tp-card-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
+
+  --tp-tone-card-ok: linear-gradient(155deg, rgba(16, 185, 129, 0.12) 0%, rgba(255, 255, 255, 0.045) 100%);
+  --tp-tone-card-warn: linear-gradient(155deg, rgba(245, 158, 11, 0.13) 0%, rgba(255, 255, 255, 0.045) 100%);
+  --tp-tone-card-danger: linear-gradient(155deg, rgba(239, 68, 68, 0.14) 0%, rgba(255, 255, 255, 0.045) 100%);
+  --tp-tone-card-info: linear-gradient(155deg, rgba(59, 130, 246, 0.13) 0%, rgba(255, 255, 255, 0.045) 100%);
+  --tp-tone-card-muted: var(--tp-card-bg);
+
+  --tp-subcard-ok-bg: linear-gradient(155deg, rgba(20, 184, 140, 0.11) 0%, rgba(255, 255, 255, 0.035) 100%);
+  --tp-subcard-ok-border: rgba(52, 211, 153, 0.24);
+  --tp-subcard-warn-bg: linear-gradient(155deg, rgba(245, 158, 11, 0.13) 0%, rgba(255, 255, 255, 0.035) 100%);
+  --tp-subcard-warn-border: rgba(251, 191, 36, 0.30);
+  --tp-subcard-danger-bg: linear-gradient(155deg, rgba(239, 68, 68, 0.14) 0%, rgba(255, 255, 255, 0.035) 100%);
+  --tp-subcard-danger-border: rgba(248, 113, 113, 0.32);
+  --tp-subcard-info-bg: linear-gradient(155deg, rgba(59, 130, 246, 0.13) 0%, rgba(255, 255, 255, 0.035) 100%);
+  --tp-subcard-info-border: rgba(96, 165, 250, 0.28);
+  --tp-subcard-muted-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.025) 100%);
+  --tp-subcard-muted-border: rgba(255, 255, 255, 0.10);
+  --tp-recessed-bg: linear-gradient(180deg, rgba(15, 23, 42, 0.34) 0%, rgba(255, 255, 255, 0.03) 100%);
+  --tp-recessed-border: rgba(255, 255, 255, 0.09);
+  --tp-float-pill-bg: rgba(255, 255, 255, 0.10);
+  --tp-float-pill-shadow: 0 2px 6px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 
   --tp-well-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
   --tp-well-border: rgba(255, 255, 255, 0.20);
@@ -278,6 +321,10 @@ html[data-frosted="off"] {
   --tp-card-bg: #ffffff;
   --tp-card-hover: #f7faff;
   --tp-card-border: rgba(15, 23, 42, 0.08);
+  --tp-tone-card-ok: linear-gradient(155deg, #f2fdf8 0%, #ffffff 100%);
+  --tp-tone-card-warn: linear-gradient(155deg, #fffbeb 0%, #ffffff 100%);
+  --tp-tone-card-danger: linear-gradient(155deg, #fff5f5 0%, #ffffff 100%);
+  --tp-tone-card-info: linear-gradient(155deg, #f3f8ff 0%, #ffffff 100%);
   --tp-caustic-a: transparent;
   --tp-caustic-b: transparent;
   --tp-caustic-c: transparent;
@@ -288,6 +335,10 @@ html[data-theme="dark"][data-frosted="off"] {
   --tp-card-bg: rgba(27, 36, 52, 0.96);
   --tp-card-hover: rgba(35, 46, 66, 0.98);
   --tp-card-border: rgba(255, 255, 255, 0.10);
+  --tp-tone-card-ok: linear-gradient(155deg, rgba(20, 48, 44, 0.96) 0%, rgba(25, 34, 50, 0.96) 100%);
+  --tp-tone-card-warn: linear-gradient(155deg, rgba(50, 39, 24, 0.96) 0%, rgba(26, 34, 50, 0.96) 100%);
+  --tp-tone-card-danger: linear-gradient(155deg, rgba(54, 28, 36, 0.96) 0%, rgba(26, 34, 50, 0.96) 100%);
+  --tp-tone-card-info: linear-gradient(155deg, rgba(24, 38, 62, 0.96) 0%, rgba(26, 34, 50, 0.96) 100%);
   --tp-caustic-a: transparent;
   --tp-caustic-b: transparent;
   --tp-caustic-c: transparent;
@@ -370,140 +421,165 @@ button:focus-visible {
     radial-gradient(70% 42% at 72% 96%, var(--tp-caustic-c) 0%, transparent 72%);
 }
 
-/* ---------- Status-Linked Opening Aurora Flow ----------
-   1 main + 2 supporting soft radial blobs + top-left directional glow.
-   Colors follow the flyout's live overall status (danger > warn > ok > info > neutral).
-   Motion plays ONLY for the first ~5s each time the user clicks the tray icon to open
-   the flyout, then settles smoothly with zero running animations / idle CPU cost. */
+/* ---------- Status-Linked Top-to-Bottom River Aurora Flow ----------
+   Pours smoothly from top to bottom like a river of light for ~5s ONLY when clicking
+   the tray icon to open the flyout (`TrayPanelPayload.seq`), then drains cleanly off
+   the bottom edge to zero opacity and zero running animations.
+   Colors track the flyout's live status (danger > warn > ok > info > neutral). */
 html[data-aurora="on"] .tp-caustics {
   display: none;
 }
 
-html[data-aurora="off"] .tp-aurora {
+html[data-aurora="off"] .tp-aurora,
+html[data-aurora="off"] .tp-aurora-veil {
   display: none;
+}
+
+/* Subtle status-colored outer glass frame rim echoing the live overall health */
+.tp-shell[data-aurora-tone="ok"] {
+  box-shadow: var(--tp-panel-shadow), inset 0 0 0 1px rgba(22, 163, 74, 0.24);
+}
+.tp-shell[data-aurora-tone="warn"] {
+  box-shadow: var(--tp-panel-shadow), inset 0 0 0 1px rgba(217, 119, 6, 0.30);
+}
+.tp-shell[data-aurora-tone="danger"] {
+  box-shadow: var(--tp-panel-shadow), inset 0 0 0 1px rgba(220, 38, 38, 0.34);
+}
+.tp-shell[data-aurora-tone="info"] {
+  box-shadow: var(--tp-panel-shadow), inset 0 0 0 1px rgba(37, 99, 235, 0.26);
 }
 
 :root,
 html[data-theme="light"] {
   --tp-aurora-surface-scale: 1;
-  --tp-aurora-a-rgb: 96, 140, 235;
-  --tp-aurora-a-peak: 0.42;
-  --tp-aurora-b-rgb: 142, 128, 228;
-  --tp-aurora-b-peak: 0.28;
-  --tp-aurora-c-rgb: 226, 170, 190;
-  --tp-aurora-c-peak: 0.18;
-  --tp-aurora-glow-rgb: 255, 255, 255;
-  --tp-aurora-glow-peak: 0.22;
-  --tp-aurora-glow-rest: 0.08;
+  --tp-aurora-a-rgb: 74, 132, 248;
+  --tp-aurora-a-peak: 0.64;
+  --tp-aurora-b-rgb: 132, 108, 242;
+  --tp-aurora-b-peak: 0.50;
+  --tp-aurora-c-rgb: 56, 192, 232;
+  --tp-aurora-c-peak: 0.42;
+  --tp-aurora-glow-rgb: 96, 165, 250;
+  --tp-aurora-glow-peak: 0.46;
+  --tp-aurora-veil-rgb: 96, 165, 250;
+  --tp-aurora-veil-peak: 0.28;
 }
 
 html[data-theme="light"] .tp-shell[data-aurora-tone="ok"] {
-  --tp-aurora-a-rgb: 34, 184, 122;
-  --tp-aurora-a-peak: 0.40;
-  --tp-aurora-b-rgb: 56, 178, 208;
-  --tp-aurora-b-peak: 0.28;
-  --tp-aurora-c-rgb: 124, 214, 174;
-  --tp-aurora-c-peak: 0.20;
-  --tp-aurora-glow-rgb: 230, 255, 244;
-  --tp-aurora-glow-peak: 0.22;
-  --tp-aurora-glow-rest: 0.08;
+  --tp-aurora-a-rgb: 16, 185, 129;
+  --tp-aurora-a-peak: 0.66;
+  --tp-aurora-b-rgb: 14, 165, 233;
+  --tp-aurora-b-peak: 0.54;
+  --tp-aurora-c-rgb: 52, 211, 153;
+  --tp-aurora-c-peak: 0.44;
+  --tp-aurora-glow-rgb: 20, 184, 166;
+  --tp-aurora-glow-peak: 0.48;
+  --tp-aurora-veil-rgb: 16, 185, 129;
+  --tp-aurora-veil-peak: 0.26;
 }
 
 html[data-theme="light"] .tp-shell[data-aurora-tone="warn"] {
-  --tp-aurora-a-rgb: 234, 154, 34;
-  --tp-aurora-a-peak: 0.44;
-  --tp-aurora-b-rgb: 242, 178, 72;
-  --tp-aurora-b-peak: 0.30;
-  --tp-aurora-c-rgb: 238, 134, 86;
-  --tp-aurora-c-peak: 0.22;
-  --tp-aurora-glow-rgb: 255, 246, 224;
-  --tp-aurora-glow-peak: 0.24;
-  --tp-aurora-glow-rest: 0.09;
+  --tp-aurora-a-rgb: 245, 158, 11;
+  --tp-aurora-a-peak: 0.72;
+  --tp-aurora-b-rgb: 251, 191, 36;
+  --tp-aurora-b-peak: 0.58;
+  --tp-aurora-c-rgb: 249, 115, 22;
+  --tp-aurora-c-peak: 0.46;
+  --tp-aurora-glow-rgb: 245, 158, 11;
+  --tp-aurora-glow-peak: 0.52;
+  --tp-aurora-veil-rgb: 245, 158, 11;
+  --tp-aurora-veil-peak: 0.30;
 }
 
 html[data-theme="light"] .tp-shell[data-aurora-tone="danger"] {
-  --tp-aurora-a-rgb: 228, 68, 76;
-  --tp-aurora-a-peak: 0.48;
-  --tp-aurora-b-rgb: 238, 108, 74;
-  --tp-aurora-b-peak: 0.34;
-  --tp-aurora-c-rgb: 216, 78, 124;
-  --tp-aurora-c-peak: 0.24;
-  --tp-aurora-glow-rgb: 255, 228, 232;
-  --tp-aurora-glow-peak: 0.26;
-  --tp-aurora-glow-rest: 0.10;
+  --tp-aurora-a-rgb: 239, 54, 68;
+  --tp-aurora-a-peak: 0.76;
+  --tp-aurora-b-rgb: 249, 102, 58;
+  --tp-aurora-b-peak: 0.62;
+  --tp-aurora-c-rgb: 225, 48, 118;
+  --tp-aurora-c-peak: 0.50;
+  --tp-aurora-glow-rgb: 244, 63, 94;
+  --tp-aurora-glow-peak: 0.56;
+  --tp-aurora-veil-rgb: 239, 68, 68;
+  --tp-aurora-veil-peak: 0.34;
 }
 
 html[data-theme="light"] .tp-shell[data-aurora-tone="info"] {
-  --tp-aurora-a-rgb: 66, 132, 240;
-  --tp-aurora-a-peak: 0.42;
-  --tp-aurora-b-rgb: 112, 120, 236;
-  --tp-aurora-b-peak: 0.30;
-  --tp-aurora-c-rgb: 76, 176, 236;
-  --tp-aurora-c-peak: 0.20;
-  --tp-aurora-glow-rgb: 236, 246, 255;
-  --tp-aurora-glow-peak: 0.22;
-  --tp-aurora-glow-rest: 0.08;
+  --tp-aurora-a-rgb: 59, 130, 246;
+  --tp-aurora-a-peak: 0.68;
+  --tp-aurora-b-rgb: 99, 102, 241;
+  --tp-aurora-b-peak: 0.54;
+  --tp-aurora-c-rgb: 14, 165, 233;
+  --tp-aurora-c-peak: 0.44;
+  --tp-aurora-glow-rgb: 59, 130, 246;
+  --tp-aurora-glow-peak: 0.50;
+  --tp-aurora-veil-rgb: 59, 130, 246;
+  --tp-aurora-veil-peak: 0.28;
 }
 
 html[data-theme="dark"] {
   --tp-aurora-surface-scale: 1;
-  --tp-aurora-a-rgb: 58, 98, 200;
-  --tp-aurora-a-peak: 0.38;
-  --tp-aurora-b-rgb: 84, 78, 176;
-  --tp-aurora-b-peak: 0.26;
-  --tp-aurora-c-rgb: 150, 84, 120;
-  --tp-aurora-c-peak: 0.18;
-  --tp-aurora-glow-rgb: 176, 200, 255;
-  --tp-aurora-glow-peak: 0.20;
-  --tp-aurora-glow-rest: 0.08;
+  --tp-aurora-a-rgb: 56, 118, 244;
+  --tp-aurora-a-peak: 0.64;
+  --tp-aurora-b-rgb: 108, 86, 224;
+  --tp-aurora-b-peak: 0.52;
+  --tp-aurora-c-rgb: 44, 178, 214;
+  --tp-aurora-c-peak: 0.42;
+  --tp-aurora-glow-rgb: 96, 165, 250;
+  --tp-aurora-glow-peak: 0.44;
+  --tp-aurora-veil-rgb: 96, 165, 250;
+  --tp-aurora-veil-peak: 0.22;
 }
 
 html[data-theme="dark"] .tp-shell[data-aurora-tone="ok"] {
-  --tp-aurora-a-rgb: 28, 158, 104;
-  --tp-aurora-a-peak: 0.38;
-  --tp-aurora-b-rgb: 36, 138, 172;
-  --tp-aurora-b-peak: 0.28;
-  --tp-aurora-c-rgb: 48, 168, 132;
-  --tp-aurora-c-peak: 0.20;
-  --tp-aurora-glow-rgb: 140, 240, 196;
-  --tp-aurora-glow-peak: 0.20;
-  --tp-aurora-glow-rest: 0.08;
+  --tp-aurora-a-rgb: 16, 185, 129;
+  --tp-aurora-a-peak: 0.66;
+  --tp-aurora-b-rgb: 14, 165, 233;
+  --tp-aurora-b-peak: 0.54;
+  --tp-aurora-c-rgb: 45, 212, 191;
+  --tp-aurora-c-peak: 0.46;
+  --tp-aurora-glow-rgb: 52, 211, 153;
+  --tp-aurora-glow-peak: 0.46;
+  --tp-aurora-veil-rgb: 52, 211, 153;
+  --tp-aurora-veil-peak: 0.22;
 }
 
 html[data-theme="dark"] .tp-shell[data-aurora-tone="warn"] {
-  --tp-aurora-a-rgb: 218, 134, 28;
-  --tp-aurora-a-peak: 0.42;
-  --tp-aurora-b-rgb: 196, 106, 38;
-  --tp-aurora-b-peak: 0.30;
-  --tp-aurora-c-rgb: 224, 160, 56;
-  --tp-aurora-c-peak: 0.20;
-  --tp-aurora-glow-rgb: 255, 214, 140;
-  --tp-aurora-glow-peak: 0.22;
-  --tp-aurora-glow-rest: 0.09;
+  --tp-aurora-a-rgb: 245, 158, 11;
+  --tp-aurora-a-peak: 0.72;
+  --tp-aurora-b-rgb: 234, 108, 28;
+  --tp-aurora-b-peak: 0.58;
+  --tp-aurora-c-rgb: 251, 191, 36;
+  --tp-aurora-c-peak: 0.48;
+  --tp-aurora-glow-rgb: 251, 191, 36;
+  --tp-aurora-glow-peak: 0.50;
+  --tp-aurora-veil-rgb: 251, 191, 36;
+  --tp-aurora-veil-peak: 0.24;
 }
 
 html[data-theme="dark"] .tp-shell[data-aurora-tone="danger"] {
-  --tp-aurora-a-rgb: 216, 56, 66;
-  --tp-aurora-a-peak: 0.46;
-  --tp-aurora-b-rgb: 206, 84, 52;
-  --tp-aurora-b-peak: 0.34;
-  --tp-aurora-c-rgb: 186, 54, 96;
-  --tp-aurora-c-peak: 0.24;
-  --tp-aurora-glow-rgb: 255, 168, 174;
-  --tp-aurora-glow-peak: 0.24;
-  --tp-aurora-glow-rest: 0.10;
+  --tp-aurora-a-rgb: 244, 63, 78;
+  --tp-aurora-a-peak: 0.76;
+  --tp-aurora-b-rgb: 249, 104, 52;
+  --tp-aurora-b-peak: 0.62;
+  --tp-aurora-c-rgb: 218, 48, 116;
+  --tp-aurora-c-peak: 0.50;
+  --tp-aurora-glow-rgb: 251, 113, 133;
+  --tp-aurora-glow-peak: 0.54;
+  --tp-aurora-veil-rgb: 248, 113, 113;
+  --tp-aurora-veil-peak: 0.28;
 }
 
 html[data-theme="dark"] .tp-shell[data-aurora-tone="info"] {
-  --tp-aurora-a-rgb: 52, 114, 224;
-  --tp-aurora-a-peak: 0.40;
-  --tp-aurora-b-rgb: 88, 86, 210;
-  --tp-aurora-b-peak: 0.28;
-  --tp-aurora-c-rgb: 46, 148, 208;
-  --tp-aurora-c-peak: 0.20;
-  --tp-aurora-glow-rgb: 168, 206, 255;
-  --tp-aurora-glow-peak: 0.20;
-  --tp-aurora-glow-rest: 0.08;
+  --tp-aurora-a-rgb: 59, 130, 246;
+  --tp-aurora-a-peak: 0.68;
+  --tp-aurora-b-rgb: 99, 102, 241;
+  --tp-aurora-b-peak: 0.56;
+  --tp-aurora-c-rgb: 34, 211, 238;
+  --tp-aurora-c-peak: 0.46;
+  --tp-aurora-glow-rgb: 96, 165, 250;
+  --tp-aurora-glow-peak: 0.48;
+  --tp-aurora-veil-rgb: 96, 165, 250;
+  --tp-aurora-veil-peak: 0.22;
 }
 
 .tp-aurora {
@@ -514,215 +590,260 @@ html[data-theme="dark"] .tp-shell[data-aurora-tone="info"] {
   pointer-events: none;
   z-index: 1;
   opacity: var(--tp-aurora-surface-scale, 1);
-  -webkit-mask-image: radial-gradient(
-    ellipse 92% 86% at 50% 50%,
-    rgba(0, 0, 0, 0.36) 0%,
-    rgba(0, 0, 0, 0.70) 52%,
-    #000 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 92% 86% at 50% 50%,
-    rgba(0, 0, 0, 0.36) 0%,
-    rgba(0, 0, 0, 0.70) 52%,
-    #000 100%
-  );
-}
-
-html[data-theme="dark"] .tp-aurora {
-  -webkit-mask-image: radial-gradient(
-    ellipse 88% 82% at 50% 52%,
-    rgba(0, 0, 0, 0.38) 0%,
-    rgba(0, 0, 0, 0.68) 48%,
-    rgba(0, 0, 0, 0.96) 82%,
-    #000 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 88% 82% at 50% 52%,
-    rgba(0, 0, 0, 0.38) 0%,
-    rgba(0, 0, 0, 0.68) 48%,
-    rgba(0, 0, 0, 0.96) 82%,
-    #000 100%
-  );
 }
 
 .tp-aurora-blob {
   position: absolute;
-  width: 320px;
-  height: 320px;
+  top: 0;
+  width: 310px;
+  height: 70%;
+  min-height: 210px;
   border-radius: 50%;
   pointer-events: none;
-  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 0;
+  transform: translate3d(0, -115%, 0) scale(0.95);
 }
 
 .tp-aurora-blob-a {
-  top: -150px;
-  left: -130px;
-  opacity: 0.64;
+  left: -44px;
   background: radial-gradient(
-    closest-side,
+    ellipse 64% 58% at 50% 48%,
     rgba(var(--tp-aurora-a-rgb), var(--tp-aurora-a-peak)) 0%,
-    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.82)) 20%,
-    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.45)) 40%,
-    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.17)) 60%,
-    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.04)) 80%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.85)) 22%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.52)) 46%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.20)) 70%,
     rgba(var(--tp-aurora-a-rgb), 0) 100%
   );
 }
 
 .tp-aurora-blob-b {
-  top: -140px;
-  right: -135px;
-  opacity: 0.56;
+  right: -48px;
   background: radial-gradient(
-    closest-side,
+    ellipse 62% 58% at 50% 48%,
     rgba(var(--tp-aurora-b-rgb), var(--tp-aurora-b-peak)) 0%,
-    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.82)) 20%,
-    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.45)) 40%,
-    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.17)) 60%,
-    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.04)) 80%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.85)) 22%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.52)) 46%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.20)) 70%,
     rgba(var(--tp-aurora-b-rgb), 0) 100%
   );
 }
 
 .tp-aurora-blob-c {
-  bottom: -165px;
-  left: 10%;
-  opacity: 0.50;
+  left: 50%;
+  margin-left: -175px;
+  width: 350px;
   background: radial-gradient(
-    closest-side,
+    ellipse 68% 54% at 50% 46%,
     rgba(var(--tp-aurora-c-rgb), var(--tp-aurora-c-peak)) 0%,
-    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.82)) 20%,
-    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.45)) 40%,
-    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.17)) 60%,
-    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.04)) 80%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.85)) 22%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.50)) 46%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.18)) 70%,
     rgba(var(--tp-aurora-c-rgb), 0) 100%
   );
 }
 
+/* Leading waterfall crest sweeping full width from top edge down through the bottom */
 .tp-aurora-glow {
   position: absolute;
-  inset: -12% -10% -10% -12%;
+  top: 0;
+  left: -14%;
+  right: -14%;
+  height: 52%;
+  min-height: 170px;
   pointer-events: none;
   background: radial-gradient(
-    ellipse 76% 62% at 16% 10%,
-    rgba(var(--tp-aurora-glow-rgb), 1) 0%,
-    rgba(var(--tp-aurora-glow-rgb), 0.58) 28%,
-    rgba(var(--tp-aurora-glow-rgb), 0.22) 56%,
-    rgba(var(--tp-aurora-glow-rgb), 0) 82%
+    ellipse 84% 58% at 50% 45%,
+    rgba(var(--tp-aurora-glow-rgb), var(--tp-aurora-glow-peak, 0.46)) 0%,
+    rgba(var(--tp-aurora-glow-rgb), calc(var(--tp-aurora-glow-peak, 0.46) * 0.62)) 32%,
+    rgba(var(--tp-aurora-glow-rgb), calc(var(--tp-aurora-glow-peak, 0.46) * 0.22)) 64%,
+    rgba(var(--tp-aurora-glow-rgb), 0) 100%
   );
-  opacity: var(--tp-aurora-glow-rest, 0.08);
-  transform: translate3d(0, 0, 0);
+  opacity: 0;
+  transform: translate3d(0, -110%, 0);
 }
 
-/* Finite opening flow (~4.6-5.4s): glides smoothly on each tray-icon open, then rests. */
+/* Silky top-to-bottom glass surface glaze wave so the downward river is unmistakable
+   even across translucent or solid cards; drains completely off the bottom edge. */
+.tp-aurora-veil {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46%;
+  min-height: 150px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--tp-aurora-veil-rgb), 0) 0%,
+    rgba(var(--tp-aurora-veil-rgb), calc(var(--tp-aurora-veil-peak, 0.28) * 0.55)) 26%,
+    rgba(var(--tp-aurora-veil-rgb), var(--tp-aurora-veil-peak, 0.28)) 50%,
+    rgba(var(--tp-aurora-veil-rgb), calc(var(--tp-aurora-veil-peak, 0.28) * 0.45)) 76%,
+    rgba(var(--tp-aurora-veil-rgb), 0) 100%
+  );
+  opacity: 0;
+  transform: translate3d(0, -110%, 0);
+}
+
+/* Finite top-to-bottom river flow (~3.6-5.4s): pours down from menu bar icon on click,
+   meanders gently like water, and drains away completely past the bottom edge. */
 .tp-shell.is-aurora-flowing .tp-aurora-blob,
-.tp-shell.is-aurora-flowing .tp-aurora-glow {
+.tp-shell.is-aurora-flowing .tp-aurora-glow,
+.tp-shell.is-aurora-flowing .tp-aurora-veil {
   will-change: transform, opacity;
 }
 
+.tp-shell.is-aurora-flowing .tp-aurora-glow {
+  animation: tpRiverWave 3.6s cubic-bezier(0.22, 0.61, 0.36, 1) 0s 1 forwards;
+}
+
+.tp-shell.is-aurora-flowing .tp-aurora-veil {
+  animation: tpRiverVeil 3.9s cubic-bezier(0.22, 0.61, 0.36, 1) 0.08s 1 forwards;
+}
+
 .tp-shell.is-aurora-flowing .tp-aurora-blob-a {
-  animation: tpAuroraSweepA 4.8s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+  animation: tpRiverStreamA 4.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.05s 1 forwards;
 }
 
 .tp-shell.is-aurora-flowing .tp-aurora-blob-b {
-  animation: tpAuroraSweepB 5.2s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+  animation: tpRiverStreamB 4.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.28s 1 forwards;
 }
 
 .tp-shell.is-aurora-flowing .tp-aurora-blob-c {
-  animation: tpAuroraSweepC 5.4s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
-}
-
-.tp-shell.is-aurora-flowing .tp-aurora-glow {
-  animation: tpAuroraGlowSweep 4.6s cubic-bezier(0.25, 0.8, 0.25, 1) 1 forwards;
+  animation: tpRiverStreamC 4.9s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.52s 1 forwards;
 }
 
 .tp-shell.is-aurora-settled .tp-aurora-blob,
-.tp-shell.is-aurora-settled .tp-aurora-glow {
+.tp-shell.is-aurora-settled .tp-aurora-glow,
+.tp-shell.is-aurora-settled .tp-aurora-veil {
   animation: none;
+  opacity: 0;
   will-change: auto;
 }
 
-@keyframes tpAuroraSweepA {
+@keyframes tpRiverWave {
   0% {
-    transform: translate3d(-26px, -18px, 0) scale(0.94);
-    opacity: 0.48;
+    transform: translate3d(0, -108%, 0) scaleY(0.92);
+    opacity: 0;
   }
-  38% {
-    transform: translate3d(34px, 24px, 0) scale(1.06);
-    opacity: 1;
+  16% {
+    transform: translate3d(0, -30%, 0) scaleY(1.04);
+    opacity: 0.95;
   }
-  74% {
-    transform: translate3d(12px, 10px, 0) scale(1.02);
-    opacity: 0.84;
+  58% {
+    transform: translate3d(0, 78%, 0) scaleY(1.08);
+    opacity: 0.82;
+  }
+  84% {
+    transform: translate3d(0, 156%, 0) scaleY(1.02);
+    opacity: 0.36;
   }
   100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.64;
+    transform: translate3d(0, 210%, 0) scaleY(0.96);
+    opacity: 0;
   }
 }
 
-@keyframes tpAuroraSweepB {
+@keyframes tpRiverVeil {
   0% {
-    transform: translate3d(24px, -12px, 0) scale(0.94);
-    opacity: 0.42;
+    transform: translate3d(0, -108%, 0);
+    opacity: 0;
   }
-  42% {
-    transform: translate3d(-32px, 26px, 0) scale(1.05);
-    opacity: 0.96;
-  }
-  76% {
-    transform: translate3d(-10px, 8px, 0) scale(1.01);
-    opacity: 0.76;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.56;
-  }
-}
-
-@keyframes tpAuroraSweepC {
-  0% {
-    transform: translate3d(-20px, 20px, 0) scale(0.94);
-    opacity: 0.38;
-  }
-  44% {
-    transform: translate3d(26px, -18px, 0) scale(1.05);
+  18% {
+    transform: translate3d(0, -24%, 0);
     opacity: 0.92;
   }
-  78% {
-    transform: translate3d(8px, -6px, 0) scale(1.01);
-    opacity: 0.70;
+  62% {
+    transform: translate3d(0, 96%, 0);
+    opacity: 0.72;
+  }
+  88% {
+    transform: translate3d(0, 178%, 0);
+    opacity: 0.24;
   }
   100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.50;
+    transform: translate3d(0, 230%, 0);
+    opacity: 0;
   }
 }
 
-@keyframes tpAuroraGlowSweep {
+@keyframes tpRiverStreamA {
   0% {
-    transform: translate3d(-14%, -10%, 0);
-    opacity: 0.04;
+    transform: translate3d(-18px, -110%, 0) scale(0.94);
+    opacity: 0;
   }
-  36% {
-    transform: translate3d(6%, 5%, 0);
-    opacity: var(--tp-aurora-glow-peak, 0.20);
+  18% {
+    transform: translate3d(20px, -28%, 0) scale(1.05);
+    opacity: 1;
+  }
+  52% {
+    transform: translate3d(-16px, 42%, 0) scale(1.08);
+    opacity: 0.94;
+  }
+  80% {
+    transform: translate3d(18px, 108%, 0) scale(1.02);
+    opacity: 0.44;
   }
   100% {
-    transform: translate3d(0, 0, 0);
-    opacity: var(--tp-aurora-glow-rest, 0.08);
+    transform: translate3d(-6px, 158%, 0) scale(0.96);
+    opacity: 0;
   }
 }
 
-/* Reduce Transparency: static status tint over solid base, zero motion. */
-html[data-reduce-transparency="true"] .tp-aurora-blob,
-html[data-reduce-transparency="true"] .tp-aurora-glow {
-  animation: none !important;
-  will-change: auto;
+@keyframes tpRiverStreamB {
+  0% {
+    transform: translate3d(20px, -112%, 0) scale(0.94);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(-24px, -24%, 0) scale(1.06);
+    opacity: 0.96;
+  }
+  56% {
+    transform: translate3d(18px, 48%, 0) scale(1.08);
+    opacity: 0.88;
+  }
+  82% {
+    transform: translate3d(-14px, 114%, 0) scale(1.02);
+    opacity: 0.38;
+  }
+  100% {
+    transform: translate3d(10px, 162%, 0) scale(0.96);
+    opacity: 0;
+  }
 }
 
-html[data-reduce-transparency="true"] .tp-aurora-glow {
-  opacity: 0.08;
+@keyframes tpRiverStreamC {
+  0% {
+    transform: translate3d(0, -112%, 0) scale(0.95);
+    opacity: 0;
+  }
+  22% {
+    transform: translate3d(14px, -18%, 0) scale(1.06);
+    opacity: 0.90;
+  }
+  58% {
+    transform: translate3d(-14px, 52%, 0) scale(1.10);
+    opacity: 0.82;
+  }
+  84% {
+    transform: translate3d(10px, 118%, 0) scale(1.02);
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate3d(-4px, 164%, 0) scale(0.96);
+    opacity: 0;
+  }
+}
+
+/* Reduce Transparency: zero opening river motion; card outlines carry the status tone. */
+html[data-reduce-transparency="true"] .tp-aurora-blob,
+html[data-reduce-transparency="true"] .tp-aurora-glow,
+html[data-reduce-transparency="true"] .tp-aurora-veil {
+  animation: none !important;
+  opacity: 0;
+  will-change: auto;
 }
 
 .tp-shell.ready {
@@ -746,39 +867,46 @@ html[data-reduce-transparency="true"] .tp-aurora-glow {
   transition: border-color 220ms ease, box-shadow 220ms ease, background 140ms ease;
 }
 
-/* Functional outline tones: the 1px hairline + soft halo recolor with each section's live status
-   (ok = green, warn = amber, danger = red, info = blue, muted = neutral). */
+/* Functional outline tones: the 1px hairline + soft pastel wash + gentle halo recolor
+   with each section's live status (ok = green, warn = amber, danger = red, info = blue). */
 .tp-glass-card[data-tone] {
   --tp-tone-line: var(--tp-tone-muted);
   --tp-tone-glow: var(--tp-tone-glow-muted);
+  --tp-tone-bg: var(--tp-card-bg);
+  background: var(--tp-tone-bg);
   border-color: var(--tp-tone-line);
   box-shadow: var(--tp-card-inner), var(--tp-card-shadow), 0 0 0 0.5px var(--tp-card-ring),
-    0 0 16px -3px var(--tp-tone-glow);
+    0 0 18px -4px var(--tp-tone-glow);
 }
 
 .tp-glass-card[data-tone="ok"] {
   --tp-tone-line: var(--tp-tone-ok);
   --tp-tone-glow: var(--tp-tone-glow-ok);
+  --tp-tone-bg: var(--tp-tone-card-ok);
 }
 
 .tp-glass-card[data-tone="warn"] {
   --tp-tone-line: var(--tp-tone-warn);
   --tp-tone-glow: var(--tp-tone-glow-warn);
+  --tp-tone-bg: var(--tp-tone-card-warn);
 }
 
 .tp-glass-card[data-tone="danger"] {
   --tp-tone-line: var(--tp-tone-danger);
   --tp-tone-glow: var(--tp-tone-glow-danger);
+  --tp-tone-bg: var(--tp-tone-card-danger);
 }
 
 .tp-glass-card[data-tone="info"] {
   --tp-tone-line: var(--tp-tone-info);
   --tp-tone-glow: var(--tp-tone-glow-info);
+  --tp-tone-bg: var(--tp-tone-card-info);
 }
 
 .tp-glass-card[data-tone="muted"] {
   --tp-tone-line: var(--tp-tone-muted);
   --tp-tone-glow: var(--tp-tone-glow-muted);
+  --tp-tone-bg: var(--tp-tone-card-muted);
 }
 
 /* ---------- Header Deck (Compact Hero KPIs + Radar Card) ---------- */
@@ -799,7 +927,7 @@ html[data-reduce-transparency="true"] .tp-aurora-glow {
 .tp-kpi-tile {
   min-width: 0;
   border-radius: 13px;
-  padding: 6px 9px 6.5px;
+  padding: 5.5px 9.5px 5.5px;
 }
 
 .tp-kpi-tokens {
@@ -818,22 +946,57 @@ html[data-reduce-transparency="true"] .tp-aurora-glow {
 }
 
 .tp-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5.5px;
   font-size: 10.5px;
-  font-weight: 620;
-  color: var(--tp-ink-3);
+  font-weight: 660;
+  color: var(--tp-ink-2);
   line-height: 1.15;
   white-space: nowrap;
 }
 
+.tp-kpi-label::before {
+  content: "";
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--tp-ink-3);
+  box-shadow: 0 0 0 2.5px var(--tp-pill-bg);
+}
+
+.tp-kpi-tile[data-tone="info"] .tp-kpi-label::before {
+  background: var(--tp-accent);
+  box-shadow: 0 0 0 2.5px var(--tp-accent-soft), 0 0 7px var(--tp-tone-glow-info);
+}
+
+.tp-kpi-tile[data-tone="ok"] .tp-kpi-label::before {
+  background: var(--tp-green);
+  box-shadow: 0 0 0 2.5px var(--tp-green-soft), 0 0 7px var(--tp-tone-glow-ok);
+}
+
+.tp-kpi-tile[data-tone="warn"] .tp-kpi-label::before {
+  background: var(--tp-amber);
+  box-shadow: 0 0 0 2.5px var(--tp-amber-soft), 0 0 7px var(--tp-tone-glow-warn);
+}
+
+.tp-kpi-tile[data-tone="danger"] .tp-kpi-label::before {
+  background: var(--tp-red);
+  box-shadow: 0 0 0 2.5px var(--tp-red-soft), 0 0 7px var(--tp-tone-glow-danger);
+}
+
 .tp-kpi-pill {
   font-size: 9.5px;
-  font-weight: 650;
+  font-weight: 680;
   color: var(--tp-ink-2);
-  background: var(--tp-pill-bg);
-  padding: 1px 5.5px;
+  background: var(--tp-float-pill-bg);
+  border: 1px solid var(--tp-accent-border);
+  box-shadow: var(--tp-float-pill-shadow);
+  padding: 1px 6px;
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -845,10 +1008,10 @@ html[data-reduce-transparency="true"] .tp-aurora-glow {
 }
 
 .tp-kpi-val {
-  font-size: 17.5px;
-  font-weight: 760;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
+  font-size: 18px;
+  font-weight: 780;
+  letter-spacing: -0.028em;
+  line-height: 1.06;
   color: var(--tp-ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1081,11 +1244,15 @@ html[data-reduce-transparency="true"] .tp-aurora-glow {
   flex: none;
 }
 
-/* Inline 24h / 48h probability micro-meters */
+/* Inline 24h / 48h probability micro-meters in a soft recessed frosted well */
 .tp-radar-probs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: 12px;
+  padding: 5.5px 8px;
+  border-radius: 10px;
+  background: var(--tp-recessed-bg);
+  border: 1px solid var(--tp-recessed-border);
 }
 
 .tp-prob-meter {
@@ -1238,7 +1405,7 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
 
 .tp-group {
   flex: none;
-  padding: 6px 6px 5px;
+  padding: 7px 7px 7px;
 }
 
 .tp-group-head {
@@ -1246,7 +1413,7 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 5px 5px;
+  padding: 1px 4px 6px;
 }
 
 .tp-group-head-left {
@@ -1322,55 +1489,80 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
   align-items: center;
   gap: 5px;
   font-size: 10.5px;
-  font-weight: 660;
+  font-weight: 680;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  padding: 3px 7px;
+  padding: 3.5px 8px;
   border-radius: 999px;
-  background: var(--tp-pill-bg);
+  background: var(--tp-float-pill-bg);
+  border: 1px solid var(--tp-divider);
+  box-shadow: var(--tp-float-pill-shadow);
   color: var(--tp-ink-2);
   white-space: nowrap;
 }
 
 .tp-group-summary.is-ok {
   background: var(--tp-green-soft);
+  border-color: var(--tp-subcard-ok-border);
   color: var(--tp-green);
 }
 
 .tp-group-summary.is-tight {
   background: var(--tp-amber-soft);
+  border-color: var(--tp-amber-border);
   color: var(--tp-amber-ink);
 }
 
 .tp-group-summary.is-exhausted {
   background: var(--tp-red-soft);
+  border-color: var(--tp-red-border);
   color: var(--tp-red);
 }
 
 .tp-group-body {
   display: flex;
   flex-direction: column;
+  gap: 5px;
 }
 
-/* ---------- Account Row (Paired Micro-Meters, Zero Redundant "Available") ---------- */
+/* ---------- Account Row (Nested Soft-Tinted Frosted Sub-Card) ---------- */
 .tp-row {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 6px;
-  border-radius: 11px;
-  transition: background-color 120ms ease;
+  padding: 7px 8.5px;
+  border-radius: 12px;
+  background: var(--tp-subcard-muted-bg);
+  border: 1px solid var(--tp-subcard-muted-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: background-color 140ms ease, border-color 180ms ease, transform 120ms ease;
 }
 
-.tp-row + .tp-row::before {
-  content: "";
-  position: absolute;
-  left: 20px;
-  right: 8px;
-  top: 0;
-  height: 1px;
-  background: var(--tp-divider);
+html[data-theme="dark"] .tp-row {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.tp-row[data-account-status="ok"] {
+  background: var(--tp-subcard-ok-bg);
+  border-color: var(--tp-subcard-ok-border);
+}
+
+.tp-row[data-account-status="tight"],
+.tp-row[data-account-status="needs_login"] {
+  background: var(--tp-subcard-warn-bg);
+  border-color: var(--tp-subcard-warn-border);
+}
+
+.tp-row[data-account-status="exhausted"],
+.tp-row[data-account-status="error"] {
+  background: var(--tp-subcard-danger-bg);
+  border-color: var(--tp-subcard-danger-border);
+}
+
+.tp-row[data-account-status="refreshing"] {
+  background: var(--tp-subcard-info-bg);
+  border-color: var(--tp-subcard-info-border);
 }
 
 .tp-row:hover {
@@ -1378,7 +1570,7 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
 }
 
 .tp-row.is-disabled {
-  opacity: 0.56;
+  opacity: 0.58;
 }
 
 .tp-row-main {
@@ -1392,7 +1584,7 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
 .tp-row-title {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: 7.5px;
   min-width: 0;
 }
 
@@ -1406,10 +1598,11 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
   row-gap: 2px;
 }
 
+/* Luminous ringed status dots echoing crisp telemetry indicator nodes */
 .tp-status-dot {
-  width: 7px;
-  height: 7px;
-  margin-top: 5px;
+  width: 7.5px;
+  height: 7.5px;
+  margin-top: 4.5px;
   border-radius: 50%;
   flex: none;
   background: var(--tp-ink-3);
@@ -1417,28 +1610,28 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
 
 .tp-status-dot.is-ok {
   background: var(--tp-green);
-  box-shadow: 0 0 0 2.5px var(--tp-green-soft);
+  box-shadow: 0 0 0 3px var(--tp-green-soft), 0 0 8px var(--tp-tone-glow-ok);
 }
 
 .tp-status-dot.is-tight {
   background: var(--tp-amber);
-  box-shadow: 0 0 0 2.5px var(--tp-amber-soft);
+  box-shadow: 0 0 0 3px var(--tp-amber-soft), 0 0 8px var(--tp-tone-glow-warn);
 }
 
 .tp-status-dot.is-exhausted,
 .tp-status-dot.is-error {
   background: var(--tp-red);
-  box-shadow: 0 0 0 2.5px var(--tp-red-soft);
+  box-shadow: 0 0 0 3px var(--tp-red-soft), 0 0 8px var(--tp-tone-glow-danger);
 }
 
 .tp-status-dot.is-needs-login {
   background: var(--tp-amber);
-  box-shadow: 0 0 0 2.5px var(--tp-amber-soft);
+  box-shadow: 0 0 0 3px var(--tp-amber-soft), 0 0 8px var(--tp-tone-glow-warn);
 }
 
 .tp-status-dot.is-refreshing {
   background: var(--tp-accent);
-  box-shadow: 0 0 0 2.5px var(--tp-accent-soft);
+  box-shadow: 0 0 0 3px var(--tp-accent-soft), 0 0 8px var(--tp-tone-glow-info);
   animation: tpPulse 1.1s ease-in-out infinite;
 }
 
@@ -1576,9 +1769,9 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
   flex: none;
   width: 38px;
   text-align: right;
-  font-size: 12px;
-  font-weight: 740;
-  letter-spacing: -0.015em;
+  font-size: 12.5px;
+  font-weight: 770;
+  letter-spacing: -0.02em;
   color: var(--tp-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -1598,7 +1791,7 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
 
 .tp-meter-bar {
   width: 100%;
-  height: 4.5px;
+  height: 4px;
   border-radius: 999px;
   background: var(--tp-track);
   box-shadow: var(--tp-track-inner);
@@ -1610,20 +1803,24 @@ html[data-panel-height="auto"] .tp-shell.has-radar .tp-list {
   height: 100%;
   border-radius: 999px;
   background: var(--tp-green-bar);
+  box-shadow: 0 0 6px var(--tp-tone-glow-ok);
   transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tp-meter-fill.is-tight {
   background: var(--tp-amber-bar);
+  box-shadow: 0 0 6px var(--tp-tone-glow-warn);
 }
 
 .tp-meter-fill.is-exhausted {
   background: var(--tp-red-bar);
+  box-shadow: none;
 }
 
 .tp-meter-fill.is-disabled,
 .tp-meter-fill.is-refreshing {
   background: var(--tp-ink-3);
+  box-shadow: none;
 }
 
 .tp-row-balance {
@@ -1867,8 +2064,15 @@ html[data-theme="dark"] .tp-theme-btn .tp-icon-moon {
   .tp-radar-dot,
   .tp-round-btn svg,
   .tp-aurora-blob,
-  .tp-aurora-glow {
+  .tp-aurora-glow,
+  .tp-aurora-veil {
     animation: none !important;
+  }
+
+  .tp-aurora-blob,
+  .tp-aurora-glow,
+  .tp-aurora-veil {
+    opacity: 0 !important;
   }
 
   .tp-meter-fill,

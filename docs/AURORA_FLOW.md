@@ -1,49 +1,34 @@
 # Aurora Flow (流光氛围)
 
-An optional, compositor-only ambient light field behind FrostGauge's Liquid Glass surfaces — rendered in both the main window (calm continuous natural light) and the menu bar / taskbar tray flyout (status-themed opening flow for the first few seconds after each click).
+An optional, compositor-only ambient light field behind FrostGauge's Liquid Glass surfaces — rendered in both the main window (vivid flowing natural light) and the menu bar / taskbar tray flyout (status-themed top-to-bottom river flow for the first few seconds after each click).
 
-## Main Window — Calm Natural Light Field
+## Main Window — Vivid Flowing Light Field
 
-Rebuilt from the legacy 5-blob + rotating ribbon sheen implementation into a subdued 1-main + 2-supporting light field designed to feel like natural light through frosted glass:
+- **1 main + 2 supporting luminous currents** (`ui/aurora.css`, `ui/index.html`):
+  - **A (main, top-left)**: light `74,132,248 / 0.78`, dark `56,118,244 / 0.72` — `24s` linear circular sweep (`~11vmax` radius), `11s` opacity breath (`0.78–1`).
+  - **B (supporting, top-right)**: light `132,108,242 / 0.62`, dark `108,86,224 / 0.58` — `31s` counter-clockwise linear circular sweep (`~11vmax` radius), `14s` opacity breath (`0.78–1`).
+  - **C (glacier accent, bottom)**: light `56,192,232 / 0.50`, dark `44,178,214 / 0.46` — `39s` linear circular sweep (`~9.5vmax` radius), `17s` opacity breath (`0.78–1`).
+  - Smooth 6-stop radial falloff (`1 / 0.86 / 0.54 / 0.24 / 0.07 / 0`).
+- **Flowing silk ribbon sheen** (`.aurora-sheen`): diagonal glacier light band gliding continuously from top-left to bottom-right (`auroraSheenFlow`, `14s linear infinite`, `0.14–0.44` opacity).
+- **Static halftone grain** (`ui/aurora-particles.js` + `.aurora-particle-layer`): one pre-rendered halftone bitmap painted once on load/resize/theme change; static at `0.34` opacity to keep gradients smooth without banding.
+- **Balanced center mask & crystalline cards**: elliptical mask (`0.58 / 0.80 / 1` light, `0.56 / 0.78 / 0.96 / 1` dark) paired with `160deg` frosted glass cards lets the flowing light read clearly while keeping text contrast high.
 
-- **1 main + 2 supporting blobs** (`ui/aurora.css`, `ui/index.html`):
-  - **A (main, top-left)**: light `96,140,235 / 0.50`, dark `58,98,200 / 0.42` — `64s` linear circular orbit (`5vmax` radius via offset `transform-origin`), `23s` opacity breath (`0.86–1`).
-  - **B (supporting, top-right)**: light `142,128,228 / 0.34`, dark `84,78,176 / 0.30` — `83s` counter-clockwise linear circular orbit (`5vmax` radius), `31s` opacity breath (`0.86–1`).
-  - **C (warm support, bottom)**: light `226,170,190 / 0.22`, dark `150,84,120 / 0.20` — `101s` linear circular orbit (`4vmax` radius), `37s` opacity breath (`0.86–1`).
-  - Smooth 6-stop radial falloff at `0% / 20% / 40% / 60% / 80% / 100%` (`1 / 0.82 / 0.45 / 0.17 / 0.04 / 0` of peak).
-  - Blobs D & E, `auroraDrift*`, `auroraSpin`, and duplicate light overrides in `ui/glass-refine.css` are removed.
-- **Top-left directional sheen** (`.aurora-sheen`): single-color radial soft light (`255,255,255` light / `176,200,255` dark), no rotation, breathing gently between `0.10` and `0.20` over `53s`.
-- **Static halftone grain** (`ui/aurora-particles.js` + `.aurora-particle-layer`): one pre-rendered halftone bitmap painted once on load/resize/theme change; motion (`auroraFieldA`) removed, opacity fixed at `0.30` purely as fine texture to prevent gradient banding.
-- **Calm center mask**: elliptical mask keeps central text and charts crisp (`0.40 / 0.68 / 1` light, `0.40 / 0.66 / 0.95` dark).
-- **Near-neutral solid backdrop & directional glass**: when Aurora is on and Frosted Glass is off, a near-neutral linear gradient (`#e6ebf8 → #ebe8f6 → #e6eef8` light, `#0b101b → #0e0f1d → #0a111c` dark) replaces the static colored blobs; card and sidebar gradients lean `160deg` toward the top-left main light. Turning Aurora off restores the static glacier backdrop untouched.
+## Tray Flyout — Top-to-Bottom River Opening Flow & Nested Tinted Cards
 
-## Tray Flyout — Status-Themed Opening Flow
+Implemented in `ui/tray-panel.html`, `ui/tray-panel.css`, and `ui/tray-panel.js`:
 
-Added to `ui/tray-panel.html`, `ui/tray-panel.css`, and `ui/tray-panel.js`:
-
-- **Opening-only motion**: each time the user clicks the menu bar / taskbar icon to open the flyout (`TrayPanelPayload.seq` increments in `show_tray_panel`), 3 status-tinted soft radial blobs and a top-left glow glide smoothly across the flyout backdrop for ~`4.6–5.4s` (`animation-iteration-count: 1; forwards`), then settle cleanly at ~`5.5s` into a quiet static resting halo with `animation: none` and `will-change: auto` (zero ongoing CPU/GPU cost while open).
-- **No replay on background refresh**: live data refreshes pushed while the flyout is already open keep the same `seq`, updating the status color tone seamlessly without restarting the opening sweep.
-- **Status-linked color themes** (`data-aurora-tone` on `#tp-shell`):
-  - `danger` (crimson / coral-rose warning flow): any enabled account is exhausted (`0%`) or in sync error, or Radar reports an active incident.
-  - `warn` (warm amber / honey caution flow): any enabled account has low quota (`≤15%`) or needs login, or Radar reports active service issues.
-  - `ok` (fresh emerald / glacier-teal healthy flow): enabled accounts are healthy with no warnings or errors.
-  - `info` (crisp sky-blue flow): accounts are actively syncing, or Radar highlights a reset/release announcement with no enabled accounts.
-  - `neutral` (calm ice-blue / soft lavender matching the main window): empty pool or idle accounts.
+- **Top-to-bottom river choreography**: each time the user clicks the menu bar / taskbar icon (`TrayPanelPayload.seq` increments), a multi-layer status-colored river of light (leading waterfall wave `.tp-aurora-glow`, 3 meandering vertical currents `.tp-aurora-blob-{a,b,c}`, and a silky glass-surface glaze `.tp-aurora-veil`) pours in from the top edge, meanders down through the flyout for ~`3.6–5.4s`, and drains completely off the bottom edge (`opacity: 0`). At `5.6s`, `#tp-shell` transitions to `.is-aurora-settled` with `animation: none` and `will-change: auto` (zero idle motion cost).
+- **No replay on background refresh**: live data refreshes on the same `seq` recolor smoothly without replaying the river.
+- **Status-linked river palettes** (`data-aurora-tone` on `#tp-shell`):
+  - `danger` (vivid crimson / coral-orange warning river): exhausted (`0%`), sync error, or Radar incident.
+  - `warn` (rich amber / golden caution river): low quota (`≤15%`), needs login, or Radar issue.
+  - `ok` (luminous emerald / sky-aqua healthy river): healthy active accounts.
+  - `info` (vibrant sapphire / glacier-cyan river): syncing or Radar announcement without active accounts.
+  - `neutral` (glacier-blue / soft violet river): empty pool or idle accounts.
+- **Nested pastel-tinted telemetry cards**: KPI tiles carry glowing status dots and floating pills, Radar probability meters sit inside a recessed frosted well, and account rows render as soft status-tinted nested sub-cards with luminous ringed status dots and sleek 4px rounded progress bars.
 
 ## Controls & Fallbacks
 
-- **Global toggle**: **Settings → General → Appearance → Aurora Flow** (`AppSettings.aurora_enabled`, default `true`), persisted via `update_settings`, mirrored to `localStorage` (`frostgauge.aurora`), propagated in `TrayPanelPayload.aurora_enabled`, and applied before first paint in `ui/theme-init.js` for both main and tray flyout windows (alert toasts stay excluded).
+- **Global toggle**: **Settings → General → Appearance → Aurora Flow** (`AppSettings.aurora_enabled`, default `true`), persisted via `update_settings`, mirrored to `localStorage` (`frostgauge.aurora`), propagated in `TrayPanelPayload.aurora_enabled`, and applied before first paint in `ui/theme-init.js`.
 - **Window inactive pause** (main window): `html[data-window-inactive="true"]` pauses all main-window aurora animations.
-- **`prefers-reduced-motion: reduce`**: disables motion in both main window (static sheen `0.15`, blobs `0.92`) and tray flyout (static settled status tint).
-- **Reduce Transparency** (`prefers-reduced-transparency: reduce` / `data-reduce-transparency="true"`): disables motion in both main window (static sheen `0.12`, blobs `0.80`) and tray flyout (static settled status tint over solid glass).
-
-## Files
-
-- `ui/aurora.css` — main-window 3-blob calm light field, near-neutral solid backdrop, fallbacks
-- `ui/glass-refine.css` — `160deg` card/sidebar glass gradients; duplicate light-mode aurora overrides removed
-- `ui/index.html` — `#aurora-stage` markup (3 blobs, sheen, `#aurora-particles`)
-- `ui/aurora-particles.js` — pre-rendered single-layer halftone texture (unchanged)
-- `ui/tray-panel.html`, `ui/tray-panel.css`, `ui/tray-panel.js` — status-themed opening aurora layer (`#tp-aurora`) and `seq`-driven opening trigger
-- `ui/theme-init.js` — early `data-aurora` initialization for main + tray flyout windows
-- `src-tauri/src/tray_panel.rs`, `src-tauri/src/lib.rs` — `TrayPanelPayload.aurora_enabled` propagation
-- `tests/e2e/e2e.spec.mjs` — main-window and tray-flyout Aurora Flow E2E tests
+- **`prefers-reduced-motion: reduce` & Reduce Transparency**: disables all animations in both windows (main window keeps calm static sheen `0.18` / `0.14`; tray flyout clears the river layers to `opacity: 0` while keeping status card outlines).

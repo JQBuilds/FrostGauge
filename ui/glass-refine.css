@@ -31,13 +31,13 @@ html[data-theme="light"] {
   --tone-glow-info: rgba(37, 99, 235, 0.15);
   --tone-glow-neutral: rgba(30, 64, 120, 0.08);
 
-  --glass-card-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.54) 100%);
-  --glass-card-bg-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.66) 100%);
+  --glass-card-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.70) 0%, rgba(255, 255, 255, 0.48) 100%);
+  --glass-card-bg-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.62) 100%);
   --glass-card-border: rgba(255, 255, 255, 0.88);
   --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.30);
   --glass-shadow: 0 10px 26px rgba(30, 64, 120, 0.12);
   --glass-shadow-soft: 0 6px 16px rgba(30, 64, 120, 0.09);
-  --glass-sidebar-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.46) 100%);
+  --glass-sidebar-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.40) 100%);
   --glass-track: rgba(255, 255, 255, 0.46);
   --glass-track-border: rgba(255, 255, 255, 0.64);
   --glass-item-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.40) 100%);

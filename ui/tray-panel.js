@@ -180,7 +180,7 @@
   let refreshBusyUntil = 0;
   let lastOpenedSeq = null;
   let auroraSettleTimer = 0;
-  const TRAY_AURORA_FLOW_MS = 5500;
+  const TRAY_AURORA_FLOW_MS = 5600;
 
   function escapeHtml(raw) {
     return String(raw ?? "")

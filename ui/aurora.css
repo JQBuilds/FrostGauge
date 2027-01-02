@@ -9,26 +9,26 @@
    assets, no per-card animation).
    ============================================================================ */
 
-/* Light defaults; dark overrides below. A = main, B = supporting, C = warm. */
+/* Light defaults; dark overrides below. A = main, B = supporting, C = glacier accent. */
 :root,
 html[data-theme="light"] {
-  --aurora-a-rgb: 96, 140, 235;
-  --aurora-a-peak: 0.50;
-  --aurora-b-rgb: 142, 128, 228;
-  --aurora-b-peak: 0.34;
-  --aurora-c-rgb: 226, 170, 190;
-  --aurora-c-peak: 0.22;
-  --aurora-sheen-rgb: 255, 255, 255;
+  --aurora-a-rgb: 74, 132, 248;
+  --aurora-a-peak: 0.78;
+  --aurora-b-rgb: 132, 108, 242;
+  --aurora-b-peak: 0.62;
+  --aurora-c-rgb: 56, 192, 232;
+  --aurora-c-peak: 0.50;
+  --aurora-sheen-rgb: 120, 178, 255;
 }
 
 html[data-theme="dark"] {
-  --aurora-a-rgb: 58, 98, 200;
-  --aurora-a-peak: 0.42;
-  --aurora-b-rgb: 84, 78, 176;
-  --aurora-b-peak: 0.30;
-  --aurora-c-rgb: 150, 84, 120;
-  --aurora-c-peak: 0.20;
-  --aurora-sheen-rgb: 176, 200, 255;
+  --aurora-a-rgb: 56, 118, 244;
+  --aurora-a-peak: 0.72;
+  --aurora-b-rgb: 108, 86, 224;
+  --aurora-b-peak: 0.58;
+  --aurora-c-rgb: 44, 178, 214;
+  --aurora-c-peak: 0.46;
+  --aurora-sheen-rgb: 136, 196, 255;
 }
 
 .shell {
@@ -44,14 +44,14 @@ html[data-theme="dark"] {
   pointer-events: none;
   opacity: 0;
   transition: opacity 420ms ease;
-  /* Keep the center calmer for text/data and let the grainy light pool at the edges & bottom. */
-  -webkit-mask-image: radial-gradient(ellipse 94% 90% at 50% 50%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.68) 50%, #000 100%);
-  mask-image: radial-gradient(ellipse 94% 90% at 50% 50%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.68) 50%, #000 100%);
+  /* Keep the center readable while letting vivid light shine clearly through the glass cards. */
+  -webkit-mask-image: radial-gradient(ellipse 96% 92% at 50% 50%, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.80) 50%, #000 100%);
+  mask-image: radial-gradient(ellipse 96% 92% at 50% 50%, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.80) 50%, #000 100%);
 }
 
 html[data-theme="dark"] .aurora-stage {
-  -webkit-mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.66) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
-  mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.66) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 84% at 50% 52%, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.78) 46%, rgba(0, 0, 0, 0.96) 80%, #000 100%);
+  mask-image: radial-gradient(ellipse 90% 84% at 50% 52%, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.78) 46%, rgba(0, 0, 0, 0.96) 80%, #000 100%);
 }
 
 html[data-aurora="on"] .aurora-stage {
@@ -75,7 +75,7 @@ html[data-aurora="on"] .aurora-stage {
   height: 140%;
   display: block;
   transform-origin: 50% 50%;
-  opacity: 0.30;
+  opacity: 0.34;
   pointer-events: none;
 }
 
@@ -106,11 +106,11 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   background-image: none;
 }
 
-/* ---------- Blobs: 1 main + 2 supporting soft light fields ---------- */
+/* ---------- Blobs: 1 main + 2 supporting luminous light currents ---------- */
 .aurora-blob {
   position: absolute;
-  width: 74vmax;
-  height: 74vmax;
+  width: 82vmax;
+  height: 82vmax;
   border-radius: 50%;
   will-change: transform, opacity;
   animation-timing-function: linear, ease-in-out;
@@ -119,78 +119,79 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   animation-play-state: running;
 }
 
-/* Main light, top-left: 64s circular drift, 23s opacity breath. */
+/* Main light, top-left: 24s circular sweep (~11vmax radius), 11s breath. */
 .aurora-blob-a {
-  top: -34vmax;
+  top: -32vmax;
   left: -24vmax;
-  transform-origin: calc(50% + 4vmax) calc(50% + 3vmax);
+  transform-origin: calc(50% + 9vmax) calc(50% + 6.5vmax);
   background: radial-gradient(
     closest-side,
     rgba(var(--aurora-a-rgb), var(--aurora-a-peak)) 0%,
-    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.82)) 20%,
-    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.45)) 40%,
-    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.17)) 60%,
-    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.04)) 80%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.86)) 20%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.54)) 42%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.24)) 64%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.07)) 84%,
     rgba(var(--aurora-a-rgb), 0) 100%
   );
   animation-name: auroraOrbit, auroraBreathe;
-  animation-duration: 64s, 23s;
-  animation-delay: 0s, -4s;
+  animation-duration: 24s, 11s;
+  animation-delay: 0s, -2s;
 }
 
-/* Supporting light, top-right: 83s counter-clockwise drift, 31s breath. */
+/* Supporting light, top-right: 31s counter-clockwise sweep (~11vmax radius), 14s breath. */
 .aurora-blob-b {
-  top: -32vmax;
+  top: -30vmax;
   right: -28vmax;
-  transform-origin: calc(50% - 4vmax) calc(50% + 3vmax);
+  transform-origin: calc(50% - 9vmax) calc(50% + 6.5vmax);
   background: radial-gradient(
     closest-side,
     rgba(var(--aurora-b-rgb), var(--aurora-b-peak)) 0%,
-    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.82)) 20%,
-    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.45)) 40%,
-    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.17)) 60%,
-    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.04)) 80%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.86)) 20%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.54)) 42%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.24)) 64%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.07)) 84%,
     rgba(var(--aurora-b-rgb), 0) 100%
   );
   animation-name: auroraOrbit, auroraBreathe;
-  animation-duration: 83s, 31s;
-  animation-delay: -21s, -13s;
+  animation-duration: 31s, 14s;
+  animation-delay: -9s, -6s;
   animation-direction: reverse, alternate;
 }
 
-/* Warm support, bottom-left: 101s drift, 37s breath. */
+/* Glacier accent, bottom-left: 39s sweep (~9.5vmax radius), 17s breath. */
 .aurora-blob-c {
-  bottom: -40vmax;
-  left: 4%;
-  transform-origin: calc(50% + 3.2vmax) calc(50% - 2.4vmax);
+  bottom: -38vmax;
+  left: 2%;
+  transform-origin: calc(50% + 7.5vmax) calc(50% - 6vmax);
   background: radial-gradient(
     closest-side,
     rgba(var(--aurora-c-rgb), var(--aurora-c-peak)) 0%,
-    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.82)) 20%,
-    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.45)) 40%,
-    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.17)) 60%,
-    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.04)) 80%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.86)) 20%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.54)) 42%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.24)) 64%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.07)) 84%,
     rgba(var(--aurora-c-rgb), 0) 100%
   );
   animation-name: auroraOrbit, auroraBreathe;
-  animation-duration: 101s, 37s;
-  animation-delay: -43s, -20s;
+  animation-duration: 39s, 17s;
+  animation-delay: -18s, -9s;
 }
 
-/* Single-color soft sheen from the top-left; never rotates, only breathes. */
+/* Directional silk sheen flowing smoothly from top-left toward bottom-right. */
 .aurora-sheen {
   position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    ellipse 78% 72% at 14% 8%,
-    rgba(var(--aurora-sheen-rgb), 1) 0%,
-    rgba(var(--aurora-sheen-rgb), 0.62) 26%,
-    rgba(var(--aurora-sheen-rgb), 0.24) 54%,
-    rgba(var(--aurora-sheen-rgb), 0) 82%
+  inset: -45% -35%;
+  background: linear-gradient(
+    138deg,
+    rgba(var(--aurora-sheen-rgb), 0) 14%,
+    rgba(var(--aurora-sheen-rgb), 0.22) 34%,
+    rgba(var(--aurora-sheen-rgb), 0.52) 50%,
+    rgba(var(--aurora-sheen-rgb), 0.22) 66%,
+    rgba(var(--aurora-sheen-rgb), 0) 86%
   );
-  opacity: 0.10;
-  will-change: opacity;
-  animation: auroraSheenBreathe 53s ease-in-out infinite alternate;
+  opacity: 0.32;
+  will-change: transform, opacity;
+  animation: auroraSheenFlow 14s linear infinite;
   animation-play-state: running;
 }
 
@@ -207,19 +208,29 @@ html[data-aurora="on"][data-frosted="on"] .shell {
 
 @keyframes auroraBreathe {
   from {
-    opacity: 0.86;
+    opacity: 0.78;
   }
   to {
     opacity: 1;
   }
 }
 
-@keyframes auroraSheenBreathe {
-  from {
-    opacity: 0.10;
+@keyframes auroraSheenFlow {
+  0% {
+    transform: translate3d(-24%, -22%, 0);
+    opacity: 0.14;
   }
-  to {
-    opacity: 0.20;
+  32% {
+    transform: translate3d(-4%, -4%, 0);
+    opacity: 0.44;
+  }
+  68% {
+    transform: translate3d(12%, 12%, 0);
+    opacity: 0.38;
+  }
+  100% {
+    transform: translate3d(26%, 24%, 0);
+    opacity: 0.14;
   }
 }
 
@@ -236,10 +247,11 @@ html[data-window-inactive="true"] .aurora-sheen {
     animation: none;
   }
   .aurora-blob {
-    opacity: 0.92;
+    opacity: 0.90;
   }
   .aurora-sheen {
-    opacity: 0.15;
+    transform: none;
+    opacity: 0.18;
   }
 }
 
@@ -251,9 +263,10 @@ html[data-reduce-transparency="true"] .aurora-particle-layer {
 }
 
 html[data-reduce-transparency="true"] .aurora-blob {
-  opacity: 0.8;
+  opacity: 0.78;
 }
 
 html[data-reduce-transparency="true"] .aurora-sheen {
-  opacity: 0.12;
+  transform: none;
+  opacity: 0.14;
 }

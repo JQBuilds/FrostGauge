@@ -5173,42 +5173,42 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           opacity: parseFloat(cs.opacity),
         };
       });
-      // Constant-speed circular orbit (linear) + independent gentle opacity breath across A/B/C.
+      // Constant-speed circular orbit (linear) + independent opacity breath across A/B/C.
       assert.equal(blobAnim.name, "auroraOrbit, auroraBreathe");
-      assert.equal(blobAnim.duration, "64s, 23s");
+      assert.equal(blobAnim.duration, "24s, 11s");
       assert.equal(blobAnim.timing, "linear, ease-in-out");
       assert.ok(
-        blobAnim.opacity >= 0.85 && blobAnim.opacity <= 1,
-        `expected gentle aurora blob breathing, got ${blobAnim.opacity}`,
+        blobAnim.opacity >= 0.77 && blobAnim.opacity <= 1,
+        `expected luminous aurora blob breathing, got ${blobAnim.opacity}`,
       );
       const blobB = await page.$eval(".aurora-blob-b", (el) => {
         const cs = getComputedStyle(el);
         return { name: cs.animationName, duration: cs.animationDuration, direction: cs.animationDirection };
       });
       assert.equal(blobB.name, "auroraOrbit, auroraBreathe");
-      assert.equal(blobB.duration, "83s, 31s");
+      assert.equal(blobB.duration, "31s, 14s");
       assert.equal(blobB.direction, "reverse, alternate");
       const blobC = await page.$eval(".aurora-blob-c", (el) => {
         const cs = getComputedStyle(el);
         return { name: cs.animationName, duration: cs.animationDuration, direction: cs.animationDirection };
       });
       assert.equal(blobC.name, "auroraOrbit, auroraBreathe");
-      assert.equal(blobC.duration, "101s, 37s");
+      assert.equal(blobC.duration, "39s, 17s");
       assert.equal(blobC.direction, "normal, alternate");
       const sheenAnim = await page.$eval(".aurora-sheen", (el) => {
         const cs = getComputedStyle(el);
         return { name: cs.animationName, duration: cs.animationDuration, opacity: parseFloat(cs.opacity) };
       });
-      assert.equal(sheenAnim.name, "auroraSheenBreathe");
-      assert.equal(sheenAnim.duration, "53s");
+      assert.equal(sheenAnim.name, "auroraSheenFlow");
+      assert.equal(sheenAnim.duration, "14s");
       assert.ok(
-        sheenAnim.opacity >= 0.09 && sheenAnim.opacity <= 0.21,
-        `expected subtle sheen opacity, got ${sheenAnim.opacity}`,
+        sheenAnim.opacity >= 0.13 && sheenAnim.opacity <= 0.46,
+        `expected active flowing sheen opacity, got ${sheenAnim.opacity}`,
       );
       // Light-mode token defaults drive the blob gradients and near-neutral solid base.
       assert.equal(
         await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--aurora-a-peak").trim()),
-        "0.50",
+        "0.78",
       );
       const lightSolidBg = await page.evaluate(() => getComputedStyle(document.body).backgroundImage);
       assert.ok(
@@ -5236,8 +5236,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       });
       assert.equal(layerStyle.animation, "none");
       assert.ok(
-        Math.abs(layerStyle.opacity - 0.3) < 0.02,
-        `expected static particle opacity 0.30, got ${layerStyle.opacity}`,
+        Math.abs(layerStyle.opacity - 0.34) < 0.02,
+        `expected static particle opacity 0.34, got ${layerStyle.opacity}`,
       );
       assert.equal(await page.$$eval(".aurora-particle-layer", (els) => els.length), 1);
 
@@ -5275,8 +5275,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
       const reducedMotionSheen = await page.$eval(".aurora-sheen", (el) => parseFloat(getComputedStyle(el).opacity));
       assert.ok(
-        Math.abs(reducedMotionSheen - 0.15) < 0.01,
-        `expected static reduced-motion sheen at 0.15, got ${reducedMotionSheen}`,
+        Math.abs(reducedMotionSheen - 0.18) < 0.01,
+        `expected static reduced-motion sheen at 0.18, got ${reducedMotionSheen}`,
       );
       await page.emulateMedia({ reducedMotion: "no-preference" });
 
@@ -5314,10 +5314,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           bg: getComputedStyle(document.body).backgroundImage,
         };
       });
-      assert.equal(darkTokens.aRgb, "58, 98, 200");
-      assert.equal(darkTokens.aPeak, "0.42");
-      assert.equal(darkTokens.bPeak, "0.30");
-      assert.equal(darkTokens.cPeak, "0.20");
+      assert.equal(darkTokens.aRgb, "56, 118, 244");
+      assert.equal(darkTokens.aPeak, "0.72");
+      assert.equal(darkTokens.bPeak, "0.58");
+      assert.equal(darkTokens.cPeak, "0.46");
       assert.ok(
         darkTokens.bg.includes("rgb(11, 16, 27)") && !darkTokens.bg.includes("radial-gradient"),
         `expected dark near-neutral solid base #0b101b, got ${darkTokens.bg}`,
@@ -5346,8 +5346,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       );
       const reducedSheen = await reduced.page.$eval(".aurora-sheen", (el) => parseFloat(getComputedStyle(el).opacity));
       assert.ok(
-        Math.abs(reducedSheen - 0.12) < 0.01,
-        `expected static reduce-transparency sheen at 0.12, got ${reducedSheen}`,
+        Math.abs(reducedSheen - 0.14) < 0.01,
+        `expected static reduce-transparency sheen at 0.14, got ${reducedSheen}`,
       );
       assert.deepEqual(reduced.errors, []);
     } finally {
@@ -5432,15 +5432,17 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     });
     try {
       await page.waitForSelector("#tp-shell.ready");
-      // Exhausted account drives danger warning aurora and starts the finite opening flow.
+      // Exhausted account drives danger warning top-to-bottom river flow on open.
       const openState = await page.evaluate(() => {
         const shell = document.getElementById("tp-shell");
         const blobA = document.querySelector(".tp-aurora-blob-a");
         const glow = document.querySelector(".tp-aurora-glow");
+        const veil = document.querySelector(".tp-aurora-veil");
         const caustics = document.querySelector(".tp-caustics");
         const shellCs = getComputedStyle(shell);
         const blobCs = getComputedStyle(blobA);
         const glowCs = getComputedStyle(glow);
+        const veilCs = getComputedStyle(veil);
         return {
           aurora: document.documentElement.dataset.aurora,
           tone: shell.dataset.auroraTone,
@@ -5452,7 +5454,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           blobAnimDuration: blobCs.animationDuration,
           blobAnimIter: blobCs.animationIterationCount,
           glowAnimName: glowCs.animationName,
+          veilAnimName: veilCs.animationName,
           causticsDisplay: getComputedStyle(caustics).display,
+          dangerRowBorder: getComputedStyle(document.querySelector('.tp-row[data-account-status="exhausted"]')).borderTopColor,
+          okRowBorder: getComputedStyle(document.querySelector('.tp-row[data-account-status="ok"]')).borderTopColor,
         };
       });
       assert.equal(openState.aurora, "on");
@@ -5460,32 +5465,45 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(openState.state, "flowing");
       assert.equal(openState.flowing, true);
       assert.equal(openState.blobCount, 3);
-      assert.equal(openState.aRgb, "228, 68, 76");
-      assert.equal(openState.blobAnimName, "tpAuroraSweepA");
-      assert.equal(openState.blobAnimDuration, "4.8s");
+      assert.equal(openState.aRgb, "239, 54, 68");
+      assert.equal(openState.blobAnimName, "tpRiverStreamA");
+      assert.equal(openState.blobAnimDuration, "4.2s");
       assert.equal(openState.blobAnimIter, "1");
-      assert.equal(openState.glowAnimName, "tpAuroraGlowSweep");
+      assert.equal(openState.glowAnimName, "tpRiverWave");
+      assert.equal(openState.veilAnimName, "tpRiverVeil");
       assert.equal(openState.causticsDisplay, "none");
+      assert.notEqual(openState.dangerRowBorder, openState.okRowBorder);
 
-      // After the ~5.5s opening flow finishes, the flyout settles with zero running animations.
+      // After the ~5.6s river flow drains out the bottom, the flyout settles with zero animation & opacity 0.
       await page.waitForFunction(
         () => document.getElementById("tp-shell")?.dataset.auroraState === "settled",
         null,
-        { timeout: 7500 },
+        { timeout: 7800 },
       );
       const settledState = await page.evaluate(() => {
         const shell = document.getElementById("tp-shell");
+        const blobCs = getComputedStyle(document.querySelector(".tp-aurora-blob-a"));
+        const glowCs = getComputedStyle(document.querySelector(".tp-aurora-glow"));
+        const veilCs = getComputedStyle(document.querySelector(".tp-aurora-veil"));
         return {
           flowing: shell.classList.contains("is-aurora-flowing"),
           settled: shell.classList.contains("is-aurora-settled"),
-          blobAnim: getComputedStyle(document.querySelector(".tp-aurora-blob-a")).animationName,
-          glowAnim: getComputedStyle(document.querySelector(".tp-aurora-glow")).animationName,
+          blobAnim: blobCs.animationName,
+          blobOpacity: parseFloat(blobCs.opacity),
+          glowAnim: glowCs.animationName,
+          glowOpacity: parseFloat(glowCs.opacity),
+          veilAnim: veilCs.animationName,
+          veilOpacity: parseFloat(veilCs.opacity),
         };
       });
       assert.equal(settledState.flowing, false);
       assert.equal(settledState.settled, true);
       assert.equal(settledState.blobAnim, "none");
+      assert.equal(settledState.blobOpacity, 0);
       assert.equal(settledState.glowAnim, "none");
+      assert.equal(settledState.glowOpacity, 0);
+      assert.equal(settledState.veilAnim, "none");
+      assert.equal(settledState.veilOpacity, 0);
 
       // Background data update on the same open seq switches theme color (ok) without re-triggering motion.
       await page.evaluate((p) => window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__(p), makePayload(1, [healthyAcc]));
@@ -5500,10 +5518,10 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       });
       assert.equal(sameSeq.tone, "ok");
       assert.equal(sameSeq.state, "settled");
-      assert.equal(sameSeq.aRgb, "34, 184, 122");
+      assert.equal(sameSeq.aRgb, "16, 185, 129");
       assert.equal(sameSeq.blobAnim, "none");
 
-      // Next tray-icon open (seq increments to 2) re-triggers the opening flow with warn amber palette.
+      // Next tray-icon open (seq increments to 2) re-triggers the top-to-bottom river with warn amber palette.
       await page.evaluate(
         (p) => window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__(p),
         makePayload(2, [tightAcc], { theme: "dark", resolved_theme: "dark" }),
@@ -5516,15 +5534,17 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
           state: shell.dataset.auroraState,
           aRgb: getComputedStyle(shell).getPropertyValue("--tp-aurora-a-rgb").trim(),
           blobAnim: getComputedStyle(document.querySelector(".tp-aurora-blob-a")).animationName,
+          veilAnim: getComputedStyle(document.querySelector(".tp-aurora-veil")).animationName,
         };
       });
       assert.equal(reopened.theme, "dark");
       assert.equal(reopened.tone, "warn");
       assert.equal(reopened.state, "flowing");
-      assert.equal(reopened.aRgb, "218, 134, 28");
-      assert.equal(reopened.blobAnim, "tpAuroraSweepA");
+      assert.equal(reopened.aRgb, "245, 158, 11");
+      assert.equal(reopened.blobAnim, "tpRiverStreamA");
+      assert.equal(reopened.veilAnim, "tpRiverVeil");
 
-      // Reduced motion stops motion immediately while preserving the status-colored backdrop.
+      // Reduced motion stops motion immediately and clears the river layers.
       await page.emulateMedia({ reducedMotion: "reduce" });
       assert.equal(
         await page.$eval(".tp-aurora-blob-a", (el) => getComputedStyle(el).animationName),
@@ -5534,9 +5554,13 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         await page.$eval(".tp-aurora-glow", (el) => getComputedStyle(el).animationName),
         "none",
       );
+      assert.equal(
+        await page.$eval(".tp-aurora-veil", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
       await page.emulateMedia({ reducedMotion: "no-preference" });
 
-      // Disabling Aurora Flow hides #tp-aurora and restores static caustics.
+      // Disabling Aurora Flow hides #tp-aurora / #tp-aurora-veil and restores static caustics.
       await page.evaluate(
         (p) => window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__(p),
         makePayload(3, [exhaustedAcc], { aurora_enabled: false }),
@@ -5544,10 +5568,12 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       const disabled = await page.evaluate(() => ({
         aurora: document.documentElement.dataset.aurora,
         display: getComputedStyle(document.getElementById("tp-aurora")).display,
+        veilDisplay: getComputedStyle(document.getElementById("tp-aurora-veil")).display,
         causticsDisplay: getComputedStyle(document.querySelector(".tp-caustics")).display,
       }));
       assert.equal(disabled.aurora, "off");
       assert.equal(disabled.display, "none");
+      assert.equal(disabled.veilDisplay, "none");
       assert.equal(disabled.causticsDisplay, "block");
       assert.deepEqual(errors, []);
     } finally {
