@@ -31,13 +31,13 @@ html[data-theme="light"] {
   --tone-glow-info: rgba(37, 99, 235, 0.15);
   --tone-glow-neutral: rgba(30, 64, 120, 0.08);
 
-  --glass-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.54) 100%);
-  --glass-card-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.66) 100%);
+  --glass-card-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.54) 100%);
+  --glass-card-bg-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.66) 100%);
   --glass-card-border: rgba(255, 255, 255, 0.88);
   --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.30);
   --glass-shadow: 0 10px 26px rgba(30, 64, 120, 0.12);
   --glass-shadow-soft: 0 6px 16px rgba(30, 64, 120, 0.09);
-  --glass-sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.46) 100%);
+  --glass-sidebar-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.46) 100%);
   --glass-track: rgba(255, 255, 255, 0.46);
   --glass-track-border: rgba(255, 255, 255, 0.64);
   --glass-item-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.40) 100%);
@@ -72,13 +72,13 @@ html[data-theme="dark"] {
   --tone-glow-info: rgba(59, 130, 246, 0.20);
   --tone-glow-neutral: rgba(0, 0, 0, 0.26);
 
-  --glass-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.045) 100%);
-  --glass-card-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.07) 100%);
+  --glass-card-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.045) 100%);
+  --glass-card-bg-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.07) 100%);
   --glass-card-border: rgba(255, 255, 255, 0.14);
   --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
   --glass-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
   --glass-shadow-soft: 0 8px 22px rgba(0, 0, 0, 0.26);
-  --glass-sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.04) 100%);
+  --glass-sidebar-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.04) 100%);
   --glass-track: rgba(255, 255, 255, 0.09);
   --glass-track-border: rgba(255, 255, 255, 0.12);
   --glass-item-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.035) 100%);
@@ -95,61 +95,8 @@ html[data-theme="dark"] {
 
 /* ---------- Vivid glass backdrop ---------- */
 
-/* Light aurora: saturate the light field so translucent cards pick up blue / violet / cyan. */
-html[data-theme="light"] .aurora-stage {
-  -webkit-mask-image: radial-gradient(ellipse 94% 90% at 50% 50%, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.86) 50%, #000 100%);
-  mask-image: radial-gradient(ellipse 94% 90% at 50% 50%, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.86) 50%, #000 100%);
-}
-
-html[data-theme="light"] .aurora-blob-a {
-  background: radial-gradient(
-    closest-side,
-    rgba(66, 118, 255, 0.92) 0%,
-    rgba(66, 118, 255, 0.48) 38%,
-    rgba(66, 118, 255, 0.12) 62%,
-    rgba(66, 118, 255, 0) 76%
-  );
-}
-
-html[data-theme="light"] .aurora-blob-b {
-  background: radial-gradient(
-    closest-side,
-    rgba(134, 92, 255, 0.88) 0%,
-    rgba(134, 92, 255, 0.44) 40%,
-    rgba(134, 92, 255, 0.10) 64%,
-    rgba(134, 92, 255, 0) 78%
-  );
-}
-
-html[data-theme="light"] .aurora-blob-c {
-  background: radial-gradient(
-    closest-side,
-    rgba(48, 190, 255, 0.80) 0%,
-    rgba(80, 170, 255, 0.38) 42%,
-    rgba(110, 140, 255, 0.08) 66%,
-    rgba(110, 140, 255, 0) 78%
-  );
-}
-
-html[data-theme="light"] .aurora-blob-d {
-  background: radial-gradient(
-    closest-side,
-    rgba(182, 104, 255, 0.72) 0%,
-    rgba(156, 104, 255, 0.34) 44%,
-    rgba(150, 120, 255, 0.08) 66%,
-    rgba(150, 120, 255, 0) 80%
-  );
-}
-
-html[data-theme="light"] .aurora-blob-e {
-  background: radial-gradient(
-    closest-side,
-    rgba(255, 96, 162, 0.68) 0%,
-    rgba(255, 96, 162, 0.32) 42%,
-    rgba(255, 120, 190, 0.08) 66%,
-    rgba(255, 120, 190, 0) 78%
-  );
-}
+/* Aurora light field tokens (blob colors, strengths, masks) live in aurora.css.
+   This section only keeps the static Aurora-off solid fallbacks. */
 
 /* Solid / Reduce Transparency fallback: vivid glacier field behind the glass capsules. */
 html[data-theme="light"][data-frosted="off"],
@@ -160,16 +107,6 @@ html[data-theme="light"][data-frosted="off"] body {
     radial-gradient(40% 44% at 88% 8%, rgba(168, 116, 255, 0.54), transparent 70%),
     radial-gradient(46% 50% at 78% 94%, rgba(80, 186, 255, 0.46), transparent 70%),
     radial-gradient(40% 42% at 18% 92%, rgba(255, 128, 200, 0.36), transparent 70%),
-    linear-gradient(150deg, #dfe4ff 0%, #ebe0ff 48%, #d9e8ff 100%);
-}
-
-html[data-theme="light"][data-aurora="on"][data-frosted="off"],
-html[data-theme="light"][data-aurora="on"][data-frosted="off"] body {
-  background-color: #dfe4ff;
-  background-image:
-    radial-gradient(42% 48% at 12% 6%, rgba(104, 132, 255, 0.52), transparent 70%),
-    radial-gradient(40% 44% at 88% 8%, rgba(168, 116, 255, 0.44), transparent 70%),
-    radial-gradient(46% 50% at 78% 94%, rgba(80, 186, 255, 0.38), transparent 70%),
     linear-gradient(150deg, #dfe4ff 0%, #ebe0ff 48%, #d9e8ff 100%);
 }
 

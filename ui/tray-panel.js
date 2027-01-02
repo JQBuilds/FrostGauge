@@ -178,6 +178,9 @@
 
   let currentPayload = null;
   let refreshBusyUntil = 0;
+  let lastOpenedSeq = null;
+  let auroraSettleTimer = 0;
+  const TRAY_AURORA_FLOW_MS = 5500;
 
   function escapeHtml(raw) {
     return String(raw ?? "")
@@ -195,6 +198,70 @@
     );
   }
 
+  function prefersReducedMotion() {
+    return Boolean(
+      window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
+  }
+
+  function resolveAuroraEnabled(payload) {
+    if (typeof payload?.aurora_enabled === "boolean") return payload.aurora_enabled;
+    try {
+      const raw = window.localStorage && window.localStorage.getItem("frostgauge.aurora");
+      if (raw === "off") return false;
+      if (raw === "on") return true;
+    } catch (_) {}
+    return document.documentElement.dataset.aurora !== "off";
+  }
+
+  function clearTrayAuroraFlow(shellEl, nextState) {
+    if (auroraSettleTimer) {
+      clearTimeout(auroraSettleTimer);
+      auroraSettleTimer = 0;
+    }
+    if (!shellEl) return;
+    shellEl.classList.remove("is-aurora-flowing");
+    if (nextState === "off") {
+      shellEl.classList.remove("is-aurora-settled");
+      shellEl.dataset.auroraState = "off";
+    } else {
+      shellEl.classList.add("is-aurora-settled");
+      shellEl.dataset.auroraState = "settled";
+    }
+  }
+
+  function isReducedTransparency(payload) {
+    return Boolean(payload?.reduce_transparency) || prefersReducedTransparency();
+  }
+
+  function triggerTrayAuroraFlow(shellEl) {
+    if (!shellEl) return;
+    if (document.documentElement.dataset.aurora !== "on") {
+      clearTrayAuroraFlow(shellEl, "off");
+      return;
+    }
+    if (prefersReducedMotion() || isReducedTransparency(currentPayload)) {
+      clearTrayAuroraFlow(shellEl, "settled");
+      return;
+    }
+    if (auroraSettleTimer) {
+      clearTimeout(auroraSettleTimer);
+      auroraSettleTimer = 0;
+    }
+    shellEl.classList.remove("is-aurora-flowing", "is-aurora-settled");
+    // Restart the finite 1-shot opening animations cleanly on each tray-icon click.
+    void shellEl.offsetWidth;
+    shellEl.classList.add("is-aurora-flowing");
+    shellEl.dataset.auroraState = "flowing";
+    auroraSettleTimer = setTimeout(() => {
+      auroraSettleTimer = 0;
+      shellEl.classList.remove("is-aurora-flowing");
+      shellEl.classList.add("is-aurora-settled");
+      shellEl.dataset.auroraState = "settled";
+    }, TRAY_AURORA_FLOW_MS);
+  }
+
   function applyChrome(payload) {
     const rawPref = String(payload?.theme || "").trim().toLowerCase();
     const pref = rawPref === "light" || rawPref === "dark" ? rawPref : "system";
@@ -204,14 +271,21 @@
         : pref === "dark"
           ? "dark"
           : "light";
-    const reduced = prefersReducedTransparency();
+    const reduced = isReducedTransparency(payload);
     const frosted = Boolean(payload?.frosted) && !reduced;
     const nativeGlass = frosted && Boolean(payload?.native_liquid_glass);
+    const auroraOn = resolveAuroraEnabled(payload);
     document.documentElement.dataset.theme = resolved;
     document.documentElement.dataset.themePref = pref;
     document.documentElement.dataset.frosted = frosted ? "on" : "off";
     document.documentElement.dataset.nativeGlass = nativeGlass ? "on" : "off";
     document.documentElement.dataset.reduceTransparency = reduced ? "true" : "false";
+    document.documentElement.dataset.aurora = auroraOn ? "on" : "off";
+    if (!auroraOn) {
+      clearTrayAuroraFlow($("tp-shell"), "off");
+    } else if (reduced || prefersReducedMotion()) {
+      clearTrayAuroraFlow($("tp-shell"), "settled");
+    }
     // Height behavior: "auto" grows the flyout with its content (no wheel scrolling unless the
     // content exceeds the monitor work area); "fixed" caps the shell and scrolls the list.
     const heightMode = payload?.height_mode === "fixed" ? "fixed" : "auto";
@@ -347,6 +421,38 @@
     if (!el) return;
     if (tone) el.dataset.tone = tone;
     else delete el.dataset.tone;
+  }
+
+  // Overall flyout aurora tone tracks the highest-priority live health signal:
+  // danger (exhausted / sync error / radar incident) > warn (low quota / auth / radar issue)
+  // > ok (healthy active accounts) > info (syncing / reset announcement) > neutral (empty / idle).
+  function panelAuroraTone(payload, accounts) {
+    const active = accounts
+      .filter((acc) => acc.enabled !== false)
+      .map((acc) => accountStatus(acc, accountQuota(acc)));
+    const radar = payload && payload.radar && typeof payload.radar === "object" ? payload.radar : null;
+    const hl = radar && radar.highlight ? radar.highlight : null;
+    const hasRadarIssue = Number(radar?.issue_count || 0) > 0;
+    if (
+      active.some((s) => s === "exhausted" || s === "error") ||
+      (hl && hl.category === "incident")
+    ) {
+      return "danger";
+    }
+    if (
+      active.some((s) => s === "tight" || s === "needs_login") ||
+      hasRadarIssue
+    ) {
+      return "warn";
+    }
+    if (active.some((s) => s === "ok")) return "ok";
+    if (
+      active.some((s) => s === "refreshing") ||
+      (hl && (hl.category === "reset" || hl.category === "release"))
+    ) {
+      return "info";
+    }
+    return "neutral";
   }
 
   // Section outline tone for a provider capsule: danger > warn > ok > syncing > muted.
@@ -861,6 +967,21 @@
       setTone(radarStrip, null);
     }
 
+    const auroraTone = panelAuroraTone(payload, accounts);
+    shellEl.dataset.auroraTone = auroraTone;
+    document.documentElement.dataset.auroraTone = auroraTone;
+
+    const seq = typeof payload.seq === "number" && payload.seq > 0 ? payload.seq : 0;
+    const isNewOpen = lastOpenedSeq === null || (seq > 0 && seq !== lastOpenedSeq);
+    if (isNewOpen) {
+      lastOpenedSeq = seq;
+      triggerTrayAuroraFlow(shellEl);
+    } else if (document.documentElement.dataset.aurora !== "on") {
+      clearTrayAuroraFlow(shellEl, "off");
+    } else if (shellEl.dataset.auroraState === "off") {
+      clearTrayAuroraFlow(shellEl, "settled");
+    }
+
     shellEl.classList.add("ready");
     scheduleHeightSync();
     return true;
@@ -921,6 +1042,15 @@
       };
       if (mq.addEventListener) mq.addEventListener("change", onMq);
       else if (mq.addListener) mq.addListener(onMq);
+
+      const mqMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const onMotion = () => {
+        if (prefersReducedMotion()) {
+          clearTrayAuroraFlow($("tp-shell"), document.documentElement.dataset.aurora === "on" ? "settled" : "off");
+        }
+      };
+      if (mqMotion.addEventListener) mqMotion.addEventListener("change", onMotion);
+      else if (mqMotion.addListener) mqMotion.addListener(onMotion);
     }
 
     await listen("tray-panel-update", (event) => {

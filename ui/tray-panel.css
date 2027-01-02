@@ -44,12 +44,12 @@ html[data-theme="light"] {
 
   /* Inner glass capsule cards */
   --tp-card-bg: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.68) 0%,
     rgba(255, 255, 255, 0.44) 100%
   );
   --tp-card-hover: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.84) 0%,
     rgba(255, 255, 255, 0.60) 100%
   );
@@ -150,12 +150,12 @@ html[data-theme="dark"] {
   );
 
   --tp-card-bg: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.095) 0%,
     rgba(255, 255, 255, 0.045) 100%
   );
   --tp-card-hover: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.14) 0%,
     rgba(255, 255, 255, 0.075) 100%
   );
@@ -232,12 +232,12 @@ html[data-frosted="on"][data-native-glass="on"][data-theme="light"] {
     rgba(244, 242, 255, 0.24) 100%
   );
   --tp-card-bg: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.56) 0%,
     rgba(255, 255, 255, 0.34) 100%
   );
   --tp-card-hover: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.72) 0%,
     rgba(255, 255, 255, 0.48) 100%
   );
@@ -245,6 +245,7 @@ html[data-frosted="on"][data-native-glass="on"][data-theme="light"] {
   --tp-caustic-a: rgba(96, 165, 250, 0.16);
   --tp-caustic-b: rgba(167, 139, 250, 0.12);
   --tp-caustic-c: rgba(56, 189, 248, 0.10);
+  --tp-aurora-surface-scale: 0.84;
 }
 
 html[data-frosted="on"][data-native-glass="on"][data-theme="dark"] {
@@ -255,12 +256,12 @@ html[data-frosted="on"][data-native-glass="on"][data-theme="dark"] {
     rgba(18, 20, 38, 0.30) 100%
   );
   --tp-card-bg: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.11) 0%,
     rgba(255, 255, 255, 0.045) 100%
   );
   --tp-card-hover: linear-gradient(
-    180deg,
+    160deg,
     rgba(255, 255, 255, 0.16) 0%,
     rgba(255, 255, 255, 0.08) 100%
   );
@@ -268,6 +269,7 @@ html[data-frosted="on"][data-native-glass="on"][data-theme="dark"] {
   --tp-caustic-a: rgba(59, 130, 246, 0.14);
   --tp-caustic-b: rgba(139, 92, 246, 0.11);
   --tp-caustic-c: rgba(34, 211, 238, 0.09);
+  --tp-aurora-surface-scale: 0.84;
 }
 
 /* Solid / Reduce Transparency fallback: crisp opaque glacier surfaces, no shimmer. */
@@ -366,6 +368,361 @@ button:focus-visible {
     radial-gradient(65% 42% at 14% 4%, var(--tp-caustic-a) 0%, transparent 68%),
     radial-gradient(58% 38% at 92% 10%, var(--tp-caustic-b) 0%, transparent 70%),
     radial-gradient(70% 42% at 72% 96%, var(--tp-caustic-c) 0%, transparent 72%);
+}
+
+/* ---------- Status-Linked Opening Aurora Flow ----------
+   1 main + 2 supporting soft radial blobs + top-left directional glow.
+   Colors follow the flyout's live overall status (danger > warn > ok > info > neutral).
+   Motion plays ONLY for the first ~5s each time the user clicks the tray icon to open
+   the flyout, then settles smoothly with zero running animations / idle CPU cost. */
+html[data-aurora="on"] .tp-caustics {
+  display: none;
+}
+
+html[data-aurora="off"] .tp-aurora {
+  display: none;
+}
+
+:root,
+html[data-theme="light"] {
+  --tp-aurora-surface-scale: 1;
+  --tp-aurora-a-rgb: 96, 140, 235;
+  --tp-aurora-a-peak: 0.42;
+  --tp-aurora-b-rgb: 142, 128, 228;
+  --tp-aurora-b-peak: 0.28;
+  --tp-aurora-c-rgb: 226, 170, 190;
+  --tp-aurora-c-peak: 0.18;
+  --tp-aurora-glow-rgb: 255, 255, 255;
+  --tp-aurora-glow-peak: 0.22;
+  --tp-aurora-glow-rest: 0.08;
+}
+
+html[data-theme="light"] .tp-shell[data-aurora-tone="ok"] {
+  --tp-aurora-a-rgb: 34, 184, 122;
+  --tp-aurora-a-peak: 0.40;
+  --tp-aurora-b-rgb: 56, 178, 208;
+  --tp-aurora-b-peak: 0.28;
+  --tp-aurora-c-rgb: 124, 214, 174;
+  --tp-aurora-c-peak: 0.20;
+  --tp-aurora-glow-rgb: 230, 255, 244;
+  --tp-aurora-glow-peak: 0.22;
+  --tp-aurora-glow-rest: 0.08;
+}
+
+html[data-theme="light"] .tp-shell[data-aurora-tone="warn"] {
+  --tp-aurora-a-rgb: 234, 154, 34;
+  --tp-aurora-a-peak: 0.44;
+  --tp-aurora-b-rgb: 242, 178, 72;
+  --tp-aurora-b-peak: 0.30;
+  --tp-aurora-c-rgb: 238, 134, 86;
+  --tp-aurora-c-peak: 0.22;
+  --tp-aurora-glow-rgb: 255, 246, 224;
+  --tp-aurora-glow-peak: 0.24;
+  --tp-aurora-glow-rest: 0.09;
+}
+
+html[data-theme="light"] .tp-shell[data-aurora-tone="danger"] {
+  --tp-aurora-a-rgb: 228, 68, 76;
+  --tp-aurora-a-peak: 0.48;
+  --tp-aurora-b-rgb: 238, 108, 74;
+  --tp-aurora-b-peak: 0.34;
+  --tp-aurora-c-rgb: 216, 78, 124;
+  --tp-aurora-c-peak: 0.24;
+  --tp-aurora-glow-rgb: 255, 228, 232;
+  --tp-aurora-glow-peak: 0.26;
+  --tp-aurora-glow-rest: 0.10;
+}
+
+html[data-theme="light"] .tp-shell[data-aurora-tone="info"] {
+  --tp-aurora-a-rgb: 66, 132, 240;
+  --tp-aurora-a-peak: 0.42;
+  --tp-aurora-b-rgb: 112, 120, 236;
+  --tp-aurora-b-peak: 0.30;
+  --tp-aurora-c-rgb: 76, 176, 236;
+  --tp-aurora-c-peak: 0.20;
+  --tp-aurora-glow-rgb: 236, 246, 255;
+  --tp-aurora-glow-peak: 0.22;
+  --tp-aurora-glow-rest: 0.08;
+}
+
+html[data-theme="dark"] {
+  --tp-aurora-surface-scale: 1;
+  --tp-aurora-a-rgb: 58, 98, 200;
+  --tp-aurora-a-peak: 0.38;
+  --tp-aurora-b-rgb: 84, 78, 176;
+  --tp-aurora-b-peak: 0.26;
+  --tp-aurora-c-rgb: 150, 84, 120;
+  --tp-aurora-c-peak: 0.18;
+  --tp-aurora-glow-rgb: 176, 200, 255;
+  --tp-aurora-glow-peak: 0.20;
+  --tp-aurora-glow-rest: 0.08;
+}
+
+html[data-theme="dark"] .tp-shell[data-aurora-tone="ok"] {
+  --tp-aurora-a-rgb: 28, 158, 104;
+  --tp-aurora-a-peak: 0.38;
+  --tp-aurora-b-rgb: 36, 138, 172;
+  --tp-aurora-b-peak: 0.28;
+  --tp-aurora-c-rgb: 48, 168, 132;
+  --tp-aurora-c-peak: 0.20;
+  --tp-aurora-glow-rgb: 140, 240, 196;
+  --tp-aurora-glow-peak: 0.20;
+  --tp-aurora-glow-rest: 0.08;
+}
+
+html[data-theme="dark"] .tp-shell[data-aurora-tone="warn"] {
+  --tp-aurora-a-rgb: 218, 134, 28;
+  --tp-aurora-a-peak: 0.42;
+  --tp-aurora-b-rgb: 196, 106, 38;
+  --tp-aurora-b-peak: 0.30;
+  --tp-aurora-c-rgb: 224, 160, 56;
+  --tp-aurora-c-peak: 0.20;
+  --tp-aurora-glow-rgb: 255, 214, 140;
+  --tp-aurora-glow-peak: 0.22;
+  --tp-aurora-glow-rest: 0.09;
+}
+
+html[data-theme="dark"] .tp-shell[data-aurora-tone="danger"] {
+  --tp-aurora-a-rgb: 216, 56, 66;
+  --tp-aurora-a-peak: 0.46;
+  --tp-aurora-b-rgb: 206, 84, 52;
+  --tp-aurora-b-peak: 0.34;
+  --tp-aurora-c-rgb: 186, 54, 96;
+  --tp-aurora-c-peak: 0.24;
+  --tp-aurora-glow-rgb: 255, 168, 174;
+  --tp-aurora-glow-peak: 0.24;
+  --tp-aurora-glow-rest: 0.10;
+}
+
+html[data-theme="dark"] .tp-shell[data-aurora-tone="info"] {
+  --tp-aurora-a-rgb: 52, 114, 224;
+  --tp-aurora-a-peak: 0.40;
+  --tp-aurora-b-rgb: 88, 86, 210;
+  --tp-aurora-b-peak: 0.28;
+  --tp-aurora-c-rgb: 46, 148, 208;
+  --tp-aurora-c-peak: 0.20;
+  --tp-aurora-glow-rgb: 168, 206, 255;
+  --tp-aurora-glow-peak: 0.20;
+  --tp-aurora-glow-rest: 0.08;
+}
+
+.tp-aurora {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  opacity: var(--tp-aurora-surface-scale, 1);
+  -webkit-mask-image: radial-gradient(
+    ellipse 92% 86% at 50% 50%,
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0.70) 52%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 92% 86% at 50% 50%,
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0.70) 52%,
+    #000 100%
+  );
+}
+
+html[data-theme="dark"] .tp-aurora {
+  -webkit-mask-image: radial-gradient(
+    ellipse 88% 82% at 50% 52%,
+    rgba(0, 0, 0, 0.38) 0%,
+    rgba(0, 0, 0, 0.68) 48%,
+    rgba(0, 0, 0, 0.96) 82%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 88% 82% at 50% 52%,
+    rgba(0, 0, 0, 0.38) 0%,
+    rgba(0, 0, 0, 0.68) 48%,
+    rgba(0, 0, 0, 0.96) 82%,
+    #000 100%
+  );
+}
+
+.tp-aurora-blob {
+  position: absolute;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.tp-aurora-blob-a {
+  top: -150px;
+  left: -130px;
+  opacity: 0.64;
+  background: radial-gradient(
+    closest-side,
+    rgba(var(--tp-aurora-a-rgb), var(--tp-aurora-a-peak)) 0%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.82)) 20%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.45)) 40%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.17)) 60%,
+    rgba(var(--tp-aurora-a-rgb), calc(var(--tp-aurora-a-peak) * 0.04)) 80%,
+    rgba(var(--tp-aurora-a-rgb), 0) 100%
+  );
+}
+
+.tp-aurora-blob-b {
+  top: -140px;
+  right: -135px;
+  opacity: 0.56;
+  background: radial-gradient(
+    closest-side,
+    rgba(var(--tp-aurora-b-rgb), var(--tp-aurora-b-peak)) 0%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.82)) 20%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.45)) 40%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.17)) 60%,
+    rgba(var(--tp-aurora-b-rgb), calc(var(--tp-aurora-b-peak) * 0.04)) 80%,
+    rgba(var(--tp-aurora-b-rgb), 0) 100%
+  );
+}
+
+.tp-aurora-blob-c {
+  bottom: -165px;
+  left: 10%;
+  opacity: 0.50;
+  background: radial-gradient(
+    closest-side,
+    rgba(var(--tp-aurora-c-rgb), var(--tp-aurora-c-peak)) 0%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.82)) 20%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.45)) 40%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.17)) 60%,
+    rgba(var(--tp-aurora-c-rgb), calc(var(--tp-aurora-c-peak) * 0.04)) 80%,
+    rgba(var(--tp-aurora-c-rgb), 0) 100%
+  );
+}
+
+.tp-aurora-glow {
+  position: absolute;
+  inset: -12% -10% -10% -12%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 76% 62% at 16% 10%,
+    rgba(var(--tp-aurora-glow-rgb), 1) 0%,
+    rgba(var(--tp-aurora-glow-rgb), 0.58) 28%,
+    rgba(var(--tp-aurora-glow-rgb), 0.22) 56%,
+    rgba(var(--tp-aurora-glow-rgb), 0) 82%
+  );
+  opacity: var(--tp-aurora-glow-rest, 0.08);
+  transform: translate3d(0, 0, 0);
+}
+
+/* Finite opening flow (~4.6-5.4s): glides smoothly on each tray-icon open, then rests. */
+.tp-shell.is-aurora-flowing .tp-aurora-blob,
+.tp-shell.is-aurora-flowing .tp-aurora-glow {
+  will-change: transform, opacity;
+}
+
+.tp-shell.is-aurora-flowing .tp-aurora-blob-a {
+  animation: tpAuroraSweepA 4.8s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+.tp-shell.is-aurora-flowing .tp-aurora-blob-b {
+  animation: tpAuroraSweepB 5.2s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+.tp-shell.is-aurora-flowing .tp-aurora-blob-c {
+  animation: tpAuroraSweepC 5.4s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+.tp-shell.is-aurora-flowing .tp-aurora-glow {
+  animation: tpAuroraGlowSweep 4.6s cubic-bezier(0.25, 0.8, 0.25, 1) 1 forwards;
+}
+
+.tp-shell.is-aurora-settled .tp-aurora-blob,
+.tp-shell.is-aurora-settled .tp-aurora-glow {
+  animation: none;
+  will-change: auto;
+}
+
+@keyframes tpAuroraSweepA {
+  0% {
+    transform: translate3d(-26px, -18px, 0) scale(0.94);
+    opacity: 0.48;
+  }
+  38% {
+    transform: translate3d(34px, 24px, 0) scale(1.06);
+    opacity: 1;
+  }
+  74% {
+    transform: translate3d(12px, 10px, 0) scale(1.02);
+    opacity: 0.84;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.64;
+  }
+}
+
+@keyframes tpAuroraSweepB {
+  0% {
+    transform: translate3d(24px, -12px, 0) scale(0.94);
+    opacity: 0.42;
+  }
+  42% {
+    transform: translate3d(-32px, 26px, 0) scale(1.05);
+    opacity: 0.96;
+  }
+  76% {
+    transform: translate3d(-10px, 8px, 0) scale(1.01);
+    opacity: 0.76;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.56;
+  }
+}
+
+@keyframes tpAuroraSweepC {
+  0% {
+    transform: translate3d(-20px, 20px, 0) scale(0.94);
+    opacity: 0.38;
+  }
+  44% {
+    transform: translate3d(26px, -18px, 0) scale(1.05);
+    opacity: 0.92;
+  }
+  78% {
+    transform: translate3d(8px, -6px, 0) scale(1.01);
+    opacity: 0.70;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.50;
+  }
+}
+
+@keyframes tpAuroraGlowSweep {
+  0% {
+    transform: translate3d(-14%, -10%, 0);
+    opacity: 0.04;
+  }
+  36% {
+    transform: translate3d(6%, 5%, 0);
+    opacity: var(--tp-aurora-glow-peak, 0.20);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: var(--tp-aurora-glow-rest, 0.08);
+  }
+}
+
+/* Reduce Transparency: static status tint over solid base, zero motion. */
+html[data-reduce-transparency="true"] .tp-aurora-blob,
+html[data-reduce-transparency="true"] .tp-aurora-glow {
+  animation: none !important;
+  will-change: auto;
+}
+
+html[data-reduce-transparency="true"] .tp-aurora-glow {
+  opacity: 0.08;
 }
 
 .tp-shell.ready {
@@ -1508,7 +1865,9 @@ html[data-theme="dark"] .tp-theme-btn .tp-icon-moon {
   .tp-status-dot,
   .tp-updated-dot,
   .tp-radar-dot,
-  .tp-round-btn svg {
+  .tp-round-btn svg,
+  .tp-aurora-blob,
+  .tp-aurora-glow {
     animation: none !important;
   }
 

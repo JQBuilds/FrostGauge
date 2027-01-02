@@ -5161,21 +5161,84 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
     try {
       await page.waitForSelector("#view-overview:not(.hidden)");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.aurora), "on");
-      assert.equal(await page.$eval("#aurora-stage", (el) => el.querySelectorAll(".aurora-blob").length), 5);
-      const animName = await page.$eval(".aurora-blob-a", (el) => getComputedStyle(el).animationName);
-      assert.equal(animName, "auroraDriftA");
-      const sheenAnim = await page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName);
-      assert.equal(sheenAnim, "auroraSpin");
-      const opacity = await page.$eval(".aurora-blob-a", (el) => parseFloat(getComputedStyle(el).opacity));
-      assert.ok(opacity > 0.7, `expected strong aurora blob opacity, got ${opacity}`);
+      // Calm light field: 1 main + 2 supporting blobs only (D/E removed).
+      assert.equal(await page.$eval("#aurora-stage", (el) => el.querySelectorAll(".aurora-blob").length), 3);
+      assert.equal(await page.$eval("#aurora-stage", (el) => el.querySelectorAll(".aurora-blob-d, .aurora-blob-e").length), 0);
+      const blobAnim = await page.$eval(".aurora-blob-a", (el) => {
+        const cs = getComputedStyle(el);
+        return {
+          name: cs.animationName,
+          duration: cs.animationDuration,
+          timing: cs.animationTimingFunction,
+          opacity: parseFloat(cs.opacity),
+        };
+      });
+      // Constant-speed circular orbit (linear) + independent gentle opacity breath across A/B/C.
+      assert.equal(blobAnim.name, "auroraOrbit, auroraBreathe");
+      assert.equal(blobAnim.duration, "64s, 23s");
+      assert.equal(blobAnim.timing, "linear, ease-in-out");
+      assert.ok(
+        blobAnim.opacity >= 0.85 && blobAnim.opacity <= 1,
+        `expected gentle aurora blob breathing, got ${blobAnim.opacity}`,
+      );
+      const blobB = await page.$eval(".aurora-blob-b", (el) => {
+        const cs = getComputedStyle(el);
+        return { name: cs.animationName, duration: cs.animationDuration, direction: cs.animationDirection };
+      });
+      assert.equal(blobB.name, "auroraOrbit, auroraBreathe");
+      assert.equal(blobB.duration, "83s, 31s");
+      assert.equal(blobB.direction, "reverse, alternate");
+      const blobC = await page.$eval(".aurora-blob-c", (el) => {
+        const cs = getComputedStyle(el);
+        return { name: cs.animationName, duration: cs.animationDuration, direction: cs.animationDirection };
+      });
+      assert.equal(blobC.name, "auroraOrbit, auroraBreathe");
+      assert.equal(blobC.duration, "101s, 37s");
+      assert.equal(blobC.direction, "normal, alternate");
+      const sheenAnim = await page.$eval(".aurora-sheen", (el) => {
+        const cs = getComputedStyle(el);
+        return { name: cs.animationName, duration: cs.animationDuration, opacity: parseFloat(cs.opacity) };
+      });
+      assert.equal(sheenAnim.name, "auroraSheenBreathe");
+      assert.equal(sheenAnim.duration, "53s");
+      assert.ok(
+        sheenAnim.opacity >= 0.09 && sheenAnim.opacity <= 0.21,
+        `expected subtle sheen opacity, got ${sheenAnim.opacity}`,
+      );
+      // Light-mode token defaults drive the blob gradients and near-neutral solid base.
+      assert.equal(
+        await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--aurora-a-peak").trim()),
+        "0.50",
+      );
+      const lightSolidBg = await page.evaluate(() => getComputedStyle(document.body).backgroundImage);
+      assert.ok(
+        lightSolidBg.includes("linear-gradient") && !lightSolidBg.includes("radial-gradient"),
+        `expected calm near-neutral solid backdrop with Aurora on, got ${lightSolidBg}`,
+      );
+      assert.ok(
+        lightSolidBg.includes("rgb(230, 235, 248)"),
+        `expected light near-neutral gradient stop #e6ebf8, got ${lightSolidBg}`,
+      );
+      // Glass card gradient leans toward the top-left main light.
+      assert.ok(
+        (await page.$eval(".bento-card", (el) => getComputedStyle(el).backgroundImage)).includes("160deg"),
+        "expected card gradient to follow the top-left light direction",
+      );
 
-      // Grainy particle field: two pre-rendered halftone dot layers animated by CSS transforms.
+      // Grainy particle field: one pre-rendered halftone dot layer, static texture.
       const particles = await page.evaluate(() => window.__AURORA_PARTICLES__?.state || null);
       assert.ok(particles && particles.mode === "prerendered", `expected prerendered particles: ${JSON.stringify(particles)}`);
       assert.equal(particles.layers, 1);
       assert.ok(particles.dots > 5000, `expected dense dot field, got ${particles.dots}`);
-      const layerAnim = await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationName);
-      assert.equal(layerAnim, "auroraFieldA");
+      const layerStyle = await page.$eval(".aurora-particle-layer.layer-a", (el) => {
+        const cs = getComputedStyle(el);
+        return { animation: cs.animationName, opacity: parseFloat(cs.opacity) };
+      });
+      assert.equal(layerStyle.animation, "none");
+      assert.ok(
+        Math.abs(layerStyle.opacity - 0.3) < 0.02,
+        `expected static particle opacity 0.30, got ${layerStyle.opacity}`,
+      );
       assert.equal(await page.$$eval(".aurora-particle-layer", (els) => els.length), 1);
 
       // Blur pauses both blob and sheen animations; focus resumes.
@@ -5190,8 +5253,8 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         "paused",
       );
       assert.equal(
-        await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationPlayState),
-        "paused",
+        await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationName),
+        "none",
       );
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       assert.equal(await page.evaluate(() => document.documentElement.dataset.windowInactive), "false");
@@ -5210,15 +5273,25 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         await page.$eval(".aurora-particle-layer.layer-a", (el) => getComputedStyle(el).animationName),
         "none",
       );
+      const reducedMotionSheen = await page.$eval(".aurora-sheen", (el) => parseFloat(getComputedStyle(el).opacity));
+      assert.ok(
+        Math.abs(reducedMotionSheen - 0.15) < 0.01,
+        `expected static reduced-motion sheen at 0.15, got ${reducedMotionSheen}`,
+      );
       await page.emulateMedia({ reducedMotion: "no-preference" });
 
-      // Appearance toggle persists and hides the stage.
+      // Appearance toggle persists, hides the stage, and restores the static glacier backdrop.
       await page.click("#nav-settings");
       await page.waitForSelector("#settings-panel-general:not(.hidden)");
       assert.equal(await page.isChecked("#opt-aurora-enabled"), true);
       await page.click("label[for='opt-aurora-enabled']");
       await page.waitForFunction(() => document.documentElement.dataset.aurora === "off");
       assert.equal(await page.$eval("#aurora-stage", (el) => getComputedStyle(el).display), "none");
+      const auroraOffBg = await page.evaluate(() => getComputedStyle(document.body).backgroundImage);
+      assert.ok(
+        auroraOffBg.includes("radial-gradient"),
+        `expected static glacier backdrop restored when Aurora is off, got ${auroraOffBg}`,
+      );
       const savedOff = await page.evaluate(() =>
         window.__VIBEBAR_E2E_LOG__
           .filter((e) => e.cmd === "update_settings")
@@ -5227,6 +5300,28 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
       assert.equal(savedOff, true);
       await page.click("label[for='opt-aurora-enabled']");
       await page.waitForFunction(() => document.documentElement.dataset.aurora === "on");
+
+      // Dark-mode tokens and near-neutral solid base apply cleanly without neon blobs.
+      await page.click("#btn-theme");
+      await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+      const darkTokens = await page.evaluate(() => {
+        const cs = getComputedStyle(document.documentElement);
+        return {
+          aRgb: cs.getPropertyValue("--aurora-a-rgb").trim(),
+          aPeak: cs.getPropertyValue("--aurora-a-peak").trim(),
+          bPeak: cs.getPropertyValue("--aurora-b-peak").trim(),
+          cPeak: cs.getPropertyValue("--aurora-c-peak").trim(),
+          bg: getComputedStyle(document.body).backgroundImage,
+        };
+      });
+      assert.equal(darkTokens.aRgb, "58, 98, 200");
+      assert.equal(darkTokens.aPeak, "0.42");
+      assert.equal(darkTokens.bPeak, "0.30");
+      assert.equal(darkTokens.cPeak, "0.20");
+      assert.ok(
+        darkTokens.bg.includes("rgb(11, 16, 27)") && !darkTokens.bg.includes("radial-gradient"),
+        `expected dark near-neutral solid base #0b101b, got ${darkTokens.bg}`,
+      );
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -5249,6 +5344,242 @@ describe("FrostGauge UI Headless Chromium E2E", () => {
         await reduced.page.$eval(".aurora-sheen", (el) => getComputedStyle(el).animationName),
         "none",
       );
+      const reducedSheen = await reduced.page.$eval(".aurora-sheen", (el) => parseFloat(getComputedStyle(el).opacity));
+      assert.ok(
+        Math.abs(reducedSheen - 0.12) < 0.01,
+        `expected static reduce-transparency sheen at 0.12, got ${reducedSheen}`,
+      );
+      assert.deepEqual(reduced.errors, []);
+    } finally {
+      await reduced.context.close();
+    }
+  });
+
+  it("runs status-themed opening Aurora flow in the tray flyout and settles after a few seconds", async () => {
+    const now = new Date().toISOString();
+    const makePayload = (seq, accounts, overrides = {}) => ({
+      seq,
+      language: "zh",
+      theme: "light",
+      resolved_theme: "light",
+      frosted: true,
+      native_liquid_glass: true,
+      aurora_enabled: true,
+      height_mode: "auto",
+      max_height: 620,
+      updated_at: now,
+      next_refresh_at: null,
+      auto_refresh_minutes: 30,
+      today_tokens: 12_400_000,
+      today_tokens_formatted: "1240万",
+      today_turns: 42,
+      today_cache_hit_percent: 82.4,
+      today_cache_hit_formatted: "82.4%",
+      radar: null,
+      accounts,
+      ...overrides,
+    });
+    const exhaustedAcc = {
+      id: "claude:backup",
+      provider: "claude",
+      label: "Backup",
+      config_dir: "/b",
+      enabled: true,
+      main: false,
+      refreshing: false,
+      last_error: null,
+      last_attempt_at: now,
+      fetched_at: now,
+      weekly: { remaining_percent: 0, resets_in: "1h 12m" },
+      five_hour: null,
+      balance: null,
+    };
+    const healthyAcc = {
+      id: "codex:main",
+      provider: "codex",
+      label: "Main",
+      config_dir: "/m",
+      enabled: true,
+      main: true,
+      refreshing: false,
+      last_error: null,
+      last_attempt_at: now,
+      fetched_at: now,
+      weekly: { remaining_percent: 88, resets_in: "4d 2h" },
+      five_hour: { remaining_percent: 92, resets_in: "3h 10m" },
+      balance: null,
+    };
+    const tightAcc = {
+      id: "claude:work",
+      provider: "claude",
+      label: "Work",
+      config_dir: "/w",
+      enabled: true,
+      main: true,
+      refreshing: false,
+      last_error: null,
+      last_attempt_at: now,
+      fetched_at: now,
+      weekly: { remaining_percent: 70, resets_in: "2d 5h" },
+      five_hour: { remaining_percent: 9, resets_in: "45m" },
+      balance: null,
+    };
+
+    const { context, page, errors } = await openPage("tray-panel.html", { width: 376, height: 520 }, {
+      platform: "MacIntel",
+      language: "zh",
+      trayPanelState: makePayload(1, [exhaustedAcc, healthyAcc]),
+    });
+    try {
+      await page.waitForSelector("#tp-shell.ready");
+      // Exhausted account drives danger warning aurora and starts the finite opening flow.
+      const openState = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        const blobA = document.querySelector(".tp-aurora-blob-a");
+        const glow = document.querySelector(".tp-aurora-glow");
+        const caustics = document.querySelector(".tp-caustics");
+        const shellCs = getComputedStyle(shell);
+        const blobCs = getComputedStyle(blobA);
+        const glowCs = getComputedStyle(glow);
+        return {
+          aurora: document.documentElement.dataset.aurora,
+          tone: shell.dataset.auroraTone,
+          state: shell.dataset.auroraState,
+          flowing: shell.classList.contains("is-aurora-flowing"),
+          blobCount: document.querySelectorAll("#tp-aurora .tp-aurora-blob").length,
+          aRgb: shellCs.getPropertyValue("--tp-aurora-a-rgb").trim(),
+          blobAnimName: blobCs.animationName,
+          blobAnimDuration: blobCs.animationDuration,
+          blobAnimIter: blobCs.animationIterationCount,
+          glowAnimName: glowCs.animationName,
+          causticsDisplay: getComputedStyle(caustics).display,
+        };
+      });
+      assert.equal(openState.aurora, "on");
+      assert.equal(openState.tone, "danger");
+      assert.equal(openState.state, "flowing");
+      assert.equal(openState.flowing, true);
+      assert.equal(openState.blobCount, 3);
+      assert.equal(openState.aRgb, "228, 68, 76");
+      assert.equal(openState.blobAnimName, "tpAuroraSweepA");
+      assert.equal(openState.blobAnimDuration, "4.8s");
+      assert.equal(openState.blobAnimIter, "1");
+      assert.equal(openState.glowAnimName, "tpAuroraGlowSweep");
+      assert.equal(openState.causticsDisplay, "none");
+
+      // After the ~5.5s opening flow finishes, the flyout settles with zero running animations.
+      await page.waitForFunction(
+        () => document.getElementById("tp-shell")?.dataset.auroraState === "settled",
+        null,
+        { timeout: 7500 },
+      );
+      const settledState = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        return {
+          flowing: shell.classList.contains("is-aurora-flowing"),
+          settled: shell.classList.contains("is-aurora-settled"),
+          blobAnim: getComputedStyle(document.querySelector(".tp-aurora-blob-a")).animationName,
+          glowAnim: getComputedStyle(document.querySelector(".tp-aurora-glow")).animationName,
+        };
+      });
+      assert.equal(settledState.flowing, false);
+      assert.equal(settledState.settled, true);
+      assert.equal(settledState.blobAnim, "none");
+      assert.equal(settledState.glowAnim, "none");
+
+      // Background data update on the same open seq switches theme color (ok) without re-triggering motion.
+      await page.evaluate((p) => window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__(p), makePayload(1, [healthyAcc]));
+      const sameSeq = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        return {
+          tone: shell.dataset.auroraTone,
+          state: shell.dataset.auroraState,
+          aRgb: getComputedStyle(shell).getPropertyValue("--tp-aurora-a-rgb").trim(),
+          blobAnim: getComputedStyle(document.querySelector(".tp-aurora-blob-a")).animationName,
+        };
+      });
+      assert.equal(sameSeq.tone, "ok");
+      assert.equal(sameSeq.state, "settled");
+      assert.equal(sameSeq.aRgb, "34, 184, 122");
+      assert.equal(sameSeq.blobAnim, "none");
+
+      // Next tray-icon open (seq increments to 2) re-triggers the opening flow with warn amber palette.
+      await page.evaluate(
+        (p) => window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__(p),
+        makePayload(2, [tightAcc], { theme: "dark", resolved_theme: "dark" }),
+      );
+      const reopened = await page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        return {
+          theme: document.documentElement.dataset.theme,
+          tone: shell.dataset.auroraTone,
+          state: shell.dataset.auroraState,
+          aRgb: getComputedStyle(shell).getPropertyValue("--tp-aurora-a-rgb").trim(),
+          blobAnim: getComputedStyle(document.querySelector(".tp-aurora-blob-a")).animationName,
+        };
+      });
+      assert.equal(reopened.theme, "dark");
+      assert.equal(reopened.tone, "warn");
+      assert.equal(reopened.state, "flowing");
+      assert.equal(reopened.aRgb, "218, 134, 28");
+      assert.equal(reopened.blobAnim, "tpAuroraSweepA");
+
+      // Reduced motion stops motion immediately while preserving the status-colored backdrop.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(
+        await page.$eval(".tp-aurora-blob-a", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      assert.equal(
+        await page.$eval(".tp-aurora-glow", (el) => getComputedStyle(el).animationName),
+        "none",
+      );
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+
+      // Disabling Aurora Flow hides #tp-aurora and restores static caustics.
+      await page.evaluate(
+        (p) => window.__VIBEBAR_E2E_EMIT_TRAY_PANEL__(p),
+        makePayload(3, [exhaustedAcc], { aurora_enabled: false }),
+      );
+      const disabled = await page.evaluate(() => ({
+        aurora: document.documentElement.dataset.aurora,
+        display: getComputedStyle(document.getElementById("tp-aurora")).display,
+        causticsDisplay: getComputedStyle(document.querySelector(".tp-caustics")).display,
+      }));
+      assert.equal(disabled.aurora, "off");
+      assert.equal(disabled.display, "none");
+      assert.equal(disabled.causticsDisplay, "block");
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+
+    // Reduce Transparency: static status tint over solid panel, zero opening animation.
+    const reduced = await openPage("tray-panel.html", { width: 376, height: 520 }, {
+      platform: "MacIntel",
+      language: "zh",
+      reduceTransparency: true,
+      trayPanelState: makePayload(1, [exhaustedAcc], { reduce_transparency: true }),
+    });
+    try {
+      await reduced.page.waitForSelector("#tp-shell.ready");
+      const rt = await reduced.page.evaluate(() => {
+        const shell = document.getElementById("tp-shell");
+        return {
+          frosted: document.documentElement.dataset.frosted,
+          reduceTransparency: document.documentElement.dataset.reduceTransparency,
+          tone: shell.dataset.auroraTone,
+          state: shell.dataset.auroraState,
+          blobAnim: getComputedStyle(document.querySelector(".tp-aurora-blob-a")).animationName,
+          glowAnim: getComputedStyle(document.querySelector(".tp-aurora-glow")).animationName,
+        };
+      });
+      assert.equal(rt.frosted, "off");
+      assert.equal(rt.reduceTransparency, "true");
+      assert.equal(rt.tone, "danger");
+      assert.equal(rt.state, "settled");
+      assert.equal(rt.blobAnim, "none");
+      assert.equal(rt.glowAnim, "none");
       assert.deepEqual(reduced.errors, []);
     } finally {
       await reduced.context.close();

@@ -35,9 +35,9 @@
   document.documentElement.dataset.frosted = frosted && !reducedTransparency ? "on" : "off";
   document.documentElement.dataset.reduceTransparency = reducedTransparency ? "true" : "false";
 
-  // Aurora Flow (main window only; toast/tray-panel windows never load aurora.css).
-  const isAuxWindow = /(?:toast|tray-panel)\.html/i.test(window.location.pathname || "");
-  if (!isAuxWindow) {
+  // Aurora Flow (main window + tray flyout opening shimmer; alert toast skips aurora).
+  const isToastWindow = /toast\.html/i.test(window.location.pathname || "");
+  if (!isToastWindow) {
     let aurora = true;
     try {
       const rawAurora = window.localStorage && window.localStorage.getItem("frostgauge.aurora");

@@ -1650,6 +1650,7 @@ fn build_tray_panel_payload(
         theme,
         resolved_theme,
         frosted,
+        reduce_transparency,
         seq,
         next_refresh_at,
         pool_profiles,
@@ -1707,6 +1708,7 @@ fn build_tray_panel_payload(
             theme,
             resolved_theme,
             frosted,
+            reduce_transparency,
             guard.tray_panel_seq,
             guard.accounts_next_refresh_utc.map(|dt| dt.to_rfc3339()),
             pool_profiles,
@@ -1793,7 +1795,9 @@ fn build_tray_panel_payload(
         theme,
         resolved_theme,
         frosted,
+        reduce_transparency,
         native_liquid_glass: frosted && macos_window::supports_native_liquid_glass(),
+        aurora_enabled: settings.aurora_enabled,
         updated_at,
         next_refresh_at,
         auto_refresh_minutes: settings.accounts_auto_refresh_minutes,
@@ -7015,6 +7019,7 @@ mod tests {
         });
 
         let payload = build_tray_panel_payload(&handle, None, None);
+        assert!(payload.aurora_enabled);
         assert_eq!(payload.today_tokens, Some(153_000_000));
         assert_eq!(payload.today_tokens_formatted.as_deref(), Some("1.53亿"));
         assert_eq!(payload.today_turns, Some(788));
@@ -7022,12 +7027,14 @@ mod tests {
         assert!((rate - 96.875).abs() < 1e-6);
         assert_eq!(payload.today_cache_hit_formatted.as_deref(), Some("96.9%"));
 
-        // Stale date entry is not surfaced as today's usage.
+        // Stale date entry is not surfaced as today's usage; aurora setting propagates too.
         {
             let mut guard = handle.inner.0.lock().unwrap();
             guard.today_totals = Some(("1999-01-01".to_string(), TokenTotals::default()));
+            guard.settings.aurora_enabled = false;
         }
         let stale_payload = build_tray_panel_payload(&handle, None, None);
+        assert!(!stale_payload.aurora_enabled);
         assert!(stale_payload.today_tokens.is_none());
         assert!(stale_payload.today_tokens_formatted.is_none());
         assert!(stale_payload.today_turns.is_none());

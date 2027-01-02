@@ -1,10 +1,35 @@
 /* ============================================================================
-   AURORA FLOW — stronger ambient light field for FrostGauge (v0.8.x look kept)
-   Loaded after styles.css. Only paints the window background layer: four
-   pre-softened radial blobs + one slow rotating ribbon sheen + static dot
-   grain. Animation uses transform/opacity only (compositor-friendly, no blur
-   filters, no network assets, no per-card animation).
+   AURORA FLOW — calm ambient light field for FrostGauge
+   Loaded after styles.css, before glass-refine.css. Only paints the window
+   background layer: one main (top-left) + two supporting (top-right, bottom)
+   pre-softened radial blobs drifting on constant-speed circular paths, one
+   single-color soft sheen anchored top-left that slowly breathes (no spin),
+   and static halftone grain from aurora-particles.js. Animation uses
+   transform/opacity only (compositor-friendly, no blur filters, no network
+   assets, no per-card animation).
    ============================================================================ */
+
+/* Light defaults; dark overrides below. A = main, B = supporting, C = warm. */
+:root,
+html[data-theme="light"] {
+  --aurora-a-rgb: 96, 140, 235;
+  --aurora-a-peak: 0.50;
+  --aurora-b-rgb: 142, 128, 228;
+  --aurora-b-peak: 0.34;
+  --aurora-c-rgb: 226, 170, 190;
+  --aurora-c-peak: 0.22;
+  --aurora-sheen-rgb: 255, 255, 255;
+}
+
+html[data-theme="dark"] {
+  --aurora-a-rgb: 58, 98, 200;
+  --aurora-a-peak: 0.42;
+  --aurora-b-rgb: 84, 78, 176;
+  --aurora-b-peak: 0.30;
+  --aurora-c-rgb: 150, 84, 120;
+  --aurora-c-peak: 0.20;
+  --aurora-sheen-rgb: 176, 200, 255;
+}
 
 .shell {
   position: relative;
@@ -20,8 +45,13 @@
   opacity: 0;
   transition: opacity 420ms ease;
   /* Keep the center calmer for text/data and let the grainy light pool at the edges & bottom. */
-  -webkit-mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.74) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
-  mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.74) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
+  -webkit-mask-image: radial-gradient(ellipse 94% 90% at 50% 50%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.68) 50%, #000 100%);
+  mask-image: radial-gradient(ellipse 94% 90% at 50% 50%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.68) 50%, #000 100%);
+}
+
+html[data-theme="dark"] .aurora-stage {
+  -webkit-mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.66) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
+  mask-image: radial-gradient(ellipse 86% 80% at 50% 52%, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.66) 46%, rgba(0, 0, 0, 0.95) 80%, #000 100%);
 }
 
 html[data-aurora="on"] .aurora-stage {
@@ -35,8 +65,8 @@ html[data-aurora="on"] .aurora-stage {
   pointer-events: none;
 }
 
-/* Pre-rendered halftone dot layers (painted once by aurora-particles.js). The flow is
-   pure CSS transform on bitmaps, so per-frame main-thread work is zero after paint. */
+/* Pre-rendered halftone grain (painted once by aurora-particles.js). Static: it
+   only adds fine texture over the low-intensity gradients to avoid banding. */
 .aurora-particle-layer {
   position: absolute;
   left: -20%;
@@ -45,47 +75,29 @@ html[data-aurora="on"] .aurora-stage {
   height: 140%;
   display: block;
   transform-origin: 50% 50%;
-  will-change: transform;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-  animation-play-state: running;
-}
-
-.aurora-particle-layer.layer-a {
-  animation-name: auroraFieldA;
-  animation-duration: 34s;
-}
-
-@keyframes auroraFieldA {
-  0% {
-    transform: translate3d(-4.2%, -3%, 0) rotate(-4deg) scale(1.02);
-  }
-  50% {
-    transform: translate3d(4.4%, 3.4%, 0) rotate(4.2deg) scale(1.13);
-  }
-  100% {
-    transform: translate3d(-1.8%, 2.2%, 0) rotate(1.4deg) scale(1.06);
-  }
+  opacity: 0.30;
+  pointer-events: none;
 }
 
 html[data-aurora="off"] .aurora-stage {
   display: none;
 }
 
-/* When Aurora Flow is on, replace the old static glacier backdrop with a calm base
-   so the animated light field is the star. Turning the effect off restores the
-   original static Liquid Glass backdrop untouched. */
-html[data-aurora="on"][data-frosted="off"],
-html[data-aurora="on"][data-frosted="off"] body {
-  background-color: #e8eef9;
-  background-image: none;
+/* Solid base while Aurora is on: near-neutral gradient (no static colored blobs),
+   so the animated light field is the only color source. Higher specificity than
+   glass-refine's Aurora-off backdrop keeps this rule in charge regardless of load order. */
+html[data-theme="light"][data-aurora="on"][data-frosted="off"],
+html[data-theme="light"][data-aurora="on"][data-frosted="off"] body {
+  background-color: #e8ecf7;
+  background-image: linear-gradient(150deg, #e6ebf8 0%, #ebe8f6 50%, #e6eef8 100%);
   background-attachment: scroll;
 }
 
 html[data-theme="dark"][data-aurora="on"][data-frosted="off"],
 html[data-theme="dark"][data-aurora="on"][data-frosted="off"] body {
-  background-color: #0a0f1a;
+  background-color: #0b101b;
+  background-image: linear-gradient(150deg, #0b101b 0%, #0e0f1d 50%, #0a111c 100%);
+  background-attachment: scroll;
 }
 
 /* Native frosted mode: let the aurora show through the native vibrancy layer. */
@@ -94,265 +106,97 @@ html[data-aurora="on"][data-frosted="on"] .shell {
   background-image: none;
 }
 
-/* ---------- Blobs: smooth light fields; the particle dots are painted by aurora-particles.js ---------- */
+/* ---------- Blobs: 1 main + 2 supporting soft light fields ---------- */
 .aurora-blob {
   position: absolute;
   width: 74vmax;
   height: 74vmax;
   border-radius: 50%;
   will-change: transform, opacity;
-  transform: translate3d(0, 0, 0);
-  animation-timing-function: ease-in-out;
+  animation-timing-function: linear, ease-in-out;
   animation-iteration-count: infinite;
-  animation-direction: alternate;
+  animation-direction: normal, alternate;
   animation-play-state: running;
 }
 
+/* Main light, top-left: 64s circular drift, 23s opacity breath. */
 .aurora-blob-a {
   top: -34vmax;
   left: -24vmax;
+  transform-origin: calc(50% + 4vmax) calc(50% + 3vmax);
   background: radial-gradient(
     closest-side,
-    rgba(70, 140, 255, 0.88) 0%,
-    rgba(70, 140, 255, 0.46) 38%,
-    rgba(70, 140, 255, 0.12) 62%,
-    rgba(70, 140, 255, 0) 76%
+    rgba(var(--aurora-a-rgb), var(--aurora-a-peak)) 0%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.82)) 20%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.45)) 40%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.17)) 60%,
+    rgba(var(--aurora-a-rgb), calc(var(--aurora-a-peak) * 0.04)) 80%,
+    rgba(var(--aurora-a-rgb), 0) 100%
   );
-  animation-name: auroraDriftA;
-  animation-duration: 16s;
+  animation-name: auroraOrbit, auroraBreathe;
+  animation-duration: 64s, 23s;
+  animation-delay: 0s, -4s;
 }
 
+/* Supporting light, top-right: 83s counter-clockwise drift, 31s breath. */
 .aurora-blob-b {
   top: -32vmax;
   right: -28vmax;
+  transform-origin: calc(50% - 4vmax) calc(50% + 3vmax);
   background: radial-gradient(
     closest-side,
-    rgba(124, 104, 255, 0.8) 0%,
-    rgba(124, 104, 255, 0.4) 40%,
-    rgba(124, 104, 255, 0.1) 64%,
-    rgba(124, 104, 255, 0) 78%
+    rgba(var(--aurora-b-rgb), var(--aurora-b-peak)) 0%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.82)) 20%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.45)) 40%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.17)) 60%,
+    rgba(var(--aurora-b-rgb), calc(var(--aurora-b-peak) * 0.04)) 80%,
+    rgba(var(--aurora-b-rgb), 0) 100%
   );
-  animation-name: auroraDriftB;
-  animation-duration: 19s;
-  animation-delay: -6s;
+  animation-name: auroraOrbit, auroraBreathe;
+  animation-duration: 83s, 31s;
+  animation-delay: -21s, -13s;
+  animation-direction: reverse, alternate;
 }
 
+/* Warm support, bottom-left: 101s drift, 37s breath. */
 .aurora-blob-c {
   bottom: -40vmax;
   left: 4%;
+  transform-origin: calc(50% + 3.2vmax) calc(50% - 2.4vmax);
   background: radial-gradient(
     closest-side,
-    rgba(60, 200, 255, 0.72) 0%,
-    rgba(90, 180, 255, 0.36) 42%,
-    rgba(120, 150, 255, 0.08) 66%,
-    rgba(120, 150, 255, 0) 78%
+    rgba(var(--aurora-c-rgb), var(--aurora-c-peak)) 0%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.82)) 20%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.45)) 40%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.17)) 60%,
+    rgba(var(--aurora-c-rgb), calc(var(--aurora-c-peak) * 0.04)) 80%,
+    rgba(var(--aurora-c-rgb), 0) 100%
   );
-  animation-name: auroraDriftC;
-  animation-duration: 22s;
-  animation-delay: -12s;
+  animation-name: auroraOrbit, auroraBreathe;
+  animation-duration: 101s, 37s;
+  animation-delay: -43s, -20s;
 }
 
-.aurora-blob-d {
-  bottom: -38vmax;
-  right: -20vmax;
-  background: radial-gradient(
-    closest-side,
-    rgba(176, 120, 255, 0.62) 0%,
-    rgba(150, 120, 255, 0.3) 44%,
-    rgba(150, 120, 255, 0.08) 66%,
-    rgba(150, 120, 255, 0) 80%
-  );
-  animation-name: auroraDriftD;
-  animation-duration: 26s;
-  animation-delay: -18s;
-}
-
-.aurora-blob-e {
-  bottom: -34vmax;
-  left: 30%;
-  background: radial-gradient(
-    closest-side,
-    rgba(255, 96, 150, 0.62) 0%,
-    rgba(255, 96, 150, 0.3) 42%,
-    rgba(255, 120, 190, 0.08) 66%,
-    rgba(255, 120, 190, 0) 78%
-  );
-  animation-name: auroraDriftE;
-  animation-duration: 17s;
-  animation-delay: -9s;
-}
-
-html[data-theme="dark"] .aurora-blob-a {
-  background: radial-gradient(
-    closest-side,
-    rgba(54, 104, 235, 0.62) 0%,
-    rgba(54, 104, 235, 0.3) 40%,
-    rgba(54, 104, 235, 0.08) 64%,
-    rgba(54, 104, 235, 0) 78%
-  );
-}
-
-html[data-theme="dark"] .aurora-blob-b {
-  background: radial-gradient(
-    closest-side,
-    rgba(92, 76, 225, 0.58) 0%,
-    rgba(92, 76, 225, 0.28) 42%,
-    rgba(92, 76, 225, 0.08) 66%,
-    rgba(92, 76, 225, 0) 80%
-  );
-}
-
-html[data-theme="dark"] .aurora-blob-c {
-  background: radial-gradient(
-    closest-side,
-    rgba(244, 70, 110, 0.72) 0%,
-    rgba(232, 66, 128, 0.36) 44%,
-    rgba(210, 70, 160, 0.1) 68%,
-    rgba(210, 70, 160, 0) 80%
-  );
-}
-
-html[data-theme="dark"] .aurora-blob-d {
-  background: radial-gradient(
-    closest-side,
-    rgba(138, 90, 235, 0.6) 0%,
-    rgba(116, 90, 225, 0.28) 46%,
-    rgba(116, 90, 225, 0.08) 68%,
-    rgba(108, 84, 210, 0) 82%
-  );
-}
-
-html[data-theme="dark"] .aurora-blob-e {
-  background: radial-gradient(
-    closest-side,
-    rgba(238, 64, 150, 0.76) 0%,
-    rgba(210, 70, 170, 0.38) 42%,
-    rgba(170, 74, 210, 0.1) 66%,
-    rgba(170, 74, 210, 0) 80%
-  );
-}
-
-/* Fine stage-level grain overlay (dense micro dots, strongest near the bottom edge). */
-
-
-/* Slow rotating ribbon sheen adds flowing direction without harsh bands. */
+/* Single-color soft sheen from the top-left; never rotates, only breathes. */
 .aurora-sheen {
   position: absolute;
-  top: -45vmax;
-  left: -30vmax;
-  width: 150vmax;
-  height: 150vmax;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    rgba(255, 255, 255, 0) 0deg,
-    rgba(120, 172, 255, 0.34) 52deg,
-    rgba(255, 255, 255, 0) 112deg,
-    rgba(168, 136, 255, 0.3) 186deg,
-    rgba(255, 255, 255, 0) 250deg,
-    rgba(96, 214, 255, 0.28) 318deg,
-    rgba(255, 255, 255, 0) 360deg
+  inset: 0;
+  background: radial-gradient(
+    ellipse 78% 72% at 14% 8%,
+    rgba(var(--aurora-sheen-rgb), 1) 0%,
+    rgba(var(--aurora-sheen-rgb), 0.62) 26%,
+    rgba(var(--aurora-sheen-rgb), 0.24) 54%,
+    rgba(var(--aurora-sheen-rgb), 0) 82%
   );
-  opacity: 0.85;
-  will-change: transform;
-  animation: auroraSpin 42s linear infinite;
-  -webkit-mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.35) 58%, transparent 82%);
-  mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.35) 58%, transparent 82%);
+  opacity: 0.10;
+  will-change: opacity;
+  animation: auroraSheenBreathe 53s ease-in-out infinite alternate;
+  animation-play-state: running;
 }
 
-html[data-theme="dark"] .aurora-sheen {
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    rgba(255, 255, 255, 0) 0deg,
-    rgba(72, 124, 240, 0.38) 52deg,
-    rgba(255, 255, 255, 0) 112deg,
-    rgba(128, 96, 245, 0.34) 186deg,
-    rgba(255, 255, 255, 0) 250deg,
-    rgba(40, 174, 230, 0.32) 318deg,
-    rgba(255, 255, 255, 0) 360deg
-  );
-  opacity: 0.9;
-}
-
-/* Static dot grain at the edges, fading out toward the center. */
-
-
-@keyframes auroraDriftA {
-  0% {
-    transform: translate3d(-6%, -4%, 0) scale(0.94) rotate(0deg);
-    opacity: 0.82;
-  }
-  50% {
-    transform: translate3d(9%, 7%, 0) scale(1.14) rotate(8deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(-2%, 2%, 0) scale(1.04) rotate(2deg);
-    opacity: 0.88;
-  }
-}
-
-@keyframes auroraDriftB {
-  0% {
-    transform: translate3d(5%, -3%, 0) scale(1.06) rotate(0deg);
-    opacity: 0.84;
-  }
-  50% {
-    transform: translate3d(-9%, 8%, 0) scale(0.94) rotate(-8deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(2%, 2%, 0) scale(1.1) rotate(-2deg);
-    opacity: 0.86;
-  }
-}
-
-@keyframes auroraDriftC {
-  0% {
-    transform: translate3d(-7%, 4%, 0) scale(0.96) rotate(0deg);
-    opacity: 0.74;
-  }
-  50% {
-    transform: translate3d(10%, -6%, 0) scale(1.16) rotate(10deg);
-    opacity: 0.96;
-  }
-  100% {
-    transform: translate3d(0, 3%, 0) scale(1.02) rotate(2deg);
-    opacity: 0.8;
-  }
-}
-
-@keyframes auroraDriftD {
-  0% {
-    transform: translate3d(4%, 5%, 0) scale(1.02) rotate(0deg);
-    opacity: 0.72;
-  }
-  50% {
-    transform: translate3d(-8%, -7%, 0) scale(0.92) rotate(-10deg);
-    opacity: 0.94;
-  }
-  100% {
-    transform: translate3d(-2%, 0, 0) scale(1.08) rotate(-2deg);
-    opacity: 0.76;
-  }
-}
-
-@keyframes auroraDriftE {
-  0% {
-    transform: translate3d(-5%, 4%, 0) scale(0.96) rotate(0deg);
-    opacity: 0.78;
-  }
-  50% {
-    transform: translate3d(8%, -5%, 0) scale(1.16) rotate(7deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(1%, 2%, 0) scale(1.04) rotate(1deg);
-    opacity: 0.84;
-  }
-}
-
-@keyframes auroraSpin {
+/* Constant-speed rotation around the offset transform-origin = circular drift
+   with no easing pause and no keyframe seam. */
+@keyframes auroraOrbit {
   from {
     transform: rotate(0deg);
   }
@@ -361,34 +205,48 @@ html[data-theme="dark"] .aurora-sheen {
   }
 }
 
+@keyframes auroraBreathe {
+  from {
+    opacity: 0.86;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes auroraSheenBreathe {
+  from {
+    opacity: 0.10;
+  }
+  to {
+    opacity: 0.20;
+  }
+}
+
 /* ---------- Pause / static fallbacks ---------- */
 html[data-window-inactive="true"] .aurora-blob,
-html[data-window-inactive="true"] .aurora-sheen,
-html[data-window-inactive="true"] .aurora-particle-layer {
+html[data-window-inactive="true"] .aurora-sheen {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .aurora-blob,
   .aurora-sheen,
-  .aurora-particle-layer,
-  .aurora-particle-layer.layer-a {
+  .aurora-particle-layer {
     animation: none;
   }
   .aurora-blob {
     opacity: 0.92;
   }
   .aurora-sheen {
-    opacity: 0.6;
-    transform: rotate(24deg);
+    opacity: 0.15;
   }
 }
 
 /* Reduce Transparency: solid base + static light field (no motion). */
 html[data-reduce-transparency="true"] .aurora-blob,
 html[data-reduce-transparency="true"] .aurora-sheen,
-html[data-reduce-transparency="true"] .aurora-particle-layer,
-html[data-reduce-transparency="true"] .aurora-particle-layer.layer-a {
+html[data-reduce-transparency="true"] .aurora-particle-layer {
   animation: none;
 }
 
@@ -397,7 +255,5 @@ html[data-reduce-transparency="true"] .aurora-blob {
 }
 
 html[data-reduce-transparency="true"] .aurora-sheen {
-  opacity: 0.5;
-  transform: rotate(24deg);
+  opacity: 0.12;
 }
-
